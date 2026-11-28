@@ -398,15 +398,29 @@ adminRouter.get('/dashboard', async (_req: Request, res: Response) => {
     `);
 
     // Only non-clinical audit metadata appears on the platform overview.
-    const recentAudit = await pool.query(`
-      SELECT log.id, log.admin_name, log.action, log.module, org.name AS agency_name, log.created_at
-      FROM admin_audit_logs log
-      LEFT JOIN organizations org ON org.id = log.organization_id
-      WHERE log.module IN ('agencies', 'agency_access', 'patient_support', 'global', 'modules')
-        AND log.entity_type NOT IN ('patient', 'episode', 'order', 'clinician', 'chat_message', 'moderation_report', 'admin_approval')
-      ORDER BY log.created_at DESC
-      LIMIT 8;
-    `);
+    let recentAuditRows: any[] = [];
+    try {
+      await pool.query(`ALTER TABLE admin_audit_logs ADD COLUMN IF NOT EXISTS organization_id UUID;`).catch(() => {});
+      const recentAudit = await pool.query(`
+        SELECT log.id, log.admin_name, log.action, log.module, org.name AS agency_name, log.created_at
+        FROM admin_audit_logs log
+        LEFT JOIN organizations org ON org.id = log.organization_id
+        WHERE log.module IN ('agencies', 'agency_access', 'patient_support', 'global', 'modules')
+          AND log.entity_type NOT IN ('patient', 'episode', 'order', 'clinician', 'chat_message', 'moderation_report', 'admin_approval')
+        ORDER BY log.created_at DESC
+        LIMIT 8;
+      `);
+      recentAuditRows = recentAudit.rows;
+    } catch (auditErr) {
+      console.error('Non-fatal audit log query error in /dashboard:', auditErr);
+      const fallbackAudit = await pool.query(`
+        SELECT id, admin_name, action, module, NULL::text AS agency_name, created_at
+        FROM admin_audit_logs
+        ORDER BY created_at DESC
+        LIMIT 8;
+      `).catch(() => ({ rows: [] }));
+      recentAuditRows = fallbackAudit.rows;
+    }
 
     // Aggregate-only operational snapshot. Patient records and identifiers stay
     // within the agency APIs; the platform dashboard receives counts only.
@@ -420,9 +434,9 @@ adminRouter.get('/dashboard', async (_req: Request, res: Response) => {
         (SELECT COUNT(*)::int FROM users u WHERE u.organization_id = o.id AND u.status = 'active' AND u.is_active = true AND COALESCE(u.is_super_admin, false) = false) AS active_users,
         (SELECT COUNT(*)::int FROM users u WHERE u.organization_id = o.id AND u.status = 'pending_approval' AND COALESCE(u.is_super_admin, false) = false) AS pending_users,
         (SELECT COUNT(*)::int FROM patients p WHERE p.organization_id = o.id) AS total_patients,
-        (SELECT COUNT(*)::int FROM patients p WHERE p.organization_id = o.id AND LOWER(COALESCE(p.status, '')) = 'active') AS active_patients,
-        (SELECT COUNT(*)::int FROM clinicians c WHERE c.organization_id = o.id AND LOWER(COALESCE(c.status, '')) = 'active') AS active_clinicians,
-        (SELECT COUNT(*)::int FROM visits v WHERE v.organization_id = o.id AND v.status = 'unassigned'
+        (SELECT COUNT(*)::int FROM patients p WHERE p.organization_id = o.id AND LOWER(COALESCE(p.status::text, '')) = 'active') AS active_patients,
+        (SELECT COUNT(*)::int FROM clinicians c WHERE c.organization_id = o.id AND LOWER(COALESCE(c.status::text, '')) = 'active') AS active_clinicians,
+        (SELECT COUNT(*)::int FROM visits v WHERE v.organization_id = o.id AND LOWER(COALESCE(v.status::text, '')) = 'unassigned'
           AND v.scheduled_start >= CURRENT_TIMESTAMP AND v.scheduled_start < CURRENT_TIMESTAMP + INTERVAL '7 days') AS unassigned_visits_7d
       FROM organizations o
       ORDER BY o.name ASC
@@ -467,7 +481,7 @@ adminRouter.get('/dashboard', async (_req: Request, res: Response) => {
       data: {
         agencyOverview,
         modules: modulesRes.rows,
-        recentAuditLogs: recentAudit.rows
+        recentAuditLogs: recentAuditRows
       }
     });
   } catch (err: any) {
