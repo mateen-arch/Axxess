@@ -56,13 +56,13 @@ export const AdminSidebar: React.FC = () => {
       </div>
 
       {/* 2. Navigation Items */}
-      <div className="flex-1 overflow-y-auto px-3 py-4 space-y-6">
+      <div className="flex-1 overflow-y-auto px-3 py-5 space-y-6">
         {/* Core Admin */}
         <div>
-          <div className="px-3 mb-2 text-[10px] font-extrabold tracking-wider uppercase text-slate-400 dark:text-slate-500">
+          <div className="px-3 mb-2.5 text-[10px] font-extrabold tracking-wider uppercase text-slate-400 dark:text-slate-500">
             Core Administration
           </div>
-          <nav className="space-y-1">
+          <nav className="space-y-1.5">
             {coreNavItems.map((item) => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;
@@ -71,14 +71,16 @@ export const AdminSidebar: React.FC = () => {
                   key={item.id}
                   type="button"
                   onClick={() => setActiveTab(item.id)}
-                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${isActive
-                      ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 font-extrabold shadow-2xs border border-rose-200/60 dark:border-rose-900/40'
-                      : 'text-slate-600 dark:text-slate-300 hover:bg-pearl-100 dark:hover:bg-charcoal-750 hover:text-slate-900 dark:hover:text-white'
+                  className={`w-full flex items-center px-3 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer border ${isActive
+                      ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 font-extrabold shadow-2xs border-rose-200/60 dark:border-rose-900/40'
+                      : 'border-transparent text-slate-600 dark:text-slate-300 hover:bg-pearl-100 dark:hover:bg-charcoal-750 hover:text-slate-900 dark:hover:text-white'
                     }`}
                 >
-                  <div className="flex items-center gap-2.5">
-                    <Icon size={16} className={isActive ? 'text-rose-600 dark:text-rose-400' : 'text-slate-400'} />
-                    <span>{item.label}</span>
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="w-5 flex items-center justify-center shrink-0">
+                      <Icon size={16} className={isActive ? 'text-rose-600 dark:text-rose-400' : 'text-slate-400'} />
+                    </span>
+                    <span className="truncate">{item.label}</span>
                   </div>
                 </button>
               );
@@ -86,14 +88,16 @@ export const AdminSidebar: React.FC = () => {
           </nav>
         </div>
 
+        <div className="border-t border-pearl-200/80 dark:border-charcoal-700/80 mx-2" />
+
         {/* 3. The Three System Modules (Managed Separately) */}
         <div>
-          <div className="px-3 mb-2 flex items-center justify-between">
+          <div className="px-3 mb-2.5 flex items-center justify-between">
             <span className="text-[10px] font-extrabold tracking-wider uppercase text-slate-400 dark:text-slate-500">
               Module Shortcuts
             </span>
           </div>
-          <div className="space-y-1">
+          <div className="space-y-1.5">
             {modulesList.map((m) => {
               const MIcon = m.icon;
               const isSelected = activeTab === 'modules' && selectedModule === m.id;
@@ -105,14 +109,16 @@ export const AdminSidebar: React.FC = () => {
                     setActiveTab('modules');
                     setSelectedModule(m.id);
                   }}
-                  className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${isSelected
-                      ? 'bg-pearl-200/80 dark:bg-charcoal-750 text-slate-950 dark:text-white font-extrabold border border-pearl-300 dark:border-charcoal-600'
-                      : 'text-slate-500 dark:text-slate-400 hover:bg-pearl-100 dark:hover:bg-charcoal-800 hover:text-slate-800 dark:hover:text-slate-200'
+                  className={`w-full flex items-center px-3 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer border ${isSelected
+                      ? 'bg-pearl-200/80 dark:bg-charcoal-750 text-slate-950 dark:text-white font-extrabold border-pearl-300 dark:border-charcoal-600 shadow-2xs'
+                      : 'border-transparent text-slate-600 dark:text-slate-300 hover:bg-pearl-100 dark:hover:bg-charcoal-800 hover:text-slate-900 dark:hover:text-white'
                     }`}
                 >
-                  <div className="flex items-center gap-2">
-                    <MIcon size={14} className={m.color} />
-                    <span>{m.label}</span>
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="w-5 flex items-center justify-center shrink-0">
+                      <MIcon size={16} className={m.color} />
+                    </span>
+                    <span className="truncate">{m.label}</span>
                   </div>
                 </button>
               );
