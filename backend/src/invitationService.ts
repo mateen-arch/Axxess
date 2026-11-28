@@ -70,8 +70,9 @@ export async function sendInvitationEmail(input: { email: string; name: string; 
   });
   const responseBody = await response.json().catch(() => ({}));
   if (!response.ok) {
-    console.error('[Email] Invitation delivery failed with provider status', response.status);
-    throw new Error('The invitation email could not be delivered. Check email provider configuration and sender verification.');
+    console.error('[Email] Invitation delivery failed with provider status', response.status, responseBody);
+    const providerMsg = typeof responseBody?.message === 'string' ? responseBody.message : '';
+    throw new Error(providerMsg || 'The invitation email could not be delivered. Check email provider configuration and sender verification.');
   }
   return { providerMessageId: typeof responseBody.id === 'string' ? responseBody.id : null };
 }
