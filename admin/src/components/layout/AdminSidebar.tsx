@@ -6,6 +6,7 @@ import {
   Sliders,
   ShieldCheck,
   Building2,
+  HeartPulse,
   Stethoscope,
   MessageSquare,
 } from 'lucide-react';
@@ -22,6 +23,7 @@ export const AdminSidebar: React.FC = () => {
   }> = [
       { id: 'overview', label: 'Platform Overview', icon: LayoutDashboard },
       { id: 'agencies', label: 'Agency Registry', icon: Building2 },
+      { id: 'patients', label: 'All Patients', icon: HeartPulse },
       { id: 'modules', label: 'Platform Modules', icon: Layers },
       { id: 'audit', label: 'Audit Trail', icon: FileClock },
       { id: 'settings', label: 'System Settings', icon: Sliders },

@@ -5,6 +5,7 @@ import { AdminTab, useAdmin } from '../../context/AdminContext';
 const pageInfo: Record<AdminTab, { title: string; subtitle: string }> = {
   overview: { title: 'Platform Overview', subtitle: 'Agency adoption, aggregate usage, and platform activity' },
   agencies: { title: 'Agency Registry', subtitle: 'Provision agencies, issue first administrator credentials, and manage agency status' },
+  patients: { title: 'All Patients (Cross-Agency)', subtitle: 'Master patient directory, clinical metadata, and status across all agencies' },
   modules: { title: 'Platform Modules', subtitle: 'Manage platform-wide availability and maintenance status' },
   audit: { title: 'Audit Trail', subtitle: 'Review platform and agency administration events' },
   settings: { title: 'System Health', subtitle: 'Check platform service availability and your administrator session' },

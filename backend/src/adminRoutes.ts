@@ -249,7 +249,7 @@ adminRouter.post('/support-access/end', async (req: Request, res: Response) => {
 // Patient-identifiable clinical and communication data require an active,
 // reasoned support session. Platform-wide aggregate dashboards remain available.
 adminRouter.use([
-  '/moderation/reports', '/moderation/messages', '/approvals', '/patients',
+  '/moderation/reports', '/moderation/messages', '/approvals',
   '/visits', '/episodes', '/orders', '/reports',
 ], requireSupportAccess);
 

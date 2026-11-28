@@ -5,6 +5,7 @@ import { adminApi } from '../services/adminApi';
 export type AdminTab = 
   | 'overview' 
   | 'agencies'
+  | 'patients'
   | 'modules' 
   | 'audit' 
   | 'settings';
@@ -45,6 +46,7 @@ interface AdminContextType {
 const ADMIN_TAB_ROUTES: Record<AdminTab, string> = {
   overview: '/overview',
   agencies: '/agencies',
+  patients: '/patients',
   modules: '/modules',
   audit: '/audit',
   settings: '/settings',

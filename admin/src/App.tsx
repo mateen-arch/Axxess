@@ -5,6 +5,7 @@ import { AdminHeader } from './components/layout/AdminHeader';
 import { ToastContainer } from './components/common/ToastContainer';
 import { OverviewPage } from './pages/OverviewPage';
 import { AgencyManagementPage } from './pages/AgencyManagementPage';
+import { PatientsGovernancePage } from './pages/PatientsGovernancePage';
 import { ModulesManagementPage } from './pages/ModulesManagementPage';
 import { AuditLogsPage } from './pages/AuditLogsPage';
 import { SystemSettingsPage } from './pages/SystemSettingsPage';
@@ -15,6 +16,7 @@ const AdminLayout: React.FC = () => {
   const content = (() => {
     switch (activeTab) {
       case 'agencies': return <AgencyManagementPage />;
+      case 'patients': return <PatientsGovernancePage />;
       case 'modules': return <ModulesManagementPage />;
       case 'audit': return <AuditLogsPage />;
       case 'settings': return <SystemSettingsPage />;
