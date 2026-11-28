@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import nodemailer from 'nodemailer';
 type InvitationQuery = { query: (sql: string, values?: unknown[]) => Promise<any> };
 
 const INVITATION_TTL_HOURS = 24;
@@ -45,13 +46,43 @@ function escapeHtml(value: string) {
 }
 
 export async function sendInvitationEmail(input: { email: string; name: string; agencyName: string; token: string }) {
-  const apiKey = String(process.env.RESEND_API_KEY || '').trim();
-  const from = String(process.env.EMAIL_FROM || '').trim();
-  if (!apiKey || !from) throw new Error('Email invitations are not configured: RESEND_API_KEY and EMAIL_FROM are required.');
   const inviteUrl = `${getBaseUrl()}/invite/${encodeURIComponent(input.token)}`;
   const safeName = escapeHtml(input.name);
   const safeAgency = escapeHtml(input.agencyName);
   const safeUrl = escapeHtml(inviteUrl);
+  const subject = `Your ${input.agencyName} CareOrbit account invitation`;
+  const html = `<div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;color:#172033"><h1 style="font-size:22px">You are invited to CareOrbit</h1><p>Hello ${safeName},</p><p>${safeAgency} invited you to create your CareOrbit account.</p><p><a href="${safeUrl}" style="display:inline-block;background:#be123c;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:bold">Accept invitation</a></p><p>This link expires in ${INVITATION_TTL_HOURS} hours and can only be used once. If you were not expecting this invitation, you can ignore this email.</p><p style="font-size:12px;color:#64748b">If the button does not work, copy this URL into your browser:<br>${safeUrl}</p></div>`;
+  const text = `Hello ${input.name},\n\n${input.agencyName} invited you to create your CareOrbit account. Accept the invitation here: ${inviteUrl}\n\nThis link expires in ${INVITATION_TTL_HOURS} hours and can only be used once. If you were not expecting this invitation, ignore this email.`;
+
+  // 1. Prefer SMTP (e.g., Gmail App Password / Brevo) when configured
+  const smtpUser = String(process.env.SMTP_USER || '').trim();
+  const smtpPass = String(process.env.SMTP_PASS || '').replace(/\s+/g, '').trim();
+  if (smtpUser && smtpPass) {
+    const smtpHost = String(process.env.SMTP_HOST || 'smtp.gmail.com').trim();
+    const smtpPort = Number(process.env.SMTP_PORT || 465);
+    const smtpFrom = String(process.env.SMTP_FROM || process.env.EMAIL_FROM || `CareOrbit <${smtpUser}>`).trim();
+
+    const transporter = nodemailer.createTransport({
+      host: smtpHost,
+      port: smtpPort,
+      secure: smtpPort === 465,
+      auth: { user: smtpUser, pass: smtpPass },
+    });
+
+    const info = await transporter.sendMail({
+      from: smtpFrom,
+      to: input.email,
+      subject,
+      html,
+      text,
+    });
+    return { providerMessageId: info.messageId || null };
+  }
+
+  // 2. Fallback to Resend HTTP API
+  const apiKey = String(process.env.RESEND_API_KEY || '').trim();
+  const from = String(process.env.EMAIL_FROM || '').trim();
+  if (!apiKey || !from) throw new Error('Email invitations are not configured: SMTP_USER/SMTP_PASS or RESEND_API_KEY/EMAIL_FROM are required.');
   const response = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: {
@@ -62,9 +93,9 @@ export async function sendInvitationEmail(input: { email: string; name: string; 
     body: JSON.stringify({
       from,
       to: [input.email],
-      subject: `Your ${input.agencyName} CareOrbit account invitation`,
-      html: `<div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;color:#172033"><h1 style="font-size:22px">You are invited to CareOrbit</h1><p>Hello ${safeName},</p><p>${safeAgency} invited you to create your CareOrbit account.</p><p><a href="${safeUrl}" style="display:inline-block;background:#be123c;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:bold">Accept invitation</a></p><p>This link expires in ${INVITATION_TTL_HOURS} hours and can only be used once. If you were not expecting this invitation, you can ignore this email.</p><p style="font-size:12px;color:#64748b">If the button does not work, copy this URL into your browser:<br>${safeUrl}</p></div>`,
-      text: `Hello ${input.name},\n\n${input.agencyName} invited you to create your CareOrbit account. Accept the invitation here: ${inviteUrl}\n\nThis link expires in ${INVITATION_TTL_HOURS} hours and can only be used once. If you were not expecting this invitation, ignore this email.`,
+      subject,
+      html,
+      text,
     }),
     signal: AbortSignal.timeout(15_000),
   });
