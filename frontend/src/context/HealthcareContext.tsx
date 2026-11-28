@@ -17,8 +17,6 @@ import {
   initialPatientChartTasks
 } from '../data/mockData';
 import {
-  initialConversations,
-  initialMessagesMap,
   initialCallLogs,
   initialPlannerTasks
 } from '../data/connectPlannerMockData';
@@ -470,7 +468,7 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         api.getIncidentLogs(),
       ]);
 
-      if (connectConvRes.status === 'fulfilled' && Array.isArray(connectConvRes.value) && connectConvRes.value.length > 0) {
+      if (connectConvRes.status === 'fulfilled' && Array.isArray(connectConvRes.value)) {
         setConversations(connectConvRes.value);
       }
 
@@ -789,9 +787,9 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   // CareOrbit Connect & Planner State
   const [connectModule, setConnectModule] = useState<'connect' | 'planner'>(initialRoute?.connectModule || 'connect');
   const [connectRailTab, setConnectRailTab] = useState<'chat' | 'calls'>(initialRoute?.connectRailTab || 'chat');
-  const [conversations, setConversations] = useState<ChatConversation[]>(initialConversations);
-  const [activeConversationId, setActiveConversationId] = useState<string | null>('conv-care-abuissa');
-  const [messagesMap, setMessagesMap] = useState<Record<string, ChatMessage[]>>(initialMessagesMap);
+  const [conversations, setConversations] = useState<ChatConversation[]>([]);
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
+  const [messagesMap, setMessagesMap] = useState<Record<string, ChatMessage[]>>({});
   const [callLogs, setCallLogs] = useState<CallLogItem[]>(initialCallLogs);
   const [plannerTasks, setPlannerTasks] = useState<PlannerTaskItem[]>(initialPlannerTasks);
   const [activeCallModal, setActiveCallModal] = useState<{ isOpen: boolean; contactName: string; callType: 'audio' | 'video' } | null>(null);
@@ -856,13 +854,23 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const refreshConnectConversations = useCallback(async () => {
     try {
       const convs = await api.getConnectConversations();
-      if (Array.isArray(convs) && convs.length > 0) {
+      if (Array.isArray(convs)) {
         setConversations(convs);
       }
     } catch (err) {
       console.error('Failed to refresh connect conversations:', err);
     }
   }, []);
+
+  useEffect(() => {
+    if (authUser?.id) {
+      void refreshConnectConversations();
+      return;
+    }
+    setConversations([]);
+    setActiveConversationId(null);
+    setMessagesMap({});
+  }, [authUser?.id, refreshConnectConversations]);
 
   const fetchMessagesForConversation = useCallback(async (conversationId: string) => {
     try {
