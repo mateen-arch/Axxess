@@ -818,6 +818,7 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
 
     if (typeof window !== 'undefined' && window.location.pathname !== targetPath) {
+      if (window.location.pathname.startsWith('/invite/')) return;
       if (window.location.pathname === '/' && targetPath === '/hub') {
         window.history.replaceState({ path: targetPath }, '', targetPath);
       } else {
