@@ -23,14 +23,24 @@ const rawApiUrl = (
 const API_BASE_URL = rawApiUrl.replace(/\/+$/, '');
 const BASE_URL = `${API_BASE_URL}/api/admin`;
 
+async function adminFetch(endpoint: string, options?: RequestInit): Promise<Response> {
+  const token = typeof localStorage !== 'undefined' ? localStorage.getItem('careorbit_admin_token') : null;
+  const headers = new Headers(options?.headers);
+  if (!headers.has('Authorization') && token && endpoint !== '/auth/login') {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+  headers.set('Content-Type', 'application/json');
+  const response = await fetch(`${BASE_URL}${endpoint}`, { ...options, headers });
+  if (response.status === 401 && token && endpoint !== '/auth/login') {
+    localStorage.removeItem('careorbit_admin_token');
+    localStorage.removeItem('careorbit_admin_user');
+    if (typeof window !== 'undefined') window.location.assign('/login');
+  }
+  return response;
+}
+
 async function request<T>(endpoint: string, options?: RequestInit): Promise<T> {
-  const res = await fetch(`${BASE_URL}${endpoint}`, {
-    headers: {
-      'Content-Type': 'application/json',
-      ...options?.headers,
-    },
-    ...options,
-  });
+  const res = await adminFetch(endpoint, options);
 
   if (!res.ok) {
     let errMsg = `Request failed: ${res.statusText}`;
@@ -47,6 +57,25 @@ async function request<T>(endpoint: string, options?: RequestInit): Promise<T> {
 }
 
 export const adminApi = {
+  async getAgencies(): Promise<{ success: boolean; agencies: Array<{ id: string; name: string; code: string; is_active: boolean; admin_count: number; patient_count: number }> }> {
+    return request('/agencies');
+  },
+
+  async createAgency(payload: { name: string; code: string; adminName: string; email: string }): Promise<{
+    success: boolean;
+    agency: { id: string; name: string; code: string; is_active: boolean };
+    admin: { id: string; email: string; full_name: string; role: string };
+    initialPassword: string;
+  }> {
+    return request('/agencies', { method: 'POST', body: JSON.stringify(payload) });
+  },
+
+  async setAgencyStatus(id: string, isActive: boolean): Promise<{ success: boolean }> {
+    return request(`/agencies/${encodeURIComponent(id)}/status`, {
+      method: 'PATCH', body: JSON.stringify({ isActive }),
+    });
+  },
+
   // 0. Super Admin Auth
   async loginAdmin(email: string, password: string): Promise<{
     success: boolean;
@@ -422,7 +451,7 @@ export const adminApi = {
   },
 
   async downloadReportBlob(id: string): Promise<Blob> {
-    const res = await fetch(`${BASE_URL}/reports/${id}/download`);
+    const res = await adminFetch(`/reports/${id}/download`);
     if (!res.ok) {
       let errMsg = 'Download failed';
       try {

@@ -16,6 +16,7 @@ import { SchedulingGovernancePage } from './pages/SchedulingGovernancePage';
 import { ClinicalEmrGovernancePage } from './pages/ClinicalEmrGovernancePage';
 import { ReportsCensusGovernancePage } from './pages/ReportsCensusGovernancePage';
 import { AdminLoginPage } from './pages/AdminLoginPage';
+import { AgencyManagementPage } from './pages/AgencyManagementPage';
 import { adminApi } from './services/adminApi';
 
 const AdminLayout: React.FC = () => {
@@ -49,6 +50,8 @@ const AdminLayout: React.FC = () => {
         return <OverviewPage />;
       case 'users':
         return <UserManagementPage />;
+      case 'agencies':
+        return <AgencyManagementPage />;
       case 'moderation':
         return <ModerationSafetyPage />;
       case 'approvals':

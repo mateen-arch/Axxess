@@ -4,13 +4,15 @@ import dotenv from 'dotenv';
 import * as XLSX from 'xlsx';
 import fs from 'fs';
 import path from 'path';
-import { pool } from './db';
+import { pool, setTenantSchemaReady, withTenantDatabaseContext } from './db';
+import { initializeTenantIsolation } from './tenantIsolation';
 import { initReportCenterDatabase } from './seedReportCenter';
 import { initCompletedReportsDatabase, STORAGE_DIR } from './seedCompletedReports';
 import { initSuperAdminDatabase } from './seedSuperAdmin';
 import { seedScheduleCenterData } from './seedScheduleData';
 import { adminRouter } from './adminRoutes';
-import { hashPassword, verifyPassword, signToken, verifyToken } from './authUtils';
+import { verifyPassword, signToken, verifyToken } from './authUtils';
+import { requireAgencyUser } from './authMiddleware';
 
 dotenv.config();
 
@@ -48,9 +50,11 @@ app.post('/api/auth/login', async (req: Request, res: Response) => {
     }
 
     const result = await pool.query(
-      `SELECT id, email, password_hash, full_name, role, title, department, status, is_active, is_super_admin, module_access
-       FROM users
-       WHERE LOWER(email) = $1
+      `SELECT u.id, u.organization_id, u.email, u.password_hash, u.full_name, u.role, u.title, u.department, u.status, u.is_active, u.is_super_admin, u.module_access,
+              o.is_active AS organization_is_active
+       FROM users u
+       LEFT JOIN organizations o ON o.id = u.organization_id
+       WHERE LOWER(u.email) = $1
        LIMIT 1`,
       [String(email).toLowerCase().trim()]
     );
@@ -60,6 +64,16 @@ app.post('/api/auth/login', async (req: Request, res: Response) => {
     }
 
     const user = result.rows[0];
+
+    if (user.is_super_admin || user.role === 'super_admin') {
+      return res.status(403).json({ success: false, error: 'Use the platform administrator sign-in.' });
+    }
+    if (!user.organization_id) {
+      return res.status(403).json({ success: false, error: 'This account is not assigned to an active agency.' });
+    }
+    if (user.organization_is_active !== true) {
+      return res.status(403).json({ success: false, error: 'This agency is inactive. Contact CareOrbit support.' });
+    }
 
     if (user.status === 'blocked') {
       return res.status(403).json({ success: false, error: 'Your account has been blocked by the administrator.' });
@@ -85,7 +99,7 @@ app.post('/api/auth/login', async (req: Request, res: Response) => {
       role: user.role,
       isSuperAdmin: Boolean(user.is_super_admin),
       fullName: user.full_name,
-    });
+    }, 8);
 
     res.json({
       success: true,
@@ -99,6 +113,7 @@ app.post('/api/auth/login', async (req: Request, res: Response) => {
         department: user.department || 'Clinical Operations',
         moduleAccess: user.module_access || ['central', 'home_health', 'connect'],
         isSuperAdmin: Boolean(user.is_super_admin),
+        organizationId: user.organization_id,
       }
     });
   } catch (err: any) {
@@ -107,76 +122,12 @@ app.post('/api/auth/login', async (req: Request, res: Response) => {
   }
 });
 
-// POST /api/auth/register (For Modules only — never creates Super Admin)
-app.post('/api/auth/register', async (req: Request, res: Response) => {
-  try {
-    const { fullName, email, password, title, department, phone } = req.body;
-    if (!fullName || !email || !password) {
-      return res.status(400).json({ success: false, error: 'Full name, email, and password are required.' });
-    }
-    if (String(password).length < 6) {
-      return res.status(400).json({ success: false, error: 'Password must be at least 6 characters.' });
-    }
-
-    const cleanEmail = String(email).toLowerCase().trim();
-    const existing = await pool.query(`SELECT id FROM users WHERE LOWER(email) = $1 LIMIT 1`, [cleanEmail]);
-    if (existing.rows.length > 0) {
-      return res.status(409).json({ success: false, error: 'An account with this email already exists.' });
-    }
-
-    const orgRes = await pool.query(`SELECT id FROM organizations LIMIT 1`);
-    const orgId = orgRes.rows[0]?.id || null;
-
-    const cleanTitle = (title || 'Registered Nurse').trim();
-    const safeRole = 'clinician';
-    const passwordHash = hashPassword(String(password));
-
-    const insertRes = await pool.query(
-      `INSERT INTO users (
-        organization_id, email, password_hash, full_name, role, is_active, is_super_admin, status,
-        department, module_access, title, mobile_phone
-      ) VALUES ($1, $2, $3, $4, $5, true, false, 'active', $6, ARRAY['central', 'home_health', 'connect']::TEXT[], $7, $8)
-      RETURNING id, email, full_name, role, title, department, module_access, is_super_admin`,
-      [
-        orgId,
-        cleanEmail,
-        passwordHash,
-        String(fullName).trim(),
-        safeRole,
-        (department || 'Clinical Operations').trim(),
-        cleanTitle,
-        phone ? String(phone).trim() : null
-      ]
-    );
-
-    const newUser = insertRes.rows[0];
-    const token = signToken({
-      id: newUser.id,
-      email: newUser.email,
-      role: newUser.role,
-      isSuperAdmin: false,
-      fullName: newUser.full_name,
-    });
-
-    res.status(201).json({
-      success: true,
-      message: 'Account registered successfully.',
-      token,
-      user: {
-        id: newUser.id,
-        email: newUser.email,
-        fullName: newUser.full_name,
-        role: newUser.role,
-        title: newUser.title,
-        department: newUser.department,
-        moduleAccess: newUser.module_access,
-        isSuperAdmin: false,
-      }
-    });
-  } catch (err: any) {
-    console.error('Error during module registration:', err);
-    res.status(500).json({ success: false, error: 'Registration failed.' });
-  }
+// Self-registration is disabled until agency invitations can assign users safely.
+app.post('/api/auth/register', async (_req: Request, res: Response) => {
+  res.status(403).json({
+    success: false,
+    error: 'Self-registration is unavailable. Ask your agency administrator for an invitation.'
+  });
 });
 
 // GET /api/auth/me
@@ -190,13 +141,13 @@ app.get('/api/auth/me', async (req: Request, res: Response) => {
     }
 
     const result = await pool.query(
-      `SELECT id, email, full_name, role, title, department, status, is_active, is_super_admin, module_access
+      `SELECT id, organization_id, email, full_name, role, title, department, status, is_active, is_super_admin, module_access
        FROM users
        WHERE id::text = $1
        LIMIT 1`,
       [payload.id]
     );
-    if (result.rows.length === 0 || result.rows[0].status !== 'active' || result.rows[0].is_active === false) {
+    if (result.rows.length === 0 || result.rows[0].status !== 'active' || result.rows[0].is_active === false || result.rows[0].is_super_admin || result.rows[0].role === 'super_admin' || !result.rows[0].organization_id) {
       return res.status(401).json({ success: false, error: 'Account is no longer active.' });
     }
 
@@ -212,6 +163,7 @@ app.get('/api/auth/me', async (req: Request, res: Response) => {
         department: user.department || 'Clinical Operations',
         moduleAccess: user.module_access || ['central', 'home_health', 'connect'],
         isSuperAdmin: Boolean(user.is_super_admin),
+        organizationId: user.organization_id,
       }
     });
   } catch (err: any) {
@@ -242,10 +194,17 @@ app.get('/api/health', async (_req: Request, res: Response) => {
   }
 });
 
+// All agency application APIs below this point require an active agency user.
+// Login, registration, session verification, health checks, and /api/admin are handled above.
+app.use('/api', requireAgencyUser);
+
 // Organization Details
-app.get('/api/organization', async (_req: Request, res: Response) => {
+app.get('/api/organization', async (req: Request, res: Response) => {
   try {
-    const result = await pool.query('SELECT id, name, code, is_active FROM organizations LIMIT 1');
+    const result = await pool.query(
+      'SELECT id, name, code, is_active FROM organizations WHERE id = $1',
+      [req.auth!.organizationId]
+    );
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'Organization not found' });
     }
@@ -264,7 +223,7 @@ app.get('/api/organization', async (_req: Request, res: Response) => {
 });
 
 // User Profile - My Account (Real PostgreSQL integration)
-app.get('/api/user/profile', async (_req: Request, res: Response) => {
+app.get('/api/user/profile', async (req: Request, res: Response) => {
   try {
     const result = await pool.query(`
       SELECT 
@@ -287,10 +246,9 @@ app.get('/api/user/profile', async (_req: Request, res: Response) => {
         o.name as "organizationName"
       FROM users u
       LEFT JOIN organizations o ON u.organization_id = o.id
-      WHERE u.email = 'hilder@standardsincare.com' OR u.full_name ILIKE '%Hilder%'
-      ORDER BY u.created_at ASC
+      WHERE u.id::text = $1
       LIMIT 1;
-    `);
+    `, [req.auth!.id]);
 
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'User profile not found' });
@@ -324,9 +282,9 @@ app.put('/api/user/profile', async (req: Request, res: Response) => {
     const userRes = await pool.query(`
       SELECT id, signature_pin, password_hash
       FROM users
-      WHERE email = 'hilder@standardsincare.com' OR full_name ILIKE '%Hilder%'
+      WHERE id::text = $1
       LIMIT 1;
-    `);
+    `, [req.auth!.id]);
 
     if (userRes.rows.length === 0) {
       return res.status(404).json({ error: 'User not found' });
@@ -400,15 +358,15 @@ app.put('/api/user/profile', async (req: Request, res: Response) => {
   }
 });
 
-app.post('/api/user/reset-signature', async (_req: Request, res: Response) => {
+app.post('/api/user/reset-signature', async (req: Request, res: Response) => {
   try {
     const updated = await pool.query(`
       UPDATE users SET
         signature_reset_requested_at = NOW(),
         updated_at = NOW()
-      WHERE email = 'hilder@standardsincare.com' OR full_name ILIKE '%Hilder%'
+      WHERE id::text = $1
       RETURNING id, email, full_name as "fullName", signature_reset_requested_at as "requestedAt";
-    `);
+    `, [req.auth!.id]);
 
     res.json({
       success: true,
@@ -422,15 +380,16 @@ app.post('/api/user/reset-signature', async (_req: Request, res: Response) => {
 });
 
 // Dashboard Real-time Metrics (Aggregated from PostgreSQL DB)
-app.get('/api/dashboard/metrics', async (_req: Request, res: Response) => {
+app.get('/api/dashboard/metrics', async (req: Request, res: Response) => {
   try {
+    const organizationId = req.auth!.organizationId!;
     // 1. Active Patients Census
     const censusQuery = await pool.query(`
       SELECT service_line, COUNT(*)::int as count
       FROM patients
-      WHERE status = 'active'
+      WHERE organization_id = $1 AND status = 'active'
       GROUP BY service_line;
-    `);
+    `, [organizationId]);
 
     let homeHealthCensus = 0;
     let homeCareCensus = 0;
@@ -448,11 +407,11 @@ app.get('/api/dashboard/metrics', async (_req: Request, res: Response) => {
     const unassignedQuery = await pool.query(`
       SELECT service_line, COUNT(*)::int as count
       FROM visits
-      WHERE status = 'unassigned'
+      WHERE organization_id = $1 AND status = 'unassigned'
         AND scheduled_start >= CURRENT_TIMESTAMP
         AND scheduled_start <= CURRENT_TIMESTAMP + INTERVAL '7 days'
       GROUP BY service_line;
-    `);
+    `, [organizationId]);
 
     let unassignedHealth = 0;
     let unassignedCare = 0;
@@ -480,10 +439,10 @@ app.get('/api/dashboard/metrics', async (_req: Request, res: Response) => {
         END as is_admitted,
         COUNT(*)::int as count
       FROM intake_referrals
-      WHERE received_at >= CURRENT_TIMESTAMP - INTERVAL '30 days'
-         OR received_at IS NULL
+      WHERE organization_id = $1
+        AND (received_at >= CURRENT_TIMESTAMP - INTERVAL '30 days' OR received_at IS NULL)
       GROUP BY 1, 2, 3;
-    `);
+    `, [organizationId]);
 
     const intakeMap: Record<string, { inquiry: number; referral: number; admitted: number }> = {
       home_health: { inquiry: 0, referral: 0, admitted: 0 },
@@ -532,9 +491,9 @@ app.get('/api/dashboard/metrics', async (_req: Request, res: Response) => {
     const visitsQuery = await pool.query(`
       SELECT service_line, status, COUNT(*)::int as count
       FROM visits
-      WHERE scheduled_start >= CURRENT_TIMESTAMP - INTERVAL '30 days'
+      WHERE organization_id = $1 AND scheduled_start >= CURRENT_TIMESTAMP - INTERVAL '30 days'
       GROUP BY service_line, status;
-    `);
+    `, [organizationId]);
 
     let completedCount = 0;
     let missedCount = 0;
@@ -577,8 +536,8 @@ app.get('/api/dashboard/metrics', async (_req: Request, res: Response) => {
 
     // 5. Unread Messages & Clinical Alerts Count (CareOrbit Connect Chat + EMR Messages)
     const [unreadMessagesRes, unreadChatRes] = await Promise.all([
-      pool.query(`SELECT COUNT(*)::int as count FROM messages WHERE is_read = false;`),
-      pool.query(`SELECT COUNT(*)::int as count FROM chat_messages WHERE is_read = false;`)
+      pool.query(`SELECT COUNT(*)::int as count FROM messages WHERE organization_id = $1 AND is_read = false;`, [organizationId]),
+      pool.query(`SELECT COUNT(*)::int as count FROM chat_messages cm JOIN conversations c ON c.id = cm.conversation_id WHERE c.organization_id = $1 AND cm.is_read = false;`, [organizationId])
     ]);
     const unreadMessagesCount = (unreadMessagesRes.rows[0]?.count || 0) + (unreadChatRes.rows[0]?.count || 0);
 
@@ -622,6 +581,7 @@ app.get('/api/dashboard/metrics', async (_req: Request, res: Response) => {
 // Messages List (Enhanced for My Messages EMR with Folder, Body & Recipients)
 app.get('/api/messages', async (req: Request, res: Response) => {
   try {
+    const organizationId = req.auth!.organizationId!;
     const folder = req.query.folder as string;
     let query = `
       SELECT 
@@ -648,10 +608,10 @@ app.get('/api/messages', async (req: Request, res: Response) => {
       JOIN users u ON m.sender_id = u.id
       JOIN organizations o ON m.organization_id = o.id
       LEFT JOIN patients p ON m.patient_id = p.id
-      WHERE m.is_deleted = false
+      WHERE m.organization_id = $1 AND m.is_deleted = false
     `;
 
-    const params: any[] = [];
+    const params: any[] = [organizationId];
     if (folder) {
       params.push(folder);
       query += ` AND m.folder = $${params.length}`;
@@ -670,6 +630,7 @@ app.get('/api/messages', async (req: Request, res: Response) => {
 // Create / Reply to Message in PostgreSQL
 app.post('/api/messages', async (req: Request, res: Response) => {
   try {
+    const organizationId = req.auth!.organizationId!;
     const {
       subject,
       body,
@@ -689,13 +650,13 @@ app.post('/api/messages', async (req: Request, res: Response) => {
       finalAttachments.push({ name: attachmentName, size: '24 KB', uploadedAt: new Date().toISOString() });
     }
 
-    const orgRes = await pool.query('SELECT id FROM organizations LIMIT 1');
-    const orgId = orgRes.rows[0]?.id || 'e2a44bb4-3e9a-4c91-9e23-7fa38b456211';
-
-    const senderRes = await pool.query(`
-      SELECT id FROM users WHERE email = 'hilder@standardsincare.com' OR full_name ILIKE '%Hilder%' LIMIT 1
-    `);
-    const senderId = senderRes.rows[0]?.id || 'b9999999-9999-9999-9999-999999999999';
+    if (patientId) {
+      const patientCheck = await pool.query(
+        'SELECT id FROM patients WHERE id::text = $1 AND organization_id = $2 LIMIT 1',
+        [String(patientId), organizationId]
+      );
+      if (patientCheck.rows.length === 0) return res.status(404).json({ error: 'Patient not found' });
+    }
 
     const recipientList = recipients || toRecipients || ['Alexandria Nelson, RN'];
 
@@ -716,8 +677,8 @@ app.post('/api/messages', async (req: Request, res: Response) => {
       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, true, $10, NOW())
       RETURNING *;
     `, [
-      orgId,
-      senderId,
+      organizationId,
+      req.auth!.id,
       patientId,
       serviceLine,
       subject,
@@ -761,15 +722,16 @@ app.post('/api/messages', async (req: Request, res: Response) => {
 app.delete('/api/messages/:id', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const msg = await pool.query('SELECT folder FROM messages WHERE id = $1', [id]);
+    const organizationId = req.auth!.organizationId!;
+    const msg = await pool.query('SELECT folder FROM messages WHERE id = $1 AND organization_id = $2', [id, organizationId]);
     if (msg.rows.length === 0) {
       return res.status(404).json({ error: 'Message not found' });
     }
 
     if (msg.rows[0].folder === 'trash') {
-      await pool.query('UPDATE messages SET is_deleted = true WHERE id = $1', [id]);
+      await pool.query('UPDATE messages SET is_deleted = true WHERE id = $1 AND organization_id = $2', [id, organizationId]);
     } else {
-      await pool.query("UPDATE messages SET folder = 'trash' WHERE id = $1", [id]);
+      await pool.query("UPDATE messages SET folder = 'trash' WHERE id = $1 AND organization_id = $2", [id, organizationId]);
     }
 
     res.json({ success: true, message: 'Message moved to Trash' });
@@ -787,7 +749,7 @@ app.post('/api/messages/batch-delete', async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'No message IDs provided' });
     }
 
-    await pool.query("UPDATE messages SET folder = 'trash' WHERE id = ANY($1::uuid[])", [ids]);
+    await pool.query("UPDATE messages SET folder = 'trash' WHERE id = ANY($1::uuid[]) AND organization_id = $2", [ids, req.auth!.organizationId]);
     res.json({ success: true, message: `${ids.length} messages moved to Trash` });
   } catch (err: any) {
     console.error('Error batch deleting messages:', err);
@@ -800,8 +762,8 @@ app.patch('/api/messages/:id/read', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const result = await pool.query(
-      `UPDATE messages SET is_read = true, read_at = CURRENT_TIMESTAMP WHERE id = $1 RETURNING id, is_read`,
-      [id]
+      `UPDATE messages SET is_read = true, read_at = CURRENT_TIMESTAMP WHERE id = $1 AND organization_id = $2 RETURNING id, is_read`,
+      [id, req.auth!.organizationId]
     );
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'Message not found' });
@@ -836,8 +798,8 @@ app.get('/api/episodes', async (req: Request, res: Response) => {
       FROM episodes e
       JOIN patients p ON e.patient_id = p.id
     `;
-    const params: any[] = [];
-    const conditions: string[] = ["(e.approval_status IS NULL OR e.approval_status = 'approved')"];
+    const params: any[] = [req.auth!.organizationId];
+    const conditions: string[] = ["e.organization_id = $1", "(e.approval_status IS NULL OR e.approval_status = 'approved')"];
     if (patientId) {
       params.push(patientId);
       conditions.push(`e.patient_id = $${params.length}`);
@@ -873,7 +835,7 @@ app.post('/api/episodes', async (req: Request, res: Response) => {
     }
 
     // Resolve patient & organization
-    const patRes = await pool.query('SELECT id, organization_id, first_name, last_name, mrn FROM patients WHERE id::text = $1 OR mrn = $1 LIMIT 1', [patientId]);
+    const patRes = await pool.query('SELECT id, organization_id, first_name, last_name, mrn FROM patients WHERE (id::text = $1 OR mrn = $1) AND organization_id = $2 LIMIT 1', [patientId, req.auth!.organizationId]);
     if (patRes.rows.length === 0) {
       return res.status(404).json({ error: 'Patient not found' });
     }
@@ -996,11 +958,13 @@ app.get('/api/communication-notes', async (req: Request, res: Response) => {
         c.created_at as "createdAt"
       FROM communication_notes c
     `;
-    const params: any[] = [];
+    const params: any[] = [req.auth!.organizationId];
+    const conditions: string[] = ['c.organization_id = $1'];
     if (patientId) {
       params.push(patientId);
-      query += ` WHERE c.patient_id::text = $1 OR c.mrn = $1`;
+      conditions.push(`(c.patient_id::text = $${params.length} OR c.mrn = $${params.length})`);
     }
+    query += ` WHERE ${conditions.join(' AND ')}`;
     query += ` ORDER BY c.note_date DESC, c.created_at DESC;`;
 
     const result = await pool.query(query, params);
@@ -1034,22 +998,13 @@ app.post('/api/communication-notes', async (req: Request, res: Response) => {
     }
 
     // Resolve patient & org
-    const patRes = await pool.query('SELECT id, organization_id, first_name, last_name, mrn, status FROM patients WHERE id::text = $1 OR mrn = $1 LIMIT 1', [patientId]);
-    let resolvedPatientId = null;
-    let resolvedMrn = '';
-    let resolvedPatName = patientName;
-    let orgId = null;
-
-    if (patRes.rows.length > 0) {
-      const pat = patRes.rows[0];
-      resolvedPatientId = pat.id;
-      resolvedMrn = pat.mrn;
-      resolvedPatName = `${pat.last_name}, ${pat.first_name}`;
-      orgId = pat.organization_id;
-    } else {
-      const orgRes = await pool.query('SELECT id FROM organizations LIMIT 1');
-      orgId = orgRes.rows[0]?.id;
-    }
+    const patRes = await pool.query('SELECT id, organization_id, first_name, last_name, mrn, status FROM patients WHERE (id::text = $1 OR mrn = $1) AND organization_id = $2 LIMIT 1', [patientId, req.auth!.organizationId]);
+    if (patRes.rows.length === 0) return res.status(404).json({ error: 'Patient not found in this agency' });
+    const pat = patRes.rows[0];
+    const resolvedPatientId = pat.id;
+    const resolvedMrn = pat.mrn;
+    const resolvedPatName = `${pat.last_name}, ${pat.first_name}`;
+    const orgId = req.auth!.organizationId;
 
     const noteStatus = status || 'Approved';
 
@@ -1168,8 +1123,9 @@ app.get('/api/orders', async (req: Request, res: Response) => {
         o.created_at as "createdAt"
       FROM orders o
     `;
-    const params: any[] = [];
+    const params: any[] = [req.auth!.organizationId];
     const conditions: string[] = ["(o.approval_status IS NULL OR o.approval_status = 'approved')"];
+    conditions.push('o.organization_id = $1');
 
     if (patientId) {
       params.push(patientId);
@@ -1224,22 +1180,13 @@ app.post('/api/orders', async (req: Request, res: Response) => {
     }
 
     // Resolve patient & org
-    const patRes = await pool.query('SELECT id, organization_id, first_name, last_name, mrn FROM patients WHERE id::text = $1 OR mrn = $1 LIMIT 1', [patientId]);
-    let resolvedPatientId = null;
-    let resolvedMrn = '';
-    let resolvedPatName = patientName;
-    let orgId = null;
-
-    if (patRes.rows.length > 0) {
-      const pat = patRes.rows[0];
-      resolvedPatientId = pat.id;
-      resolvedMrn = pat.mrn;
-      resolvedPatName = `${pat.last_name}, ${pat.first_name}`;
-      orgId = pat.organization_id;
-    } else {
-      const orgRes = await pool.query('SELECT id FROM organizations LIMIT 1');
-      orgId = orgRes.rows[0]?.id;
-    }
+    const patRes = await pool.query('SELECT id, organization_id, first_name, last_name, mrn FROM patients WHERE (id::text = $1 OR mrn = $1) AND organization_id = $2 LIMIT 1', [patientId, req.auth!.organizationId]);
+    if (patRes.rows.length === 0) return res.status(404).json({ error: 'Patient not found in this agency' });
+    const pat = patRes.rows[0];
+    const resolvedPatientId = pat.id;
+    const resolvedMrn = pat.mrn;
+    const resolvedPatName = `${pat.last_name}, ${pat.first_name}`;
+    const orgId = req.auth!.organizationId;
 
     const orderStatus = status || 'Created';
 
@@ -1357,11 +1304,13 @@ app.get('/api/face-to-face-encounters', async (req: Request, res: Response) => {
         f.created_at as "createdAt"
       FROM face_to_face_encounters f
     `;
-    const params: any[] = [];
+    const params: any[] = [req.auth!.organizationId];
+    const conditions: string[] = ['f.organization_id = $1'];
     if (patientId) {
       params.push(patientId);
-      query += ` WHERE f.patient_id::text = $1 OR f.mrn = $1`;
+      conditions.push(`(f.patient_id::text = $${params.length} OR f.mrn = $${params.length})`);
     }
+    query += ` WHERE ${conditions.join(' AND ')}`;
     query += ` ORDER BY f.request_date DESC, f.created_at DESC;`;
     const result = await pool.query(query, params);
     res.json(result.rows);
@@ -1377,22 +1326,13 @@ app.post('/api/face-to-face-encounters', async (req: Request, res: Response) => 
     if (!patientId || !physician || !requestDate) {
       return res.status(400).json({ error: 'Patient ID, Physician, and Request Date are required' });
     }
-    const patRes = await pool.query('SELECT id, organization_id, first_name, last_name, mrn FROM patients WHERE id::text = $1 OR mrn = $1 LIMIT 1', [patientId]);
-    let resolvedPatientId = null;
-    let resolvedMrn = '';
-    let resolvedPatName = patientName;
-    let orgId = null;
-
-    if (patRes.rows.length > 0) {
-      const pat = patRes.rows[0];
-      resolvedPatientId = pat.id;
-      resolvedMrn = pat.mrn;
-      resolvedPatName = `${pat.last_name}, ${pat.first_name}`;
-      orgId = pat.organization_id;
-    } else {
-      const orgRes = await pool.query('SELECT id FROM organizations LIMIT 1');
-      orgId = orgRes.rows[0]?.id;
-    }
+    const patRes = await pool.query('SELECT id, organization_id, first_name, last_name, mrn FROM patients WHERE (id::text = $1 OR mrn = $1) AND organization_id = $2 LIMIT 1', [patientId, req.auth!.organizationId]);
+    if (patRes.rows.length === 0) return res.status(404).json({ error: 'Patient not found in this agency' });
+    const pat = patRes.rows[0];
+    const resolvedPatientId = pat.id;
+    const resolvedMrn = pat.mrn;
+    const resolvedPatName = `${pat.last_name}, ${pat.first_name}`;
+    const orgId = req.auth!.organizationId;
 
     const insRes = await pool.query(`
       INSERT INTO face_to_face_encounters (
@@ -1433,7 +1373,7 @@ app.post('/api/face-to-face-encounters', async (req: Request, res: Response) => 
 });
 
 // --- Facilities ---
-app.get('/api/facilities', async (_req: Request, res: Response) => {
+app.get('/api/facilities', async (req: Request, res: Response) => {
   try {
     const result = await pool.query(`
       SELECT 
@@ -1443,9 +1383,9 @@ app.get('/api/facilities', async (_req: Request, res: Response) => {
         contact_person as "contactPerson", email, comments, status,
         created_at as "createdAt"
       FROM facilities
-      WHERE (approval_status IS NULL OR approval_status = 'approved')
+      WHERE organization_id = $1 AND (approval_status IS NULL OR approval_status = 'approved')
       ORDER BY name ASC;
-    `);
+    `, [req.auth!.organizationId]);
     res.json(result.rows);
   } catch (err: any) {
     console.error('Error fetching facilities:', err);
@@ -1459,8 +1399,7 @@ app.post('/api/facilities', async (req: Request, res: Response) => {
     if (!name || !addressLine1 || !city || !zip) {
       return res.status(400).json({ error: 'Facility Name, Address, City, and Zip are required' });
     }
-    const orgRes = await pool.query('SELECT id FROM organizations LIMIT 1');
-    const orgId = orgRes.rows[0]?.id;
+    const orgId = req.auth!.organizationId;
 
     const insRes = await pool.query(`
       INSERT INTO facilities (
@@ -1514,7 +1453,7 @@ app.post('/api/facilities', async (req: Request, res: Response) => {
 });
 
 // --- Physicians ---
-app.get('/api/physicians', async (_req: Request, res: Response) => {
+app.get('/api/physicians', async (req: Request, res: Response) => {
   try {
     const result = await pool.query(`
       SELECT 
@@ -1527,9 +1466,9 @@ app.get('/api/physicians', async (_req: Request, res: Response) => {
         order_delivery_method as "orderDeliveryMethod", comments, status,
         created_at as "createdAt"
       FROM physicians
-      WHERE (approval_status IS NULL OR approval_status = 'approved')
+      WHERE organization_id = $1 AND (approval_status IS NULL OR approval_status = 'approved')
       ORDER BY last_name ASC, first_name ASC;
-    `);
+    `, [req.auth!.organizationId]);
     res.json(result.rows);
   } catch (err: any) {
     console.error('Error fetching physicians:', err);
@@ -1543,8 +1482,7 @@ app.post('/api/physicians', async (req: Request, res: Response) => {
     if (!firstName || !lastName || !npi || !addressLine1 || !city || !zip || !phone) {
       return res.status(400).json({ error: 'First Name, Last Name, NPI, Address, City, Zip, and Phone are required' });
     }
-    const orgRes = await pool.query('SELECT id FROM organizations LIMIT 1');
-    const orgId = orgRes.rows[0]?.id;
+    const orgId = req.auth!.organizationId;
 
     const insRes = await pool.query(`
       INSERT INTO physicians (
@@ -1607,7 +1545,7 @@ app.post('/api/physicians', async (req: Request, res: Response) => {
 });
 
 // --- Insurance Payers ---
-app.get('/api/insurance-payers', async (_req: Request, res: Response) => {
+app.get('/api/insurance-payers', async (req: Request, res: Response) => {
   try {
     const result = await pool.query(`
       SELECT 
@@ -1618,8 +1556,9 @@ app.get('/api/insurance-payers', async (_req: Request, res: Response) => {
         contact_person as "contactPerson", requires_authorization as "requiresAuthorization",
         notes, status, created_at as "createdAt"
       FROM insurance_payers
+      WHERE organization_id = $1
       ORDER BY payer_name ASC;
-    `);
+    `, [req.auth!.organizationId]);
     res.json(result.rows);
   } catch (err: any) {
     console.error('Error fetching insurance payers:', err);
@@ -1634,8 +1573,7 @@ app.post('/api/insurance-payers', async (req: Request, res: Response) => {
     if (!resolvedName) {
       return res.status(400).json({ error: 'Payer Name is required' });
     }
-    const orgRes = await pool.query('SELECT id FROM organizations LIMIT 1');
-    const orgId = orgRes.rows[0]?.id;
+    const orgId = req.auth!.organizationId;
 
     const insRes = await pool.query(`
       INSERT INTO insurance_payers (
@@ -1679,7 +1617,7 @@ app.post('/api/insurance-payers', async (req: Request, res: Response) => {
 });
 
 // --- Pharmacies ---
-app.get('/api/pharmacies', async (_req: Request, res: Response) => {
+app.get('/api/pharmacies', async (req: Request, res: Response) => {
   try {
     const result = await pool.query(`
       SELECT 
@@ -1687,9 +1625,9 @@ app.get('/api/pharmacies', async (_req: Request, res: Response) => {
         city, state, zip, phone, fax, contact_person as "contactPerson", email,
         comments, status, created_at as "createdAt"
       FROM pharmacies
-      WHERE (approval_status IS NULL OR approval_status = 'approved')
+      WHERE organization_id = $1 AND (approval_status IS NULL OR approval_status = 'approved')
       ORDER BY name ASC;
-    `);
+    `, [req.auth!.organizationId]);
     res.json(result.rows);
   } catch (err: any) {
     console.error('Error fetching pharmacies:', err);
@@ -1703,8 +1641,7 @@ app.post('/api/pharmacies', async (req: Request, res: Response) => {
     if (!name || !addressLine1 || !city || !zip) {
       return res.status(400).json({ error: 'Pharmacy Name, Address, City, and Zip are required' });
     }
-    const orgRes = await pool.query('SELECT id FROM organizations LIMIT 1');
-    const orgId = orgRes.rows[0]?.id;
+    const orgId = req.auth!.organizationId;
 
     const insRes = await pool.query(`
       INSERT INTO pharmacies (
@@ -1757,7 +1694,7 @@ app.post('/api/pharmacies', async (req: Request, res: Response) => {
 });
 
 // --- Infection Logs ---
-app.get('/api/infection-logs', async (_req: Request, res: Response) => {
+app.get('/api/infection-logs', async (req: Request, res: Response) => {
   try {
     const result = await pool.query(`
       SELECT 
@@ -1771,8 +1708,9 @@ app.get('/api/infection-logs', async (_req: Request, res: Response) => {
         surveillance_notes as "surveillanceNotes", created_by as "createdBy",
         created_at as "createdAt"
       FROM infection_logs
+      WHERE organization_id = $1
       ORDER BY date_of_infection DESC, created_at DESC;
-    `);
+    `, [req.auth!.organizationId]);
     res.json(result.rows);
   } catch (err: any) {
     console.error('Error fetching infection logs:', err);
@@ -1786,22 +1724,13 @@ app.post('/api/infection-logs', async (req: Request, res: Response) => {
     if (!patientId || !infectionSite || !infectionType) {
       return res.status(400).json({ error: 'Patient ID, Infection Site, and Infection Type are required' });
     }
-    const patRes = await pool.query('SELECT id, organization_id, first_name, last_name, mrn FROM patients WHERE id::text = $1 OR mrn = $1 LIMIT 1', [patientId]);
-    let resolvedPatientId = null;
-    let resolvedMrn = '';
-    let resolvedPatName = patientName;
-    let orgId = null;
-
-    if (patRes.rows.length > 0) {
-      const pat = patRes.rows[0];
-      resolvedPatientId = pat.id;
-      resolvedMrn = pat.mrn;
-      resolvedPatName = `${pat.last_name}, ${pat.first_name}`;
-      orgId = pat.organization_id;
-    } else {
-      const orgRes = await pool.query('SELECT id FROM organizations LIMIT 1');
-      orgId = orgRes.rows[0]?.id;
-    }
+    const patRes = await pool.query('SELECT id, organization_id, first_name, last_name, mrn FROM patients WHERE (id::text = $1 OR mrn = $1) AND organization_id = $2 LIMIT 1', [patientId, req.auth!.organizationId]);
+    if (patRes.rows.length === 0) return res.status(404).json({ error: 'Patient not found in this agency' });
+    const pat = patRes.rows[0];
+    const resolvedPatientId = pat.id;
+    const resolvedMrn = pat.mrn;
+    const resolvedPatName = `${pat.last_name}, ${pat.first_name}`;
+    const orgId = req.auth!.organizationId;
 
     const insRes = await pool.query(`
       INSERT INTO infection_logs (
@@ -1847,7 +1776,7 @@ app.post('/api/infection-logs', async (req: Request, res: Response) => {
 });
 
 // --- Incident Logs ---
-app.get('/api/incident-logs', async (_req: Request, res: Response) => {
+app.get('/api/incident-logs', async (req: Request, res: Response) => {
   try {
     const result = await pool.query(`
       SELECT 
@@ -1862,9 +1791,10 @@ app.get('/api/incident-logs', async (_req: Request, res: Response) => {
         COALESCE(p.attending_physician, 'Dr. Anita Gupta, MD') as physician,
         'Standards Home Care' as branch
       FROM incident_logs i
-      LEFT JOIN patients p ON i.patient_id = p.id
+      LEFT JOIN patients p ON i.patient_id = p.id AND p.organization_id = i.organization_id
+      WHERE i.organization_id = $1
       ORDER BY i.incident_date DESC, i.created_at DESC;
-    `);
+    `, [req.auth!.organizationId]);
     res.json(result.rows);
   } catch (err: any) {
     console.error('Error fetching incident logs:', err);
@@ -1878,11 +1808,12 @@ app.post('/api/incident-logs', async (req: Request, res: Response) => {
     if (!patientId || !incidentType || !narrative || !reporterName) {
       return res.status(400).json({ error: 'Patient ID, Incident Type, Narrative, and Reporter Name are required' });
     }
-    const patRes = await pool.query('SELECT id, organization_id, first_name, last_name, mrn, attending_physician FROM patients WHERE id::text = $1 OR mrn = $1 LIMIT 1', [patientId]);
+    const patRes = await pool.query('SELECT id, organization_id, first_name, last_name, mrn, attending_physician FROM patients WHERE (id::text = $1 OR mrn = $1) AND organization_id = $2 LIMIT 1', [patientId, req.auth!.organizationId]);
+    if (patRes.rows.length === 0) return res.status(404).json({ error: 'Patient not found in this agency' });
     let resolvedPatientId = null;
     let resolvedMrn = '';
     let resolvedPatName = patientName;
-    let orgId = null;
+    const orgId = req.auth!.organizationId;
     let attendingPhysician = 'Dr. Anita Gupta, MD';
 
     if (patRes.rows.length > 0) {
@@ -1890,11 +1821,7 @@ app.post('/api/incident-logs', async (req: Request, res: Response) => {
       resolvedPatientId = pat.id;
       resolvedMrn = pat.mrn;
       resolvedPatName = `${pat.last_name}, ${pat.first_name}`;
-      orgId = pat.organization_id;
       if (pat.attending_physician) attendingPhysician = pat.attending_physician;
-    } else {
-      const orgRes = await pool.query('SELECT id FROM organizations LIMIT 1');
-      orgId = orgRes.rows[0]?.id;
     }
 
     const insRes = await pool.query(`
@@ -2048,7 +1975,7 @@ app.post('/api/orders', async (req: Request, res: Response) => {
     }
 
     // Resolve patient & org
-    const patRes = await pool.query('SELECT id, organization_id, first_name, last_name, mrn FROM patients WHERE id::text = $1 OR mrn = $1 LIMIT 1', [patientId]);
+    const patRes = await pool.query('SELECT id, organization_id, first_name, last_name, mrn FROM patients WHERE (id::text = $1 OR mrn = $1) AND organization_id = $2 LIMIT 1', [patientId, req.auth!.organizationId]);
     let resolvedPatientId = null;
     let resolvedMrn = '';
     let resolvedPatName = patientName;
@@ -2061,8 +1988,7 @@ app.post('/api/orders', async (req: Request, res: Response) => {
       resolvedPatName = `${pat.last_name}, ${pat.first_name}`;
       orgId = pat.organization_id;
     } else {
-      const orgRes = await pool.query('SELECT id FROM organizations LIMIT 1');
-      orgId = orgRes.rows[0]?.id;
+      return res.status(404).json({ error: 'Patient not found in this agency' });
     }
 
     const orderStatus = status || 'Created';
@@ -2201,7 +2127,7 @@ app.post('/api/face-to-face-encounters', async (req: Request, res: Response) => 
     if (!patientId || !physician || !requestDate) {
       return res.status(400).json({ error: 'Patient ID, Physician, and Request Date are required' });
     }
-    const patRes = await pool.query('SELECT id, organization_id, first_name, last_name, mrn FROM patients WHERE id::text = $1 OR mrn = $1 LIMIT 1', [patientId]);
+    const patRes = await pool.query('SELECT id, organization_id, first_name, last_name, mrn FROM patients WHERE (id::text = $1 OR mrn = $1) AND organization_id = $2 LIMIT 1', [patientId, req.auth!.organizationId]);
     let resolvedPatientId = null;
     let resolvedMrn = '';
     let resolvedPatName = patientName;
@@ -2214,8 +2140,7 @@ app.post('/api/face-to-face-encounters', async (req: Request, res: Response) => 
       resolvedPatName = `${pat.last_name}, ${pat.first_name}`;
       orgId = pat.organization_id;
     } else {
-      const orgRes = await pool.query('SELECT id FROM organizations LIMIT 1');
-      orgId = orgRes.rows[0]?.id;
+      return res.status(404).json({ error: 'Patient not found in this agency' });
     }
 
     const insRes = await pool.query(`
@@ -2257,7 +2182,7 @@ app.post('/api/face-to-face-encounters', async (req: Request, res: Response) => 
 });
 
 // --- Facilities ---
-app.get('/api/facilities', async (_req: Request, res: Response) => {
+app.get('/api/facilities', async (req: Request, res: Response) => {
   try {
     const result = await pool.query(`
       SELECT 
@@ -2267,9 +2192,9 @@ app.get('/api/facilities', async (_req: Request, res: Response) => {
         contact_person as "contactPerson", email, comments, status,
         created_at as "createdAt"
       FROM facilities
-      WHERE (approval_status IS NULL OR approval_status = 'approved')
+      WHERE organization_id = $1 AND (approval_status IS NULL OR approval_status = 'approved')
       ORDER BY name ASC;
-    `);
+    `, [req.auth!.organizationId]);
     res.json(result.rows);
   } catch (err: any) {
     console.error('Error fetching facilities:', err);
@@ -2283,8 +2208,7 @@ app.post('/api/facilities', async (req: Request, res: Response) => {
     if (!name || !addressLine1 || !city || !zip) {
       return res.status(400).json({ error: 'Facility Name, Address, City, and Zip are required' });
     }
-    const orgRes = await pool.query('SELECT id FROM organizations LIMIT 1');
-    const orgId = orgRes.rows[0]?.id;
+    const orgId = req.auth!.organizationId;
 
     const insRes = await pool.query(`
       INSERT INTO facilities (
@@ -2338,7 +2262,7 @@ app.post('/api/facilities', async (req: Request, res: Response) => {
 });
 
 // --- Physicians ---
-app.get('/api/physicians', async (_req: Request, res: Response) => {
+app.get('/api/physicians', async (req: Request, res: Response) => {
   try {
     const result = await pool.query(`
       SELECT 
@@ -2351,9 +2275,9 @@ app.get('/api/physicians', async (_req: Request, res: Response) => {
         order_delivery_method as "orderDeliveryMethod", comments, status,
         created_at as "createdAt"
       FROM physicians
-      WHERE (approval_status IS NULL OR approval_status = 'approved')
+      WHERE organization_id = $1 AND (approval_status IS NULL OR approval_status = 'approved')
       ORDER BY last_name ASC, first_name ASC;
-    `);
+    `, [req.auth!.organizationId]);
     res.json(result.rows);
   } catch (err: any) {
     console.error('Error fetching physicians:', err);
@@ -2367,8 +2291,7 @@ app.post('/api/physicians', async (req: Request, res: Response) => {
     if (!firstName || !lastName || !npi || !addressLine1 || !city || !zip || !phone) {
       return res.status(400).json({ error: 'First Name, Last Name, NPI, Address, City, Zip, and Phone are required' });
     }
-    const orgRes = await pool.query('SELECT id FROM organizations LIMIT 1');
-    const orgId = orgRes.rows[0]?.id;
+    const orgId = req.auth!.organizationId;
 
     const insRes = await pool.query(`
       INSERT INTO physicians (
@@ -2431,7 +2354,7 @@ app.post('/api/physicians', async (req: Request, res: Response) => {
 });
 
 // --- Insurance Payers ---
-app.get('/api/insurance-payers', async (_req: Request, res: Response) => {
+app.get('/api/insurance-payers', async (req: Request, res: Response) => {
   try {
     const result = await pool.query(`
       SELECT 
@@ -2442,8 +2365,9 @@ app.get('/api/insurance-payers', async (_req: Request, res: Response) => {
         contact_person as "contactPerson", requires_authorization as "requiresAuthorization",
         notes, status, created_at as "createdAt"
       FROM insurance_payers
+      WHERE organization_id = $1
       ORDER BY payer_name ASC;
-    `);
+    `, [req.auth!.organizationId]);
     res.json(result.rows);
   } catch (err: any) {
     console.error('Error fetching insurance payers:', err);
@@ -2458,8 +2382,7 @@ app.post('/api/insurance-payers', async (req: Request, res: Response) => {
     if (!resolvedName) {
       return res.status(400).json({ error: 'Payer Name is required' });
     }
-    const orgRes = await pool.query('SELECT id FROM organizations LIMIT 1');
-    const orgId = orgRes.rows[0]?.id;
+    const orgId = req.auth!.organizationId;
 
     const insRes = await pool.query(`
       INSERT INTO insurance_payers (
@@ -2503,7 +2426,7 @@ app.post('/api/insurance-payers', async (req: Request, res: Response) => {
 });
 
 // --- Pharmacies ---
-app.get('/api/pharmacies', async (_req: Request, res: Response) => {
+app.get('/api/pharmacies', async (req: Request, res: Response) => {
   try {
     const result = await pool.query(`
       SELECT 
@@ -2511,9 +2434,9 @@ app.get('/api/pharmacies', async (_req: Request, res: Response) => {
         city, state, zip, phone, fax, contact_person as "contactPerson", email,
         comments, status, created_at as "createdAt"
       FROM pharmacies
-      WHERE (approval_status IS NULL OR approval_status = 'approved')
+      WHERE organization_id = $1 AND (approval_status IS NULL OR approval_status = 'approved')
       ORDER BY name ASC;
-    `);
+    `, [req.auth!.organizationId]);
     res.json(result.rows);
   } catch (err: any) {
     console.error('Error fetching pharmacies:', err);
@@ -2527,8 +2450,7 @@ app.post('/api/pharmacies', async (req: Request, res: Response) => {
     if (!name || !addressLine1 || !city || !zip) {
       return res.status(400).json({ error: 'Pharmacy Name, Address, City, and Zip are required' });
     }
-    const orgRes = await pool.query('SELECT id FROM organizations LIMIT 1');
-    const orgId = orgRes.rows[0]?.id;
+    const orgId = req.auth!.organizationId;
 
     const insRes = await pool.query(`
       INSERT INTO pharmacies (
@@ -2610,7 +2532,7 @@ app.post('/api/infection-logs', async (req: Request, res: Response) => {
     if (!patientId || !infectionSite || !infectionType) {
       return res.status(400).json({ error: 'Patient ID, Infection Site, and Infection Type are required' });
     }
-    const patRes = await pool.query('SELECT id, organization_id, first_name, last_name, mrn FROM patients WHERE id::text = $1 OR mrn = $1 LIMIT 1', [patientId]);
+    const patRes = await pool.query('SELECT id, organization_id, first_name, last_name, mrn FROM patients WHERE (id::text = $1 OR mrn = $1) AND organization_id = $2 LIMIT 1', [patientId, req.auth!.organizationId]);
     let resolvedPatientId = null;
     let resolvedMrn = '';
     let resolvedPatName = patientName;
@@ -2623,8 +2545,7 @@ app.post('/api/infection-logs', async (req: Request, res: Response) => {
       resolvedPatName = `${pat.last_name}, ${pat.first_name}`;
       orgId = pat.organization_id;
     } else {
-      const orgRes = await pool.query('SELECT id FROM organizations LIMIT 1');
-      orgId = orgRes.rows[0]?.id;
+      return res.status(404).json({ error: 'Patient not found in this agency' });
     }
 
     const insRes = await pool.query(`
@@ -2702,7 +2623,7 @@ app.post('/api/incident-logs', async (req: Request, res: Response) => {
     if (!patientId || !incidentType || !narrative || !reporterName) {
       return res.status(400).json({ error: 'Patient ID, Incident Type, Narrative, and Reporter Name are required' });
     }
-    const patRes = await pool.query('SELECT id, organization_id, first_name, last_name, mrn, attending_physician FROM patients WHERE id::text = $1 OR mrn = $1 LIMIT 1', [patientId]);
+    const patRes = await pool.query('SELECT id, organization_id, first_name, last_name, mrn, attending_physician FROM patients WHERE (id::text = $1 OR mrn = $1) AND organization_id = $2 LIMIT 1', [patientId, req.auth!.organizationId]);
     let resolvedPatientId = null;
     let resolvedMrn = '';
     let resolvedPatName = patientName;
@@ -2717,8 +2638,7 @@ app.post('/api/incident-logs', async (req: Request, res: Response) => {
       orgId = pat.organization_id;
       if (pat.attending_physician) attendingPhysician = pat.attending_physician;
     } else {
-      const orgRes = await pool.query('SELECT id FROM organizations LIMIT 1');
-      orgId = orgRes.rows[0]?.id;
+      return res.status(404).json({ error: 'Patient not found in this agency' });
     }
 
     const insRes = await pool.query(`
@@ -2788,7 +2708,7 @@ app.post('/api/incident-logs', async (req: Request, res: Response) => {
 });
 
 // Patients Directory & Clinical EHR Records
-app.get('/api/patients', async (_req: Request, res: Response) => {
+app.get('/api/patients', async (req: Request, res: Response) => {
   try {
     const result = await pool.query(`
       SELECT 
@@ -2827,13 +2747,14 @@ app.get('/api/patients', async (_req: Request, res: Response) => {
         COALESCE(p.full_code, true) as "fullCode",
         COALESCE(u.full_name, 'Unassigned') as "assignedNurseName"
       FROM patients p
-      LEFT JOIN clinicians c ON p.assigned_clinician_id = c.id
-      LEFT JOIN users u ON c.user_id = u.id
-      WHERE (p.approval_status IS NULL OR p.approval_status = 'approved')
+      LEFT JOIN clinicians c ON p.assigned_clinician_id = c.id AND c.organization_id = p.organization_id
+      LEFT JOIN users u ON c.user_id = u.id AND u.organization_id = p.organization_id
+      WHERE p.organization_id = $1
+        AND (p.approval_status IS NULL OR p.approval_status = 'approved')
       ORDER BY 
         CASE WHEN p.mrn = '1061' THEN 0 ELSE 1 END,
         p.last_name, p.first_name;
-    `);
+    `, [req.auth!.organizationId]);
     res.json(result.rows);
   } catch (err: any) {
     console.error('Error fetching patients:', err);
@@ -2847,8 +2768,8 @@ app.get('/api/patients/:id/tasks', async (req: Request, res: Response) => {
     const { id } = req.params;
     const result = await pool.query(`
       SELECT 
-        id,
-        patient_id as "patientId",
+        t.id,
+        t.patient_id as "patientId",
         task_name as task,
         discipline,
         status,
@@ -2856,10 +2777,12 @@ app.get('/api/patients/:id/tasks', async (req: Request, res: Response) => {
         TO_CHAR(schedule_end, 'MM/DD/YYYY') as "scheduleEnd",
         assigned_to as "assignedTo",
         COALESCE(comments, 'Not Available') as comments
-      FROM patient_tasks
-      WHERE patient_id = $1
-      ORDER BY schedule_start ASC;
-    `, [id]);
+      FROM patient_tasks t
+      WHERE t.patient_id = $1
+        AND t.organization_id = $2
+        AND EXISTS (SELECT 1 FROM patients p WHERE p.id::text = t.patient_id AND p.organization_id = $2)
+      ORDER BY t.schedule_start ASC;
+    `, [id, req.auth!.organizationId]);
     res.json(result.rows);
   } catch (err: any) {
     console.error('Error fetching patient tasks:', err);
@@ -2871,8 +2794,7 @@ app.get('/api/patients/:id/tasks', async (req: Request, res: Response) => {
 app.post('/api/patients', async (req: Request, res: Response) => {
   try {
     const data = req.body;
-    const orgRes = await pool.query('SELECT id FROM organizations LIMIT 1');
-    const orgId = orgRes.rows[0]?.id;
+    const orgId = req.auth!.organizationId!;
 
     const mrn = data.mrn?.trim() || String(Math.floor(Math.random() * 9000 + 1000));
     const sLine = (data.serviceLine || 'home_health').toLowerCase().includes('care')
@@ -3000,8 +2922,12 @@ app.post('/api/patients/:patientId/tasks', async (req: Request, res: Response) =
   try {
     const { patientId } = req.params;
     const { task, discipline, status, scheduleStart, scheduleEnd, assignedTo, comments } = req.body;
-    const orgRes = await pool.query('SELECT id FROM organizations LIMIT 1');
-    const orgId = orgRes.rows[0]?.id;
+    const orgId = req.auth!.organizationId!;
+    const patient = await pool.query(
+      'SELECT id FROM patients WHERE id::text = $1 AND organization_id = $2 LIMIT 1',
+      [patientId, orgId]
+    );
+    if (patient.rows.length === 0) return res.status(404).json({ error: 'Patient not found' });
 
     const result = await pool.query(`
       INSERT INTO patient_tasks (
@@ -3040,8 +2966,13 @@ app.post('/api/patients/:patientId/tasks', async (req: Request, res: Response) =
 // DELETE /api/patients/:patientId/tasks/:taskId - Delete a chart task
 app.delete('/api/patients/:patientId/tasks/:taskId', async (req: Request, res: Response) => {
   try {
-    const { taskId } = req.params;
-    await pool.query('DELETE FROM patient_tasks WHERE id = $1', [taskId]);
+    const { patientId, taskId } = req.params;
+    await pool.query(
+      `DELETE FROM patient_tasks t
+       WHERE t.id = $1 AND t.patient_id = $2 AND t.organization_id = $3
+         AND EXISTS (SELECT 1 FROM patients p WHERE p.id::text = t.patient_id AND p.organization_id = $3)`,
+      [taskId, patientId, req.auth!.organizationId]
+    );
     res.json({ success: true, taskId });
   } catch (err: any) {
     console.error('Error deleting task:', err);
@@ -3074,7 +3005,7 @@ app.get('/api/announcements', async (_req: Request, res: Response) => {
 // ==========================================
 
 // GET /api/intake/stats - Real-time statistics computed directly from PostgreSQL
-app.get('/api/intake/stats', async (_req: Request, res: Response) => {
+app.get('/api/intake/stats', async (req: Request, res: Response) => {
   try {
     const inqStats = await pool.query(`
       SELECT 
@@ -3082,8 +3013,8 @@ app.get('/api/intake/stats', async (_req: Request, res: Response) => {
         COUNT(*) FILTER (WHERE status IN ('new', 'contacted'))::int as pending_follow_up,
         COUNT(*) FILTER (WHERE status = 'converted')::int as converted_count
       FROM intake_referrals
-      WHERE stage = 'inquiry';
-    `);
+      WHERE stage = 'inquiry' AND organization_id = $1;
+    `, [req.auth!.organizationId]);
 
     const refStats = await pool.query(`
       SELECT 
@@ -3091,8 +3022,8 @@ app.get('/api/intake/stats', async (_req: Request, res: Response) => {
         COUNT(*) FILTER (WHERE status = 'pending')::int as pending_soc,
         COUNT(*) FILTER (WHERE status = 'admitted' OR stage = 'admitted')::int as admitted_count
       FROM intake_referrals
-      WHERE stage != 'inquiry';
-    `);
+      WHERE stage != 'inquiry' AND organization_id = $1;
+    `, [req.auth!.organizationId]);
 
     const totalInq = inqStats.rows[0]?.total || 0;
     const convertedInq = inqStats.rows[0]?.converted_count || 0;
@@ -3123,7 +3054,7 @@ app.get('/api/intake/stats', async (_req: Request, res: Response) => {
 });
 
 // GET /api/intake/inquiries - List all inquiries
-app.get('/api/intake/inquiries', async (_req: Request, res: Response) => {
+app.get('/api/intake/inquiries', async (req: Request, res: Response) => {
   try {
     const result = await pool.query(`
       SELECT 
@@ -3148,9 +3079,9 @@ app.get('/api/intake/inquiries', async (_req: Request, res: Response) => {
         COALESCE(status, 'new') as status,
         urgency
       FROM intake_referrals
-      WHERE stage = 'inquiry'
+      WHERE stage = 'inquiry' AND organization_id = $1
       ORDER BY received_at DESC;
-    `);
+    `, [req.auth!.organizationId]);
     res.json(result.rows);
   } catch (err: any) {
     console.error('Error fetching inquiries:', err);
@@ -3159,7 +3090,7 @@ app.get('/api/intake/inquiries', async (_req: Request, res: Response) => {
 });
 
 // GET /api/intake/referrals - List all referrals
-app.get('/api/intake/referrals', async (_req: Request, res: Response) => {
+app.get('/api/intake/referrals', async (req: Request, res: Response) => {
   try {
     const result = await pool.query(`
       SELECT 
@@ -3188,9 +3119,9 @@ app.get('/api/intake/referrals', async (_req: Request, res: Response) => {
         COALESCE(status, 'pending') as status,
         COALESCE(notes, clinical_summary, '') as notes
       FROM intake_referrals
-      WHERE stage != 'inquiry'
+      WHERE stage != 'inquiry' AND organization_id = $1
       ORDER BY received_at DESC;
-    `);
+    `, [req.auth!.organizationId]);
     res.json(result.rows);
   } catch (err: any) {
     console.error('Error fetching referrals:', err);
@@ -3202,8 +3133,7 @@ app.get('/api/intake/referrals', async (_req: Request, res: Response) => {
 app.post('/api/intake/inquiries', async (req: Request, res: Response) => {
   try {
     const data = req.body;
-    const orgRes = await pool.query('SELECT id FROM organizations LIMIT 1');
-    const orgId = orgRes.rows[0]?.id;
+    const orgId = req.auth!.organizationId;
 
     const patientName = `${data.clientFirstName || ''} ${data.clientLastName || ''}`.trim() || 'New Patient Lead';
     const sLine = (data.serviceLine || 'home_health').toLowerCase().includes('care')
@@ -3455,8 +3385,7 @@ app.delete('/api/intake/inquiries/:id', async (req: Request, res: Response) => {
 app.post('/api/intake/referrals', async (req: Request, res: Response) => {
   try {
     const data = req.body;
-    const orgRes = await pool.query('SELECT id FROM organizations LIMIT 1');
-    const orgId = orgRes.rows[0]?.id;
+    const orgId = req.auth!.organizationId;
 
     const sLine = (data.lineOfService || 'Home Health').toLowerCase().includes('care')
       ? 'home_care'
@@ -3879,30 +3808,24 @@ app.post('/api/schedule/visits', async (req: Request, res: Response) => {
     }
 
     // 2. Fetch or associate patient
-    const orgRes = await pool.query('SELECT id FROM organizations LIMIT 1');
-    const orgId = orgRes.rows[0]?.id;
+    const orgId = req.auth!.organizationId;
 
-    let patientId = data.patientId;
-    if (!patientId) {
-      const patCheck = await pool.query(`
-        SELECT id FROM patients 
-        WHERE (first_name || ' ' || last_name) ILIKE $1 
-           OR (last_name || ', ' || first_name) ILIKE $1 
-        LIMIT 1;
-      `, [patientName.trim()]);
-      if (patCheck.rows.length > 0) {
-        patientId = patCheck.rows[0].id;
-      } else {
-        // Fallback to first existing patient
-        const firstPat = await pool.query('SELECT id FROM patients LIMIT 1');
-        patientId = firstPat.rows[0]?.id;
-      }
-    }
+    const patCheck = await pool.query(`
+      SELECT id, first_name, last_name FROM patients
+      WHERE organization_id = $2 AND (
+        ($1::text <> '' AND (id::text = $1 OR mrn = $1)) OR
+        ($1::text = '' AND ((first_name || ' ' || last_name) ILIKE $3 OR (last_name || ', ' || first_name) ILIKE $3))
+      ) LIMIT 1
+    `, [String(data.patientId || ''), orgId, patientName.trim()]);
+    if (!patCheck.rows.length) return res.status(404).json({ error: 'Patient not found in this agency' });
+    const patientId = patCheck.rows[0].id;
+    const resolvedPatientName = `${patCheck.rows[0].first_name} ${patCheck.rows[0].last_name}`;
 
     // 3. Fetch Clinician Details
-    const clinRes = await pool.query('SELECT name, latitude, longitude FROM clinicians WHERE id = $1', [employeeId]);
+    const clinRes = await pool.query('SELECT name, latitude, longitude FROM clinicians WHERE id::text = $1 AND organization_id = $2', [employeeId, orgId]);
     const clinician = clinRes.rows[0];
-    const employeeName = clinician?.name || data.employeeName || 'Assigned Clinician';
+    if (!clinician) return res.status(404).json({ error: 'Clinician not found in this agency' });
+    const employeeName = clinician.name;
 
     const dateObj = new Date(scheduledDate + 'T00:00:00');
     const dayOfWeek = isNaN(dateObj.getDay()) ? 2 : dateObj.getDay();
@@ -3923,7 +3846,7 @@ app.post('/api/schedule/visits', async (req: Request, res: Response) => {
       orgId,
       patientId,
       employeeId,
-      patientName.trim(),
+      resolvedPatientName,
       employeeName,
       serviceLine || 'home_health',
       visitType || 'Skilled Nurse Visit',
@@ -4233,17 +4156,20 @@ app.post('/api/schedule/quick-schedule-batch', async (req: Request, res: Respons
       return res.status(400).json({ error: 'Missing patientId or dates array' });
     }
 
-    const orgRes = await pool.query('SELECT id FROM organizations LIMIT 1');
-    const orgId = orgRes.rows[0]?.id;
+    const orgId = req.auth!.organizationId;
 
-    const patRes = await pool.query('SELECT id, first_name || \' \' || last_name as name, address_street, branch FROM patients WHERE id::text = $1 LIMIT 1', [patientId]);
-    const patientName = patRes.rows[0]?.name || 'Patient';
+    const patRes = await pool.query('SELECT id, first_name || \' \' || last_name as name, address_street, branch FROM patients WHERE (id::text = $1 OR mrn = $1) AND organization_id = $2 LIMIT 1', [patientId, orgId]);
+    if (!patRes.rows.length) return res.status(404).json({ error: 'Patient not found in this agency' });
+    const patientIdInAgency = patRes.rows[0].id;
+    const patientName = patRes.rows[0].name;
 
     let clinicianName = 'Unassigned Clinician';
     if (employeeId) {
-      const clinRes = await pool.query('SELECT name FROM clinicians WHERE id::text = $1 LIMIT 1', [employeeId]);
+      const clinRes = await pool.query('SELECT name FROM clinicians WHERE id::text = $1 AND organization_id = $2 LIMIT 1', [employeeId, orgId]);
       if (clinRes.rows.length > 0) {
         clinicianName = clinRes.rows[0].name;
+      } else {
+        return res.status(404).json({ error: 'Clinician not found in this agency' });
       }
     }
 
@@ -4266,7 +4192,7 @@ app.post('/api/schedule/quick-schedule-batch', async (req: Request, res: Respons
       `, [
         orgId,
         employeeId || null,
-        patientId,
+        patientIdInAgency,
         `${d} 09:00:00`,
         `${d} 10:30:00`,
         d,
@@ -5238,13 +5164,13 @@ app.post('/api/reports/schedule-report/export', async (req: Request, res: Respon
       fs.writeFileSync(filePath, buffer);
       await pool.query(`
         INSERT INTO generated_reports (
-          report_name, category_name, file_name, file_path, file_format, file_size_bytes,
+          organization_id, user_id, report_name, category_name, file_name, file_path, file_format, file_size_bytes,
           status, requested_by, requested_at, started_at, completed_at, applied_filters
         ) VALUES (
-          'Schedule Report', 'Schedule Reports', $1, $2, 'XLSX', $3,
-          'Completed', 'Alexandria Nelson, RN', NOW() - INTERVAL '5 seconds', NOW() - INTERVAL '3 seconds', NOW(), $4
+          $1, $2, 'Schedule Report', 'Schedule Reports', $3, $4, 'XLSX', $5,
+          'Completed', $6, NOW() - INTERVAL '5 seconds', NOW() - INTERVAL '3 seconds', NOW(), $7
         )
-      `, [fileName, filePath, buffer.length, JSON.stringify(req.body || {})]);
+      `, [req.auth!.organizationId, req.auth!.id, fileName, filePath, buffer.length, req.auth!.fullName, JSON.stringify(req.body || {})]);
     } catch (saveErr) {
       console.warn('Could not auto-log to generated_reports:', saveErr);
     }
@@ -5470,13 +5396,13 @@ app.post('/api/reports/schedule-deviation/export', async (req: Request, res: Res
       fs.writeFileSync(filePath, buffer);
       await pool.query(`
         INSERT INTO generated_reports (
-          report_name, category_name, file_name, file_path, file_format, file_size_bytes,
+          organization_id, user_id, report_name, category_name, file_name, file_path, file_format, file_size_bytes,
           status, requested_by, requested_at, started_at, completed_at, applied_filters
         ) VALUES (
-          'Schedule Deviation', 'Schedule Reports', $1, $2, 'XLSX', $3,
-          'Completed', 'Alexandria Nelson, RN', NOW() - INTERVAL '4 seconds', NOW() - INTERVAL '2 seconds', NOW(), $4
+          $1, $2, 'Schedule Deviation', 'Schedule Reports', $3, $4, 'XLSX', $5,
+          'Completed', $6, NOW() - INTERVAL '4 seconds', NOW() - INTERVAL '2 seconds', NOW(), $7
         )
-      `, [fileName, filePath, buffer.length, JSON.stringify(req.body || {})]);
+      `, [req.auth!.organizationId, req.auth!.id, fileName, filePath, buffer.length, req.auth!.fullName, JSON.stringify(req.body || {})]);
     } catch (saveErr) {
       console.warn('Could not auto-log to generated_reports:', saveErr);
     }
@@ -5867,8 +5793,11 @@ app.post('/api/reports/completed/request', async (req: Request, res: Response) =
       return res.status(400).json({ error: 'Report name is required' });
     }
 
-    const userRes = await pool.query('SELECT id, full_name FROM users ORDER BY full_name ASC LIMIT 1');
-    const user = userRes.rows[0] || { id: null, full_name: 'Director of Nursing' };
+    const userRes = await pool.query('SELECT id, full_name FROM users WHERE id::text = $1 AND organization_id = $2 LIMIT 1', [req.auth!.id, req.auth!.organizationId]);
+    const user = userRes.rows[0];
+    if (!user) return res.status(401).json({ error: 'Active agency user not found' });
+    const orgRes = await pool.query('SELECT name FROM organizations WHERE id = $1 LIMIT 1', [req.auth!.organizationId]);
+    const organizationName = orgRes.rows[0]?.name || 'Agency';
 
     const fileFormat = (format || 'XLSX').toUpperCase();
     const timestamp = new Date().toISOString().replace(/[-:T.]/g, '').slice(0, 14);
@@ -5876,8 +5805,8 @@ app.post('/api/reports/completed/request', async (req: Request, res: Response) =
     const filePath = path.join(STORAGE_DIR, fileName);
 
     const rows = [
-      { 'Organization': 'Standards Home Care', 'Report': reportName, 'Category': categoryName || 'Operational Intelligence', 'Timestamp': new Date().toISOString() },
-      { 'Organization': 'Standards Home Care', 'Report': reportName, 'Audit Status': 'Certified Active', 'Timestamp': new Date().toISOString() }
+      { 'Organization': organizationName, 'Report': reportName, 'Category': categoryName || 'Operational Intelligence', 'Timestamp': new Date().toISOString() },
+      { 'Organization': organizationName, 'Report': reportName, 'Audit Status': 'Certified Active', 'Timestamp': new Date().toISOString() }
     ];
     const ws = XLSX.utils.json_to_sheet(rows);
     const wb = XLSX.utils.book_new();
@@ -5887,10 +5816,10 @@ app.post('/api/reports/completed/request', async (req: Request, res: Response) =
 
     const insRes = await pool.query(`
       INSERT INTO generated_reports (
-        report_id, report_name, category_name, file_name, file_path, file_format,
+        organization_id, report_id, report_name, category_name, file_name, file_path, file_format,
         file_size_bytes, status, requested_by, user_id, requested_at, started_at,
         completed_at, applied_filters, error_message, approval_status
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, 'Completed', $8, $9, NOW() - INTERVAL '6 seconds', NOW() - INTERVAL '4 seconds', NOW(), $10, NULL, 'pending_approval')
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'Completed', $9, $10, NOW() - INTERVAL '6 seconds', NOW() - INTERVAL '4 seconds', NOW(), $11, NULL, 'pending_approval')
       RETURNING 
         id,
         report_id as "reportId",
@@ -5910,6 +5839,7 @@ app.post('/api/reports/completed/request', async (req: Request, res: Response) =
         error_message as "errorMessage",
         approval_status as "approvalStatus";
     `, [
+      req.auth!.organizationId,
       reportId || null,
       reportName,
       categoryName || 'Reports',
@@ -6017,7 +5947,7 @@ app.get('/api/schedule/my-schedule-tasks', async (_req: Request, res: Response) 
 });
 
 // GET /api/schedule/non-visit-activities - Fetch logged non-visit activities
-app.get('/api/schedule/non-visit-activities', async (_req: Request, res: Response) => {
+app.get('/api/schedule/non-visit-activities', async (req: Request, res: Response) => {
   try {
     const result = await pool.query(`
       SELECT 
@@ -6032,8 +5962,9 @@ app.get('/api/schedule/non-visit-activities', async (_req: Request, res: Respons
         comments,
         created_at as "createdAt"
       FROM non_visit_activities
+      WHERE organization_id = $1
       ORDER BY activity_date DESC, created_at DESC;
-    `);
+    `, [req.auth!.organizationId]);
     res.json(result.rows);
   } catch (err: any) {
     console.error('Error fetching non-visit activities:', err);
@@ -6050,8 +5981,8 @@ app.post('/api/schedule/non-visit-activities', async (req: Request, res: Respons
     }
     const result = await pool.query(`
       INSERT INTO non_visit_activities (
-        clinician_name, activity_type, activity_date, start_time, end_time, duration_minutes, mileage, comments
-      ) VALUES ($1, $2, $3::date, $4, $5, $6, $7, $8)
+        organization_id, clinician_name, activity_type, activity_date, start_time, end_time, duration_minutes, mileage, comments
+      ) VALUES ($1, $2, $3, $4::date, $5, $6, $7, $8, $9)
       RETURNING 
         id,
         clinician_name as "clinicianName",
@@ -6064,7 +5995,8 @@ app.post('/api/schedule/non-visit-activities', async (req: Request, res: Respons
         comments,
         created_at as "createdAt";
     `, [
-      clinicianName || 'Hilder Magessa, RN',
+      req.auth!.organizationId,
+      clinicianName || req.auth!.fullName,
       activityType,
       activityDate,
       startTime || '09:00 AM',
@@ -6084,7 +6016,7 @@ app.post('/api/schedule/non-visit-activities', async (req: Request, res: Respons
 app.delete('/api/schedule/non-visit-activities/:id', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    await pool.query('DELETE FROM non_visit_activities WHERE id = $1', [id]);
+    await pool.query('DELETE FROM non_visit_activities WHERE id = $1 AND organization_id = $2', [id, req.auth!.organizationId]);
     res.json({ success: true, id });
   } catch (err: any) {
     console.error('Error deleting non-visit activity:', err);
@@ -6097,7 +6029,7 @@ app.delete('/api/schedule/non-visit-activities/:id', async (req: Request, res: R
 // ==========================================
 
 // GET /api/qa/tasks - Real QA Review Items from PostgreSQL
-app.get('/api/qa/tasks', async (_req: Request, res: Response) => {
+app.get('/api/qa/tasks', async (req: Request, res: Response) => {
   try {
     const result = await pool.query(`
       SELECT 
@@ -6120,8 +6052,9 @@ app.get('/api/qa/tasks', async (_req: Request, res: Response) => {
         has_margin_calc as "hasMarginCalc",
         is_care_visit as "isCareVisit"
       FROM qa_tasks
+      WHERE organization_id = $1
       ORDER BY event_date DESC, created_at DESC;
-    `);
+    `, [req.auth!.organizationId]);
     res.json(result.rows);
   } catch (err: any) {
     console.error('Error fetching QA tasks:', err);
@@ -6142,11 +6075,11 @@ app.patch('/api/qa/tasks/:id/status', async (req: Request, res: Response) => {
     const params: any[] = [status];
 
     if (notes !== undefined) {
-      query += ', notes = $2 WHERE id = $3 RETURNING *;';
-      params.push(notes, id);
+      query += ', notes = $2 WHERE id = $3 AND organization_id = $4 RETURNING *;';
+      params.push(notes, id, req.auth!.organizationId);
     } else {
-      query += ' WHERE id = $2 RETURNING *;';
-      params.push(id);
+      query += ' WHERE id = $2 AND organization_id = $3 RETURNING *;';
+      params.push(id, req.auth!.organizationId);
     }
 
     const result = await pool.query(query, params);
@@ -6631,11 +6564,16 @@ app.post('/api/connect/conversations', async (req: Request, res: Response) => {
     const { type, title, subtitle, patientId, patientName, participants, initialMessage } = req.body;
     const conversationId = `conv-${Date.now()}`;
 
+    if (patientId) {
+      const patient = await pool.query('SELECT id, first_name, last_name FROM patients WHERE id::text = $1 AND organization_id = $2 LIMIT 1', [String(patientId), req.auth!.organizationId]);
+      if (!patient.rows.length) return res.status(404).json({ error: 'Patient not found in this agency' });
+    }
+
     const convResult = await pool.query(`
-      INSERT INTO conversations (id, type, title, subtitle, patient_id, patient_name, service_line, is_pinned, is_urgent)
-      VALUES ($1, $2, $3, $4, $5, $6, 'home_health', false, false)
+      INSERT INTO conversations (id, organization_id, type, title, subtitle, patient_id, patient_name, service_line, is_pinned, is_urgent)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, 'home_health', false, false)
       RETURNING *;
-    `, [conversationId, type || 'direct', title, subtitle || '', patientId || null, patientName || null]);
+    `, [conversationId, req.auth!.organizationId, type || 'direct', title, subtitle || '', patientId || null, patientName || null]);
 
     const createdConv = convResult.rows[0];
 
@@ -6644,10 +6582,10 @@ app.post('/api/connect/conversations', async (req: Request, res: Response) => {
     if (Array.isArray(participants)) {
       for (const p of participants) {
         const pRes = await pool.query(`
-          INSERT INTO conversation_participants (conversation_id, name, role, status)
-          VALUES ($1, $2, $3, $4)
+          INSERT INTO conversation_participants (organization_id, conversation_id, name, role, status)
+          VALUES ($1, $2, $3, $4, $5)
           RETURNING id, name, role, status;
-        `, [conversationId, p.name, p.role || 'Care Team Member', p.status || 'online']);
+        `, [req.auth!.organizationId, conversationId, p.name, p.role || 'Care Team Member', p.status || 'online']);
         savedParticipants.push(pRes.rows[0]);
       }
     }
@@ -6663,10 +6601,10 @@ app.post('/api/connect/conversations', async (req: Request, res: Response) => {
     if (initialMessage && initialMessage.trim()) {
       const msgId = `msg-${Date.now()}`;
       const msgRes = await pool.query(`
-        INSERT INTO chat_messages (id, conversation_id, sender_id, sender_name, sender_role, content, is_read)
-        VALUES ($1, $2, 'current-user', 'Coordinator', 'Care Coordinator', $3, true)
+        INSERT INTO chat_messages (id, organization_id, conversation_id, sender_id, sender_name, sender_role, content, is_read)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, true)
         RETURNING id, sender_name as "senderName", content, TO_CHAR(created_at, 'HH12:MI AM') as "timestamp", is_read as "isRead";
-      `, [msgId, conversationId, initialMessage.trim()]);
+      `, [msgId, req.auth!.organizationId, conversationId, req.auth!.id, req.auth!.fullName, req.auth!.role, initialMessage.trim()]);
       lastMessage = msgRes.rows[0];
     }
 
@@ -6755,16 +6693,16 @@ app.post('/api/connect/conversations/:id/messages', async (req: Request, res: Re
     const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : null;
     const payload = verifyToken(token);
 
-    const verifiedUserId = payload?.id || senderId;
-    if (!verifiedUserId || verifiedUserId === 'current-user') {
+    const verifiedUserId = req.auth!.id;
+    if (!verifiedUserId || (payload?.id && payload.id !== req.auth!.id) || (senderId && String(senderId) !== req.auth!.id)) {
       return res.status(401).json({
         error: 'Only registered, authenticated CareOrbit users are allowed to chat on CareOrbit Connect.'
       });
     }
 
     const userCheck = await pool.query(
-      `SELECT id, full_name, title, status, is_active FROM users WHERE id::text = $1 LIMIT 1`,
-      [String(verifiedUserId)]
+      `SELECT id, full_name, title, status, is_active FROM users WHERE id::text = $1 AND organization_id = $2 LIMIT 1`,
+      [String(verifiedUserId), req.auth!.organizationId]
     );
     if (userCheck.rows.length === 0 || userCheck.rows[0].status !== 'active' || userCheck.rows[0].is_active === false) {
       return res.status(403).json({
@@ -6777,10 +6715,10 @@ app.post('/api/connect/conversations/:id/messages', async (req: Request, res: Re
 
     const result = await pool.query(`
       INSERT INTO chat_messages (
-        id, conversation_id, sender_id, sender_name, sender_role, content,
+        id, organization_id, conversation_id, sender_id, sender_name, sender_role, content,
         is_read, attachment_name, attachment_type, attachment_size, attachment_url
       )
-      VALUES ($1, $2, $3, $4, $5, $6, true, $7, $8, $9, $10)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, true, $8, $9, $10, $11)
       RETURNING 
         id, conversation_id as "conversationId", sender_id as "senderId",
         sender_name as "senderName", sender_role as "senderRole", content,
@@ -6789,6 +6727,7 @@ app.post('/api/connect/conversations/:id/messages', async (req: Request, res: Re
         attachment_size as "attachmentSize", attachment_url as "attachmentUrl";
     `, [
       msgId,
+      req.auth!.organizationId,
       id,
       activeUser.id,
       senderName || activeUser.full_name,
@@ -6892,13 +6831,13 @@ app.post('/api/connect/call-logs', async (req: Request, res: Response) => {
     const { contactName, contactRole, direction, callType, duration } = req.body;
     const callId = `call-${Date.now()}`;
     const result = await pool.query(`
-      INSERT INTO call_logs (id, contact_name, contact_role, direction, call_type, duration)
-      VALUES ($1, $2, $3, $4, $5, $6)
+      INSERT INTO call_logs (id, organization_id, contact_name, contact_role, direction, call_type, duration)
+      VALUES ($1, $2, $3, $4, $5, $6, $7)
       RETURNING 
         id, contact_name as "contactName", contact_role as "contactRole",
         direction, call_type as "callType", duration,
         TO_CHAR(created_at, 'YYYY-MM-DD HH12:MI AM') as timestamp;
-    `, [callId, contactName, contactRole || 'Clinician', direction || 'outgoing', callType || 'audio', duration || '0s']);
+    `, [callId, req.auth!.organizationId, contactName, contactRole || 'Clinician', direction || 'outgoing', callType || 'audio', duration || '0s']);
     res.status(201).json(result.rows[0]);
   } catch (err: any) {
     console.error('Error creating call log:', err);
@@ -6907,8 +6846,18 @@ app.post('/api/connect/call-logs', async (req: Request, res: Response) => {
 });
 
 // 9. Download Attachment File
-app.get('/api/connect/attachments/:filename', (req: Request, res: Response) => {
+app.get('/api/connect/attachments/:filename', async (req: Request, res: Response) => {
   const { filename } = req.params;
+  try {
+    const attachment = await pool.query(
+      'SELECT 1 FROM chat_messages WHERE attachment_name = $1 AND organization_id = $2 LIMIT 1',
+      [filename, req.auth!.organizationId]
+    );
+    if (!attachment.rows.length) return res.status(404).json({ error: 'Attachment not found' });
+  } catch (error) {
+    console.error('Failed to authorize attachment download:', error);
+    return res.status(500).json({ error: 'Failed to retrieve attachment' });
+  }
   const sampleContent = `================================================================================
 CAREORBIT HEALTHCARE PLATFORM - OFFICIAL CLINICAL RECORD ATTACHMENT
 Document: ${filename}
@@ -7156,7 +7105,6 @@ async function initHospitalizationTables() {
     console.error('Failed to init hospitalization tables:', err);
   }
 }
-initHospitalizationTables();
 
 async function initIntakeTables() {
   try {
@@ -7199,7 +7147,6 @@ async function initIntakeTables() {
     console.error('Failed to init intake columns:', err);
   }
 }
-initIntakeTables();
 
 // ==========================================
 // AUTO-MIGRATION: Ensure all columns exist for patients, visits, clinicians, patient_tasks
@@ -7758,7 +7705,12 @@ async function initCoreTables() {
 
   console.log('[initCoreTables] Core table initialization completed.');
 }
-initCoreTables();
+const startupSchemaReady = withTenantDatabaseContext({ platformAdmin: true }, () => Promise.all([
+  initHospitalizationTables(),
+  initIntakeTables(),
+  initCoreTables(),
+])).then(() => initializeTenantIsolation());
+setTenantSchemaReady(startupSchemaReady);
 
 // GET /api/hospitalizations
 app.get('/api/hospitalizations', async (_req: Request, res: Response) => {
@@ -7791,19 +7743,23 @@ app.get('/api/hospitalizations', async (_req: Request, res: Response) => {
 app.post('/api/hospitalizations', async (req: Request, res: Response) => {
   try {
     const data = req.body;
+    if (!data.mrn) return res.status(400).json({ error: 'Patient MRN is required' });
+    const patient = await pool.query('SELECT id, mrn, first_name, last_name FROM patients WHERE mrn = $1 AND organization_id = $2 LIMIT 1', [String(data.mrn), req.auth!.organizationId]);
+    if (!patient.rows.length) return res.status(404).json({ error: 'Patient not found in this agency' });
     const id = `hosp-${Date.now()}`;
     const insertRes = await pool.query(`
       INSERT INTO hospitalization_records (
-        id, mrn, patient_name, source, hospitalization_date, last_home_visit_date,
+        id, organization_id, mrn, patient_name, source, hospitalization_date, last_home_visit_date,
         created_by, tags, facility, reasons, narrative, transfer_date
       ) VALUES (
-        $1, $2, $3, $4, $5::date, $6::date,
-        $7, $8, $9, $10, $11, $12::date
+        $1, $2, $3, $4, $5, $6::date, $7::date,
+        $8, $9, $10, $11, $12, $13::date
       ) RETURNING *;
     `, [
       id,
-      data.mrn || '1000',
-      data.patientName || 'New Patient',
+      req.auth!.organizationId,
+      patient.rows[0].mrn,
+      `${patient.rows[0].last_name}, ${patient.rows[0].first_name}`,
       data.source || 'OASIS Transfer Assessment',
       data.hospitalizationDate || new Date().toISOString().split('T')[0],
       data.lastHomeVisitDate || null,
@@ -7840,7 +7796,7 @@ app.put('/api/hospitalizations/:id', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const data = req.body;
-    await pool.query(`
+    const updateRes = await pool.query(`
       UPDATE hospitalization_records
       SET 
         facility = COALESCE($1, facility),
@@ -7849,7 +7805,7 @@ app.put('/api/hospitalizations/:id', async (req: Request, res: Response) => {
         reasons = COALESCE($4, reasons),
         narrative = COALESCE($5, narrative),
         created_by = COALESCE($6, created_by)
-      WHERE id = $7;
+      WHERE id = $7 AND organization_id = $8 RETURNING id;
     `, [
       data.facility,
       data.hospitalizationDate || null,
@@ -7857,8 +7813,10 @@ app.put('/api/hospitalizations/:id', async (req: Request, res: Response) => {
       data.reasons,
       data.narrative,
       data.user,
-      id
+      id,
+      req.auth!.organizationId
     ]);
+    if (!updateRes.rows.length) return res.status(404).json({ error: 'Hospitalization not found' });
     res.json({ success: true, id });
   } catch (err: any) {
     console.error('Error updating hospitalization:', err);
@@ -7870,7 +7828,8 @@ app.put('/api/hospitalizations/:id', async (req: Request, res: Response) => {
 app.delete('/api/hospitalizations/:id', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    await pool.query('DELETE FROM hospitalization_records WHERE id = $1', [id]);
+    const deleted = await pool.query('DELETE FROM hospitalization_records WHERE id = $1 AND organization_id = $2 RETURNING id', [id, req.auth!.organizationId]);
+    if (!deleted.rows.length) return res.status(404).json({ error: 'Hospitalization not found' });
     res.json({ success: true, id });
   } catch (err: any) {
     console.error('Error deleting hospitalization:', err);
@@ -7911,22 +7870,26 @@ app.get('/api/inpatient-holds', async (_req: Request, res: Response) => {
 app.post('/api/inpatient-holds', async (req: Request, res: Response) => {
   try {
     const data = req.body;
+    if (!data.mrn) return res.status(400).json({ error: 'Patient MRN is required' });
+    const patient = await pool.query('SELECT mrn, first_name, last_name, branch, insurance_name FROM patients WHERE mrn = $1 AND organization_id = $2 LIMIT 1', [String(data.mrn), req.auth!.organizationId]);
+    if (!patient.rows.length) return res.status(404).json({ error: 'Patient not found in this agency' });
     const id = `hld-${Date.now()}`;
     const insertRes = await pool.query(`
       INSERT INTO inpatient_hold_records (
-        id, los_days, mrn, patient_name, branch, primary_insurance, episode,
+        id, organization_id, los_days, mrn, patient_name, branch, primary_insurance, episode,
         end_of_first_30_days, transfer_date, last_visit_date, hold_type, facility,
         reason, is_early_billing_hold
       ) VALUES (
-        $1, $2, $3, $4, $5, $6, $7, $8::date, $9::date, $10::date, $11, $12, $13, $14
+        $1, $2, $3, $4, $5, $6, $7, $8, $9::date, $10::date, $11::date, $12, $13, $14, $15
       ) RETURNING *;
     `, [
       id,
+      req.auth!.organizationId,
       data.losDays || 0,
-      data.mrn || '1000',
-      data.patientName || 'Patient',
-      data.branch || 'Standards Home Care',
-      data.primaryInsurance || 'Not Available',
+      patient.rows[0].mrn,
+      `${patient.rows[0].last_name}, ${patient.rows[0].first_name}`,
+      patient.rows[0].branch || '',
+      patient.rows[0].insurance_name || '',
       data.episode || '',
       data.endOfFirst30Days || null,
       data.transferDate || null,
@@ -7947,7 +7910,8 @@ app.post('/api/inpatient-holds', async (req: Request, res: Response) => {
 app.delete('/api/inpatient-holds/:id', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    await pool.query('DELETE FROM inpatient_hold_records WHERE id = $1', [id]);
+    const deleted = await pool.query('DELETE FROM inpatient_hold_records WHERE id = $1 AND organization_id = $2 RETURNING id', [id, req.auth!.organizationId]);
+    if (!deleted.rows.length) return res.status(404).json({ error: 'Inpatient hold not found' });
     res.json({ success: true, id });
   } catch (err: any) {
     console.error('Error deleting inpatient hold:', err);
@@ -7965,9 +7929,9 @@ app.patch('/api/patients/:id/status', async (req: Request, res: Response) => {
     const updateRes = await pool.query(`
       UPDATE patients
       SET status = COALESCE($1, status)
-      WHERE id = $2 OR mrn = $2
+      WHERE (id::text = $2 OR mrn = $2) AND organization_id = $3
       RETURNING *;
-    `, [status, id]);
+    `, [status, id, req.auth!.organizationId]);
 
     if (updateRes.rows.length === 0) {
       return res.status(404).json({ error: 'Patient not found' });

@@ -1,6 +1,16 @@
 import crypto from 'crypto';
 
-const AUTH_SECRET = process.env.JWT_SECRET || 'careorbit-enterprise-auth-secret-2026';
+// Development sessions use an ephemeral secret. Production must provide a stable
+// secret through the environment so tokens cannot be forged with a source-code default.
+const DEVELOPMENT_AUTH_SECRET = crypto.randomBytes(32).toString('base64url');
+
+function getAuthSecret(): string {
+  const secret = process.env.JWT_SECRET || (process.env.NODE_ENV === 'production' ? '' : DEVELOPMENT_AUTH_SECRET);
+  if (secret.length < 32) {
+    throw new Error('JWT_SECRET must be configured with at least 32 characters.');
+  }
+  return secret;
+}
 
 export function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -31,13 +41,13 @@ export interface AuthTokenPayload {
   exp: number;
 }
 
-export function signToken(payload: Omit<AuthTokenPayload, 'exp'>, ttlHours = 24 * 7): string {
+export function signToken(payload: Omit<AuthTokenPayload, 'exp'>, ttlHours = 8): string {
   const fullPayload: AuthTokenPayload = {
     ...payload,
     exp: Date.now() + ttlHours * 60 * 60 * 1000,
   };
   const data = Buffer.from(JSON.stringify(fullPayload)).toString('base64url');
-  const sig = crypto.createHmac('sha256', AUTH_SECRET).update(data).digest('base64url');
+  const sig = crypto.createHmac('sha256', getAuthSecret()).update(data).digest('base64url');
   return `${data}.${sig}`;
 }
 
@@ -46,7 +56,12 @@ export function verifyToken(token: string | undefined | null): AuthTokenPayload 
   const parts = token.split('.');
   if (parts.length !== 2) return null;
   const [data, sig] = parts;
-  const expectedSig = crypto.createHmac('sha256', AUTH_SECRET).update(data).digest('base64url');
+  let expectedSig: string;
+  try {
+    expectedSig = crypto.createHmac('sha256', getAuthSecret()).update(data).digest('base64url');
+  } catch {
+    return null;
+  }
   const sigBuf = Buffer.from(sig);
   const expectedBuf = Buffer.from(expectedSig);
   if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {

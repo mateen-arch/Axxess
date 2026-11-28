@@ -38,6 +38,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     badgeColor?: string;
   }> = [
       { id: 'overview', label: 'Platform Overview', icon: LayoutDashboard },
+      { id: 'agencies', label: 'Agency Registry', icon: Building2 },
       { id: 'users', label: 'User Directory', icon: Users },
       {
         id: 'moderation',

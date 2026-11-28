@@ -4,6 +4,19 @@ const rawApiUrl = (
 ).trim();
 const API_BASE_URL = rawApiUrl.replace(/\/+$/, '');
 
+async function authorizedFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+  const token = typeof localStorage !== 'undefined' ? localStorage.getItem('careorbit_auth_token') : null;
+  const headers = new Headers(init.headers);
+  if (token && !headers.has('Authorization')) headers.set('Authorization', `Bearer ${token}`);
+  const response = await fetch(input, { ...init, headers });
+  if (response.status === 401 && token && !String(input).includes('/api/auth/login')) {
+    localStorage.removeItem('careorbit_auth_token');
+    localStorage.removeItem('careorbit_auth_user');
+    if (typeof window !== 'undefined') window.location.assign('/login');
+  }
+  return response;
+}
+
 export interface DashboardMetricsResponse {
   activePatients: {
     total: number;
@@ -44,7 +57,7 @@ export interface DashboardMetricsResponse {
 
 export const api = {
   async getHealth() {
-    const res = await fetch(`${API_BASE_URL}/api/health`);
+    const res = await authorizedFetch(`${API_BASE_URL}/api/health`);
     if (!res.ok) throw new Error('Failed to fetch health');
     return res.json();
   },
@@ -54,13 +67,13 @@ export const api = {
   async getFaceToFaceEncounters(patientId?: string) {
     let url = `${API_BASE_URL}/api/face-to-face-encounters`;
     if (patientId) url += `?patientId=${encodeURIComponent(patientId)}`;
-    const res = await fetch(url);
+    const res = await authorizedFetch(url);
     if (!res.ok) throw new Error('Failed to fetch face-to-face encounters');
     return res.json();
   },
 
   async createFaceToFaceEncounter(data: any) {
-    const res = await fetch(`${API_BASE_URL}/api/face-to-face-encounters`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/face-to-face-encounters`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
@@ -75,13 +88,13 @@ export const api = {
   // Facilities
 
   async getFacilities() {
-    const res = await fetch(`${API_BASE_URL}/api/facilities`);
+    const res = await authorizedFetch(`${API_BASE_URL}/api/facilities`);
     if (!res.ok) throw new Error('Failed to fetch facilities');
     return res.json();
   },
 
   async createFacility(data: any) {
-    const res = await fetch(`${API_BASE_URL}/api/facilities`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/facilities`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
@@ -96,13 +109,13 @@ export const api = {
   // Physicians
 
   async getPhysicians() {
-    const res = await fetch(`${API_BASE_URL}/api/physicians`);
+    const res = await authorizedFetch(`${API_BASE_URL}/api/physicians`);
     if (!res.ok) throw new Error('Failed to fetch physicians');
     return res.json();
   },
 
   async createPhysician(data: any) {
-    const res = await fetch(`${API_BASE_URL}/api/physicians`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/physicians`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
@@ -117,13 +130,13 @@ export const api = {
   // Insurance Payers
 
   async getInsurancePayers() {
-    const res = await fetch(`${API_BASE_URL}/api/insurance-payers`);
+    const res = await authorizedFetch(`${API_BASE_URL}/api/insurance-payers`);
     if (!res.ok) throw new Error('Failed to fetch insurance payers');
     return res.json();
   },
 
   async createInsurancePayer(data: any) {
-    const res = await fetch(`${API_BASE_URL}/api/insurance-payers`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/insurance-payers`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
@@ -138,13 +151,13 @@ export const api = {
   // Pharmacies
 
   async getPharmacies() {
-    const res = await fetch(`${API_BASE_URL}/api/pharmacies`);
+    const res = await authorizedFetch(`${API_BASE_URL}/api/pharmacies`);
     if (!res.ok) throw new Error('Failed to fetch pharmacies');
     return res.json();
   },
 
   async createPharmacy(data: any) {
-    const res = await fetch(`${API_BASE_URL}/api/pharmacies`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/pharmacies`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
@@ -159,13 +172,13 @@ export const api = {
   // Infection Logs
 
   async getInfectionLogs() {
-    const res = await fetch(`${API_BASE_URL}/api/infection-logs`);
+    const res = await authorizedFetch(`${API_BASE_URL}/api/infection-logs`);
     if (!res.ok) throw new Error('Failed to fetch infection logs');
     return res.json();
   },
 
   async createInfectionLog(data: any) {
-    const res = await fetch(`${API_BASE_URL}/api/infection-logs`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/infection-logs`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
@@ -180,13 +193,13 @@ export const api = {
   // Incident Logs
 
   async getIncidentLogs() {
-    const res = await fetch(`${API_BASE_URL}/api/incident-logs`);
+    const res = await authorizedFetch(`${API_BASE_URL}/api/incident-logs`);
     if (!res.ok) throw new Error('Failed to fetch incident logs');
     return res.json();
   },
 
   async createIncidentLog(data: any) {
-    const res = await fetch(`${API_BASE_URL}/api/incident-logs`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/incident-logs`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
@@ -199,7 +212,7 @@ export const api = {
   },
 
   async getOrganization() {
-    const res = await fetch(`${API_BASE_URL}/api/organization`);
+    const res = await authorizedFetch(`${API_BASE_URL}/api/organization`);
     if (!res.ok) throw new Error('Failed to fetch organization');
     return res.json();
   },
@@ -207,7 +220,7 @@ export const api = {
   // Face-to-Face Encounters
 
   async getUserProfile() {
-    const res = await fetch(`${API_BASE_URL}/api/user/profile`);
+    const res = await authorizedFetch(`${API_BASE_URL}/api/user/profile`);
     if (!res.ok) throw new Error('Failed to fetch user profile');
     return res.json();
   },
@@ -215,7 +228,7 @@ export const api = {
   // Face-to-Face Encounters
 
   async updateUserProfile(data: any) {
-    const res = await fetch(`${API_BASE_URL}/api/user/profile`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/user/profile`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
@@ -227,7 +240,7 @@ export const api = {
   // Face-to-Face Encounters
 
   async resetUserSignature() {
-    const res = await fetch(`${API_BASE_URL}/api/user/reset-signature`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/user/reset-signature`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
     });
@@ -238,7 +251,7 @@ export const api = {
   // Face-to-Face Encounters
 
   async getDashboardMetrics(): Promise<DashboardMetricsResponse> {
-    const res = await fetch(`${API_BASE_URL}/api/dashboard/metrics`);
+    const res = await authorizedFetch(`${API_BASE_URL}/api/dashboard/metrics`);
     if (!res.ok) throw new Error('Failed to fetch dashboard metrics');
     return res.json();
   },
@@ -247,7 +260,7 @@ export const api = {
 
   async getMessages(folder?: string) {
     const url = folder ? `${API_BASE_URL}/api/messages?folder=${folder}` : `${API_BASE_URL}/api/messages`;
-    const res = await fetch(url);
+    const res = await authorizedFetch(url);
     if (!res.ok) throw new Error('Failed to fetch messages');
     return res.json();
   },
@@ -255,7 +268,7 @@ export const api = {
   // Face-to-Face Encounters
 
   async createMessage(data: any) {
-    const res = await fetch(`${API_BASE_URL}/api/messages`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/messages`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
@@ -267,7 +280,7 @@ export const api = {
   // Face-to-Face Encounters
 
   async deleteMessage(id: string) {
-    const res = await fetch(`${API_BASE_URL}/api/messages/${id}`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/messages/${id}`, {
       method: 'DELETE',
     });
     if (!res.ok) throw new Error('Failed to delete message');
@@ -277,7 +290,7 @@ export const api = {
   // Face-to-Face Encounters
 
   async batchDeleteMessages(ids: string[]) {
-    const res = await fetch(`${API_BASE_URL}/api/messages/batch-delete`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/messages/batch-delete`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ids }),
@@ -289,7 +302,7 @@ export const api = {
   // Face-to-Face Encounters
 
   async markMessageRead(id: string) {
-    const res = await fetch(`${API_BASE_URL}/api/messages/${id}/read`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/messages/${id}/read`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
     });
@@ -301,7 +314,7 @@ export const api = {
 
   async getEpisodes(patientId?: string) {
     const url = patientId ? `${API_BASE_URL}/api/episodes?patientId=${patientId}` : `${API_BASE_URL}/api/episodes`;
-    const res = await fetch(url);
+    const res = await authorizedFetch(url);
     if (!res.ok) throw new Error('Failed to fetch episodes');
     return res.json();
   },
@@ -309,7 +322,7 @@ export const api = {
   // Face-to-Face Encounters
 
   async createEpisode(data: any) {
-    const res = await fetch(`${API_BASE_URL}/api/episodes`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/episodes`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
@@ -325,7 +338,7 @@ export const api = {
 
   async getCommunicationNotes(patientId?: string) {
     const url = patientId ? `${API_BASE_URL}/api/communication-notes?patientId=${patientId}` : `${API_BASE_URL}/api/communication-notes`;
-    const res = await fetch(url);
+    const res = await authorizedFetch(url);
     if (!res.ok) throw new Error('Failed to fetch communication notes');
     return res.json();
   },
@@ -333,7 +346,7 @@ export const api = {
   // Face-to-Face Encounters
 
   async createCommunicationNote(data: any) {
-    const res = await fetch(`${API_BASE_URL}/api/communication-notes`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/communication-notes`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
@@ -353,7 +366,7 @@ export const api = {
     if (patientId) params.push(`patientId=${encodeURIComponent(patientId)}`);
     if (status) params.push(`status=${encodeURIComponent(status)}`);
     if (params.length > 0) url += `?${params.join('&')}`;
-    const res = await fetch(url);
+    const res = await authorizedFetch(url);
     if (!res.ok) throw new Error('Failed to fetch orders');
     return res.json();
   },
@@ -361,7 +374,7 @@ export const api = {
   // Face-to-Face Encounters
 
   async createOrder(data: any) {
-    const res = await fetch(`${API_BASE_URL}/api/orders`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/orders`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
@@ -376,7 +389,7 @@ export const api = {
   // Face-to-Face Encounters
 
   async getPatients() {
-    const res = await fetch(`${API_BASE_URL}/api/patients`);
+    const res = await authorizedFetch(`${API_BASE_URL}/api/patients`);
     if (!res.ok) throw new Error('Failed to fetch patients');
     return res.json();
   },
@@ -384,7 +397,7 @@ export const api = {
   // Face-to-Face Encounters
 
   async getAnnouncements() {
-    const res = await fetch(`${API_BASE_URL}/api/announcements`);
+    const res = await authorizedFetch(`${API_BASE_URL}/api/announcements`);
     if (!res.ok) throw new Error('Failed to fetch announcements');
     return res.json();
   },
@@ -392,7 +405,7 @@ export const api = {
   // Face-to-Face Encounters
 
   async getIntakeStats() {
-    const res = await fetch(`${API_BASE_URL}/api/intake/stats`);
+    const res = await authorizedFetch(`${API_BASE_URL}/api/intake/stats`);
     if (!res.ok) throw new Error('Failed to fetch intake stats');
     return res.json();
   },
@@ -400,7 +413,7 @@ export const api = {
   // Face-to-Face Encounters
 
   async getInquiries() {
-    const res = await fetch(`${API_BASE_URL}/api/intake/inquiries`);
+    const res = await authorizedFetch(`${API_BASE_URL}/api/intake/inquiries`);
     if (!res.ok) throw new Error('Failed to fetch inquiries');
     return res.json();
   },
@@ -408,7 +421,7 @@ export const api = {
   // Face-to-Face Encounters
 
   async getReferrals() {
-    const res = await fetch(`${API_BASE_URL}/api/intake/referrals`);
+    const res = await authorizedFetch(`${API_BASE_URL}/api/intake/referrals`);
     if (!res.ok) throw new Error('Failed to fetch referrals');
     return res.json();
   },
@@ -416,7 +429,7 @@ export const api = {
   // Face-to-Face Encounters
 
   async createInquiry(data: any) {
-    const res = await fetch(`${API_BASE_URL}/api/intake/inquiries`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/intake/inquiries`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
@@ -428,7 +441,7 @@ export const api = {
   // Face-to-Face Encounters
 
   async updateInquiry(id: string, data: any) {
-    const res = await fetch(`${API_BASE_URL}/api/intake/inquiries/${id}`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/intake/inquiries/${id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
@@ -440,7 +453,7 @@ export const api = {
   // Face-to-Face Encounters
 
   async convertInquiryToReferral(id: string) {
-    const res = await fetch(`${API_BASE_URL}/api/intake/inquiries/${id}/convert`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/intake/inquiries/${id}/convert`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
     });
@@ -451,7 +464,7 @@ export const api = {
   // Face-to-Face Encounters
 
   async deleteInquiry(id: string) {
-    const res = await fetch(`${API_BASE_URL}/api/intake/inquiries/${id}`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/intake/inquiries/${id}`, {
       method: 'DELETE',
     });
     if (!res.ok) throw new Error('Failed to delete inquiry');
@@ -461,7 +474,7 @@ export const api = {
   // Face-to-Face Encounters
 
   async createReferral(data: any) {
-    const res = await fetch(`${API_BASE_URL}/api/intake/referrals`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/intake/referrals`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
@@ -473,7 +486,7 @@ export const api = {
   // Face-to-Face Encounters
 
   async updateReferral(id: string, data: any) {
-    const res = await fetch(`${API_BASE_URL}/api/intake/referrals/${id}`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/intake/referrals/${id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
@@ -485,7 +498,7 @@ export const api = {
   // Face-to-Face Encounters
 
   async deleteReferral(id: string) {
-    const res = await fetch(`${API_BASE_URL}/api/intake/referrals/${id}`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/intake/referrals/${id}`, {
       method: 'DELETE',
     });
     if (!res.ok) throw new Error('Failed to delete referral');
@@ -495,7 +508,7 @@ export const api = {
   // Face-to-Face Encounters
 
   async getScheduleStats() {
-    const res = await fetch(`${API_BASE_URL}/api/schedule/stats`);
+    const res = await authorizedFetch(`${API_BASE_URL}/api/schedule/stats`);
     if (!res.ok) throw new Error('Failed to fetch schedule stats');
     return res.json();
   },
@@ -503,7 +516,7 @@ export const api = {
   // Face-to-Face Encounters
 
   async getClinicians() {
-    const res = await fetch(`${API_BASE_URL}/api/schedule/clinicians`);
+    const res = await authorizedFetch(`${API_BASE_URL}/api/schedule/clinicians`);
     if (!res.ok) throw new Error('Failed to fetch clinicians');
     return res.json();
   },
@@ -511,7 +524,7 @@ export const api = {
   // Face-to-Face Encounters
 
   async getScheduleVisits() {
-    const res = await fetch(`${API_BASE_URL}/api/schedule/visits`);
+    const res = await authorizedFetch(`${API_BASE_URL}/api/schedule/visits`);
     if (!res.ok) throw new Error('Failed to fetch schedule visits');
     return res.json();
   },
@@ -519,7 +532,7 @@ export const api = {
   // Face-to-Face Encounters
 
   async getMyScheduleTasks() {
-    const res = await fetch(`${API_BASE_URL}/api/schedule/my-schedule-tasks`);
+    const res = await authorizedFetch(`${API_BASE_URL}/api/schedule/my-schedule-tasks`);
     if (!res.ok) throw new Error('Failed to fetch my schedule tasks');
     return res.json();
   },
@@ -527,7 +540,7 @@ export const api = {
   // Face-to-Face Encounters
 
   async getNonVisitActivities() {
-    const res = await fetch(`${API_BASE_URL}/api/schedule/non-visit-activities`);
+    const res = await authorizedFetch(`${API_BASE_URL}/api/schedule/non-visit-activities`);
     if (!res.ok) throw new Error('Failed to fetch non-visit activities');
     return res.json();
   },
@@ -535,7 +548,7 @@ export const api = {
   // Face-to-Face Encounters
 
   async createNonVisitActivity(data: any) {
-    const res = await fetch(`${API_BASE_URL}/api/schedule/non-visit-activities`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/schedule/non-visit-activities`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
@@ -546,7 +559,7 @@ export const api = {
   },
 
   async deleteNonVisitActivity(id: string) {
-    const res = await fetch(`${API_BASE_URL}/api/schedule/non-visit-activities/${id}`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/schedule/non-visit-activities/${id}`, {
       method: 'DELETE',
     });
     if (!res.ok) throw new Error('Failed to delete non-visit activity');
@@ -556,7 +569,7 @@ export const api = {
   // Face-to-Face Encounters
 
   async getQATasks() {
-    const res = await fetch(`${API_BASE_URL}/api/qa/tasks`);
+    const res = await authorizedFetch(`${API_BASE_URL}/api/qa/tasks`);
     if (!res.ok) throw new Error('Failed to fetch QA tasks');
     return res.json();
   },
@@ -564,7 +577,7 @@ export const api = {
   // Face-to-Face Encounters
 
   async updateQATaskStatus(id: string, status: string, notes?: string) {
-    const res = await fetch(`${API_BASE_URL}/api/qa/tasks/${id}/status`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/qa/tasks/${id}/status`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status, notes }),
@@ -575,7 +588,7 @@ export const api = {
   },
 
   async updateQATaskTagsNotes(id: string, data: { notes?: string; tags?: string[] }) {
-    const res = await fetch(`${API_BASE_URL}/api/qa/tasks/${id}/tags-notes`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/qa/tasks/${id}/tags-notes`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
@@ -586,7 +599,7 @@ export const api = {
   },
 
   async batchApproveQATasks(ids: string[]) {
-    const res = await fetch(`${API_BASE_URL}/api/qa/tasks/batch-approve`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/qa/tasks/batch-approve`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ids }),
@@ -597,7 +610,7 @@ export const api = {
   },
 
   async batchReturnQATasks(ids: string[], returnReason: string) {
-    const res = await fetch(`${API_BASE_URL}/api/qa/tasks/batch-return`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/qa/tasks/batch-return`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ids, returnReason }),
@@ -608,7 +621,7 @@ export const api = {
   },
 
   async batchDeleteQATasks(ids: string[]) {
-    const res = await fetch(`${API_BASE_URL}/api/qa/tasks/batch-delete`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/qa/tasks/batch-delete`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ids }),
@@ -619,13 +632,13 @@ export const api = {
   },
 
   async getUnassignedVisits() {
-    const res = await fetch(`${API_BASE_URL}/api/schedule/unassigned`);
+    const res = await authorizedFetch(`${API_BASE_URL}/api/schedule/unassigned`);
     if (!res.ok) throw new Error('Failed to fetch unassigned visits');
     return res.json();
   },
 
   async getUnassignedPatientDetail(patientId: string) {
-    const res = await fetch(`${API_BASE_URL}/api/schedule/unassigned-patient-detail/${patientId}`);
+    const res = await authorizedFetch(`${API_BASE_URL}/api/schedule/unassigned-patient-detail/${patientId}`);
     if (!res.ok) throw new Error('Failed to fetch unassigned patient detail');
     return res.json();
   },
@@ -638,7 +651,7 @@ export const api = {
     timeSlot?: string;
     postToAxxessCare?: boolean;
   }) {
-    const res = await fetch(`${API_BASE_URL}/api/schedule/quick-schedule-batch`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/schedule/quick-schedule-batch`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
@@ -649,7 +662,7 @@ export const api = {
   },
 
   async completeVisitAssignment(patientId: string) {
-    const res = await fetch(`${API_BASE_URL}/api/schedule/complete-assignment/${patientId}`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/schedule/complete-assignment/${patientId}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
     });
@@ -659,7 +672,7 @@ export const api = {
   },
 
   async getEpisodeFrequencies(patientId: string) {
-    const res = await fetch(`${API_BASE_URL}/api/schedule/episode-frequencies/${patientId}`);
+    const res = await authorizedFetch(`${API_BASE_URL}/api/schedule/episode-frequencies/${patientId}`);
     if (!res.ok) throw new Error('Failed to fetch episode frequencies');
     return res.json();
   },
@@ -667,7 +680,7 @@ export const api = {
   // Face-to-Face Encounters
 
   async getHuvSfvRecords() {
-    const res = await fetch(`${API_BASE_URL}/api/schedule/huv-sfv`);
+    const res = await authorizedFetch(`${API_BASE_URL}/api/schedule/huv-sfv`);
     if (!res.ok) throw new Error('Failed to fetch HUV/SFV records');
     return res.json();
   },
@@ -675,7 +688,7 @@ export const api = {
   // Face-to-Face Encounters
 
   async createScheduleVisit(data: any) {
-    const res = await fetch(`${API_BASE_URL}/api/schedule/visits`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/schedule/visits`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
@@ -686,7 +699,7 @@ export const api = {
   },
 
   async updateScheduleVisit(id: string, data: any) {
-    const res = await fetch(`${API_BASE_URL}/api/schedule/visits/${id}`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/schedule/visits/${id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
@@ -697,7 +710,7 @@ export const api = {
   },
 
   async deleteScheduleVisit(id: string) {
-    const res = await fetch(`${API_BASE_URL}/api/schedule/visits/${id}`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/schedule/visits/${id}`, {
       method: 'DELETE',
     });
     if (!res.ok) throw new Error('Failed to delete visit');
@@ -707,7 +720,7 @@ export const api = {
   // Face-to-Face Encounters
 
   async assignUnassignedVisit(id: string, clinicianId: string) {
-    const res = await fetch(`${API_BASE_URL}/api/schedule/unassigned/${id}/assign`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/schedule/unassigned/${id}/assign`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ clinicianId }),
@@ -719,7 +732,7 @@ export const api = {
   // Face-to-Face Encounters
 
   async bulkAssignUnassignedVisits(visitIds: string[], clinicianId: string) {
-    const res = await fetch(`${API_BASE_URL}/api/schedule/unassigned/bulk-assign`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/schedule/unassigned/bulk-assign`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ visitIds, clinicianId }),
@@ -731,7 +744,7 @@ export const api = {
   // Face-to-Face Encounters
 
   async deleteUnassignedVisit(id: string) {
-    const res = await fetch(`${API_BASE_URL}/api/schedule/unassigned/${id}`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/schedule/unassigned/${id}`, {
       method: 'DELETE',
     });
     if (!res.ok) throw new Error('Failed to delete unassigned visit');
@@ -741,7 +754,7 @@ export const api = {
   // Face-to-Face Encounters
 
   async createPatient(data: any) {
-    const res = await fetch(`${API_BASE_URL}/api/patients`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/patients`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
@@ -752,7 +765,7 @@ export const api = {
   },
 
   async getPatientTasks(patientId: string) {
-    const res = await fetch(`${API_BASE_URL}/api/patients/${patientId}/tasks`);
+    const res = await authorizedFetch(`${API_BASE_URL}/api/patients/${patientId}/tasks`);
     if (!res.ok) throw new Error('Failed to fetch patient tasks');
     return res.json();
   },
@@ -760,7 +773,7 @@ export const api = {
   // Face-to-Face Encounters
 
   async createPatientTask(patientId: string, taskData: any) {
-    const res = await fetch(`${API_BASE_URL}/api/patients/${patientId}/tasks`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/patients/${patientId}/tasks`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(taskData),
@@ -772,7 +785,7 @@ export const api = {
   // Face-to-Face Encounters
 
   async deletePatientTask(patientId: string, taskId: string) {
-    const res = await fetch(`${API_BASE_URL}/api/patients/${patientId}/tasks/${taskId}`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/patients/${patientId}/tasks/${taskId}`, {
       method: 'DELETE',
     });
     if (!res.ok) throw new Error('Failed to delete task');
@@ -780,7 +793,7 @@ export const api = {
   },
 
   async updatePatientStatus(patientId: string, status: string, additionalData?: any) {
-    const res = await fetch(`${API_BASE_URL}/api/patients/${patientId}/status`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/patients/${patientId}/status`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status, ...additionalData }),
@@ -790,13 +803,13 @@ export const api = {
   },
 
   async getHospitalizations() {
-    const res = await fetch(`${API_BASE_URL}/api/hospitalizations`);
+    const res = await authorizedFetch(`${API_BASE_URL}/api/hospitalizations`);
     if (!res.ok) throw new Error('Failed to fetch hospitalizations');
     return res.json();
   },
 
   async createHospitalization(data: any) {
-    const res = await fetch(`${API_BASE_URL}/api/hospitalizations`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/hospitalizations`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
@@ -806,7 +819,7 @@ export const api = {
   },
 
   async updateHospitalization(id: string, data: any) {
-    const res = await fetch(`${API_BASE_URL}/api/hospitalizations/${id}`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/hospitalizations/${id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
@@ -816,7 +829,7 @@ export const api = {
   },
 
   async deleteHospitalization(id: string) {
-    const res = await fetch(`${API_BASE_URL}/api/hospitalizations/${id}`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/hospitalizations/${id}`, {
       method: 'DELETE',
     });
     if (!res.ok) throw new Error('Failed to delete hospitalization');
@@ -824,13 +837,13 @@ export const api = {
   },
 
   async getInpatientHolds() {
-    const res = await fetch(`${API_BASE_URL}/api/inpatient-holds`);
+    const res = await authorizedFetch(`${API_BASE_URL}/api/inpatient-holds`);
     if (!res.ok) throw new Error('Failed to fetch inpatient holds');
     return res.json();
   },
 
   async createInpatientHold(data: any) {
-    const res = await fetch(`${API_BASE_URL}/api/inpatient-holds`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/inpatient-holds`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
@@ -840,7 +853,7 @@ export const api = {
   },
 
   async deleteInpatientHold(id: string) {
-    const res = await fetch(`${API_BASE_URL}/api/inpatient-holds/${id}`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/inpatient-holds/${id}`, {
       method: 'DELETE',
     });
     if (!res.ok) throw new Error('Failed to delete inpatient hold');
@@ -850,20 +863,20 @@ export const api = {
 
   // Connect & Planner & Reports APIs
   async getConnectConversations() {
-    const res = await fetch(`${API_BASE_URL}/api/connect/conversations`);
+    const res = await authorizedFetch(`${API_BASE_URL}/api/connect/conversations`);
     if (!res.ok) throw new Error('Failed to fetch connect conversations');
     return res.json();
   },
 
   async getConnectMessages(conversationId: string) {
-    const res = await fetch(`${API_BASE_URL}/api/connect/conversations/${conversationId}/messages`);
+    const res = await authorizedFetch(`${API_BASE_URL}/api/connect/conversations/${conversationId}/messages`);
     if (!res.ok) throw new Error('Failed to fetch messages');
     return res.json();
   },
 
   async sendConnectMessage(conversationId: string, data: any) {
     const token = localStorage.getItem('careorbit_auth_token');
-    const res = await fetch(`${API_BASE_URL}/api/connect/conversations/${conversationId}/messages`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/connect/conversations/${conversationId}/messages`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -877,7 +890,7 @@ export const api = {
   },
 
   async markConnectConversationRead(conversationId: string) {
-    const res = await fetch(`${API_BASE_URL}/api/connect/conversations/${conversationId}/read`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/connect/conversations/${conversationId}/read`, {
       method: 'PATCH',
     });
     if (!res.ok) throw new Error('Failed to mark read');
@@ -885,7 +898,7 @@ export const api = {
   },
 
   async createConnectConversation(data: any) {
-    const res = await fetch(`${API_BASE_URL}/api/connect/conversations`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/connect/conversations`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
@@ -895,13 +908,13 @@ export const api = {
   },
 
   async getConnectCallLogs() {
-    const res = await fetch(`${API_BASE_URL}/api/connect/call-logs`);
+    const res = await authorizedFetch(`${API_BASE_URL}/api/connect/call-logs`);
     if (!res.ok) throw new Error('Failed to fetch call logs');
     return res.json();
   },
 
   async logConnectCall(data: any) {
-    const res = await fetch(`${API_BASE_URL}/api/connect/call-logs`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/connect/call-logs`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
@@ -916,31 +929,31 @@ export const api = {
     if (clinicianId) params.append('clinicianId', clinicianId);
     if (date) params.append('date', date);
     if (params.toString()) url += `?${params.toString()}`;
-    const res = await fetch(url);
+    const res = await authorizedFetch(url);
     if (!res.ok) throw new Error('Failed to fetch itinerary');
     return res.json();
   },
 
   async getPlannerUnreadMessages() {
-    const res = await fetch(`${API_BASE_URL}/api/planner/unread-messages`);
+    const res = await authorizedFetch(`${API_BASE_URL}/api/planner/unread-messages`);
     if (!res.ok) throw new Error('Failed to fetch unread messages');
     return res.json();
   },
 
   async getPlannerPastDue() {
-    const res = await fetch(`${API_BASE_URL}/api/planner/past-due`);
+    const res = await authorizedFetch(`${API_BASE_URL}/api/planner/past-due`);
     if (!res.ok) throw new Error('Failed to fetch past due items');
     return res.json();
   },
 
   async getPlannerAlerts() {
-    const res = await fetch(`${API_BASE_URL}/api/planner/alerts`);
+    const res = await authorizedFetch(`${API_BASE_URL}/api/planner/alerts`);
     if (!res.ok) throw new Error('Failed to fetch alerts');
     return res.json();
   },
 
   async markPlannerMessageRead(id: string) {
-    const res = await fetch(`${API_BASE_URL}/api/planner/unread-messages/${id}/read`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/planner/unread-messages/${id}/read`, {
       method: 'PATCH',
     });
     if (!res.ok) throw new Error('Failed to mark read');
@@ -948,13 +961,13 @@ export const api = {
   },
 
   async getReportStats() {
-    const res = await fetch(`${API_BASE_URL}/api/reports/stats`);
+    const res = await authorizedFetch(`${API_BASE_URL}/api/reports/stats`);
     if (!res.ok) throw new Error('Failed to fetch report stats');
     return res.json();
   },
 
   async generateReport(filters: any) {
-    const res = await fetch(`${API_BASE_URL}/api/reports/generate`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/reports/generate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(filters),
@@ -965,13 +978,13 @@ export const api = {
 
   // Schedule Center Real-Time APIs
   async getScheduleCenterData(patientId: string) {
-    const res = await fetch(`${API_BASE_URL}/api/schedule/center/data/${patientId || 'default'}`);
+    const res = await authorizedFetch(`${API_BASE_URL}/api/schedule/center/data/${patientId || 'default'}`);
     if (!res.ok) throw new Error('Failed to fetch schedule center data');
     return res.json();
   },
 
   async reassignScheduleCenterVisit(data: { visitId: string; clinicianId?: string; clinicianName: string }) {
-    const res = await fetch(`${API_BASE_URL}/api/schedule/center/reassign-visit`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/schedule/center/reassign-visit`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
@@ -982,7 +995,7 @@ export const api = {
   },
 
   async postVisitsToAxxessCare(visitIds: string[]) {
-    const res = await fetch(`${API_BASE_URL}/api/schedule/center/post-axxess-care`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/schedule/center/post-axxess-care`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ visitIds }),
@@ -993,7 +1006,7 @@ export const api = {
   },
 
   async getScheduleCenterAuthorizations(patientId: string) {
-    const res = await fetch(`${API_BASE_URL}/api/schedule/center/authorizations/${patientId || 'default'}`);
+    const res = await authorizedFetch(`${API_BASE_URL}/api/schedule/center/authorizations/${patientId || 'default'}`);
     if (!res.ok) throw new Error('Failed to fetch schedule authorizations');
     return res.json();
   },
@@ -1004,7 +1017,7 @@ export const api = {
     if (params.employeeFrom) query.set('employeeFrom', params.employeeFrom);
     if (params.dateFrom) query.set('dateFrom', params.dateFrom);
     if (params.dateTo) query.set('dateTo', params.dateTo);
-    const res = await fetch(`${API_BASE_URL}/api/schedule/reassign/eligible-tasks?${query.toString()}`);
+    const res = await authorizedFetch(`${API_BASE_URL}/api/schedule/reassign/eligible-tasks?${query.toString()}`);
     if (!res.ok) throw new Error('Failed to fetch eligible tasks for reassignment');
     return res.json();
   },
@@ -1016,7 +1029,7 @@ export const api = {
     dateTo?: string;
     visitIds?: string[];
   }) {
-    const res = await fetch(`${API_BASE_URL}/api/schedule/reassign/execute`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/schedule/reassign/execute`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
@@ -1034,7 +1047,7 @@ export const api = {
     disciplines?: string[];
     payers?: string[];
   }) {
-    const res = await fetch(`${API_BASE_URL}/api/reports/unscheduled-visits`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/reports/unscheduled-visits`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(filters),
@@ -1045,14 +1058,14 @@ export const api = {
   },
 
   async getScheduleReportMetadata() {
-    const res = await fetch(`${API_BASE_URL}/api/reports/schedule-report/metadata`);
+    const res = await authorizedFetch(`${API_BASE_URL}/api/reports/schedule-report/metadata`);
     const json = await res.json();
     if (!res.ok) throw new Error(json.error || 'Failed to fetch schedule report metadata');
     return json;
   },
 
   async generateScheduleReport(filters: any) {
-    const res = await fetch(`${API_BASE_URL}/api/reports/schedule-report/generate`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/reports/schedule-report/generate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(filters),
@@ -1063,7 +1076,7 @@ export const api = {
   },
 
   async exportScheduleReportExcel(filters: any) {
-    const res = await fetch(`${API_BASE_URL}/api/reports/schedule-report/export`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/reports/schedule-report/export`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(filters),
@@ -1077,7 +1090,7 @@ export const api = {
     replacementClinicianId?: string;
     replacementClinicianName: string;
   }) {
-    const res = await fetch(`${API_BASE_URL}/api/reports/schedule-report/reassign`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/reports/schedule-report/reassign`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
@@ -1088,7 +1101,7 @@ export const api = {
   },
 
   async getScheduleDeviationMetadata() {
-    const res = await fetch(`${API_BASE_URL}/api/reports/schedule-deviation/metadata`);
+    const res = await authorizedFetch(`${API_BASE_URL}/api/reports/schedule-deviation/metadata`);
     const json = await res.json();
     if (!res.ok) throw new Error(json.error || 'Failed to fetch schedule deviation metadata');
     return json;
@@ -1110,7 +1123,7 @@ export const api = {
     if (params.page) query.set('page', String(params.page));
     if (params.pageSize) query.set('pageSize', String(params.pageSize));
 
-    const res = await fetch(`${API_BASE_URL}/api/reports/schedule-deviation?${query.toString()}`);
+    const res = await authorizedFetch(`${API_BASE_URL}/api/reports/schedule-deviation?${query.toString()}`);
     const json = await res.json();
     if (!res.ok) throw new Error(json.error || 'Failed to fetch schedule deviation report');
     return json;
@@ -1122,7 +1135,7 @@ export const api = {
     dateTo?: string;
     search?: string;
   }) {
-    const res = await fetch(`${API_BASE_URL}/api/reports/schedule-deviation/export`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/reports/schedule-deviation/export`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(filters),
@@ -1132,7 +1145,7 @@ export const api = {
   },
 
   async getReportCenterCategories() {
-    const res = await fetch(`${API_BASE_URL}/api/reports/center/categories`);
+    const res = await authorizedFetch(`${API_BASE_URL}/api/reports/center/categories`);
     const json = await res.json();
     if (!res.ok) throw new Error(json.error || 'Failed to fetch report categories');
     return json;
@@ -1146,7 +1159,7 @@ export const api = {
     if (params?.search) {
       query.set('search', params.search);
     }
-    const res = await fetch(`${API_BASE_URL}/api/reports/center/reports?${query.toString()}`);
+    const res = await authorizedFetch(`${API_BASE_URL}/api/reports/center/reports?${query.toString()}`);
     const json = await res.json();
     if (!res.ok) throw new Error(json.error || 'Failed to fetch report center reports');
     return json;
@@ -1167,21 +1180,21 @@ export const api = {
     if (params?.status && params.status !== 'all') query.set('status', params.status);
     if (params?.format && params.format !== 'all') query.set('format', params.format);
 
-    const res = await fetch(`${API_BASE_URL}/api/reports/completed?${query.toString()}`);
+    const res = await authorizedFetch(`${API_BASE_URL}/api/reports/completed?${query.toString()}`);
     const json = await res.json();
     if (!res.ok) throw new Error(json.error || 'Failed to fetch completed reports');
     return json;
   },
 
   async getCompletedReportDetails(id: string) {
-    const res = await fetch(`${API_BASE_URL}/api/reports/completed/${id}`);
+    const res = await authorizedFetch(`${API_BASE_URL}/api/reports/completed/${id}`);
     const json = await res.json();
     if (!res.ok) throw new Error(json.error || 'Failed to fetch report details');
     return json;
   },
 
   async downloadCompletedReport(id: string, defaultFileName?: string) {
-    const res = await fetch(`${API_BASE_URL}/api/reports/completed/${id}/download`);
+    const res = await authorizedFetch(`${API_BASE_URL}/api/reports/completed/${id}/download`);
     if (!res.ok) {
       const errJson = await res.json().catch(() => null);
       throw new Error(errJson?.error || 'Failed to download report');
@@ -1198,7 +1211,7 @@ export const api = {
   },
 
   async retryCompletedReport(id: string) {
-    const res = await fetch(`${API_BASE_URL}/api/reports/completed/${id}/retry`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/reports/completed/${id}/retry`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
     });
@@ -1208,7 +1221,7 @@ export const api = {
   },
 
   async deleteCompletedReport(id: string) {
-    const res = await fetch(`${API_BASE_URL}/api/reports/completed/${id}`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/reports/completed/${id}`, {
       method: 'DELETE',
     });
     const json = await res.json();
@@ -1223,7 +1236,7 @@ export const api = {
     filters?: any;
     format?: string;
   }) {
-    const res = await fetch(`${API_BASE_URL}/api/reports/completed/request`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/reports/completed/request`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
@@ -1237,7 +1250,7 @@ export const api = {
   // MODULE AUTHENTICATION
   // ==========================================
   async loginModuleUser(email: string, password: string) {
-    const res = await fetch(`${API_BASE_URL}/api/auth/login`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, password }),
@@ -1254,7 +1267,7 @@ export const api = {
     title?: string;
     department?: string;
   }) {
-    const res = await fetch(`${API_BASE_URL}/api/auth/register`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
@@ -1265,7 +1278,7 @@ export const api = {
   },
 
   async verifyModuleSession(token: string) {
-    const res = await fetch(`${API_BASE_URL}/api/auth/me`, {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/auth/me`, {
       headers: { Authorization: `Bearer ${token}` },
     });
     const json = await res.json();

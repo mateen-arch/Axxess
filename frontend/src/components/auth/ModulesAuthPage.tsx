@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import {
   Mail,
   Lock,
-  User,
   Eye,
   EyeOff,
   ArrowRight,
@@ -10,8 +9,7 @@ import {
   ShieldAlert,
   Building2,
   Stethoscope,
-  MessageSquareText,
-  Briefcase
+  MessageSquareText
 } from 'lucide-react';
 import { api } from '../../services/api';
 import { useHealthcare } from '../../context/HealthcareContext';
@@ -19,15 +17,8 @@ import { CareOrbitLogo } from '../../assets/CareOrbitLogo';
 
 export const ModulesAuthPage: React.FC = () => {
   const { setAuthSession } = useHealthcare();
-  const [mode, setMode] = useState<'login' | 'register'>('login');
-
-  // Form fields
-  const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [title, setTitle] = useState('Registered Nurse');
-  const [department, setDepartment] = useState('Clinical Operations');
 
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -42,42 +33,14 @@ export const ModulesAuthPage: React.FC = () => {
       return;
     }
 
-    if (mode === 'register') {
-      if (!fullName.trim()) {
-        setError('Full name is required.');
-        return;
-      }
-      if (password.length < 6) {
-        setError('Password must be at least 6 characters.');
-        return;
-      }
-      if (password !== confirmPassword) {
-        setError('Passwords do not match.');
-        return;
-      }
-    }
-
     try {
       setIsSubmitting(true);
-      if (mode === 'login') {
-        const res = await api.loginModuleUser(email.trim(), password);
-        if (res.success && res.token && res.user) {
-          setAuthSession(res.user, res.token);
-        }
-      } else {
-        const res = await api.registerModuleUser({
-          fullName: fullName.trim(),
-          email: email.trim(),
-          password,
-          title,
-          department,
-        });
-        if (res.success && res.token && res.user) {
-          setAuthSession(res.user, res.token);
-        }
+      const res = await api.loginModuleUser(email.trim(), password);
+      if (res.success && res.token && res.user) {
+        setAuthSession(res.user, res.token);
       }
     } catch (err: any) {
-      setError(err.message || (mode === 'login' ? 'Sign in failed.' : 'Registration failed.'));
+      setError(err.message || 'Sign in failed.');
     } finally {
       setIsSubmitting(false);
     }
@@ -140,39 +103,15 @@ export const ModulesAuthPage: React.FC = () => {
 
         {/* Right Form Column */}
         <div className="lg:col-span-3 p-7 sm:p-9 flex flex-col justify-center">
-          {/* Mode Toggle Tabs */}
-          <div className="flex items-center p-1 rounded-2xl bg-pearl-100 dark:bg-charcoal-800 border border-pearl-200 dark:border-charcoal-700 mb-6">
-            <button
-              type="button"
-              onClick={() => { setMode('login'); setError(null); }}
-              className={`flex-1 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer ${
-                mode === 'login'
-                  ? 'bg-white dark:bg-charcoal-700 text-rose-600 dark:text-rose-400 shadow-xs'
-                  : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
-              }`}
-            >
-              Sign In
-            </button>
-            <button
-              type="button"
-              onClick={() => { setMode('register'); setError(null); }}
-              className={`flex-1 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer ${
-                mode === 'register'
-                  ? 'bg-white dark:bg-charcoal-700 text-rose-600 dark:text-rose-400 shadow-xs'
-                  : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
-              }`}
-            >
-              Register Staff Account
-            </button>
+          <div className="mb-6 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-xs text-sky-800 dark:border-sky-900/60 dark:bg-sky-950/30 dark:text-sky-200">
+            CareOrbit accounts are invitation-only. Ask your agency administrator for access.
           </div>
 
           <h1 className="text-xl font-black text-slate-900 dark:text-white tracking-tight mb-1">
-            {mode === 'login' ? 'Welcome back' : 'Create a Staff Account'}
+            Welcome back
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mb-5">
-            {mode === 'login'
-              ? 'Enter your authorized CareOrbit credentials to continue.'
-              : 'Register to access CareOrbit Central, Home Health, and Connect.'}
+            Enter your authorized CareOrbit credentials to continue.
           </p>
 
           {error && (
@@ -183,64 +122,6 @@ export const ModulesAuthPage: React.FC = () => {
           )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
-            {mode === 'register' && (
-              <>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Full Name *
-                  </label>
-                  <div className="relative">
-                    <User size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                    <input
-                      type="text"
-                      required
-                      value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
-                      placeholder="e.g. Jane Doe, RN"
-                      className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-pearl-200 dark:border-charcoal-700 bg-pearl-50/50 dark:bg-charcoal-800 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500/30"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      Clinical Role / Title
-                    </label>
-                    <div className="relative">
-                      <Briefcase size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                      <select
-                        value={title}
-                        onChange={(e) => setTitle(e.target.value)}
-                        className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-pearl-200 dark:border-charcoal-700 bg-white dark:bg-charcoal-800 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500/30"
-                      >
-                        <option value="Registered Nurse">Registered Nurse (RN)</option>
-                        <option value="Clinical Supervisor">Clinical Supervisor</option>
-                        <option value="Physical Therapist">Physical Therapist (PT)</option>
-                        <option value="Occupational Therapist">Occupational Therapist (OT)</option>
-                        <option value="Speech Therapist">Speech Therapist (ST)</option>
-                        <option value="Case Manager">Case Manager / MSW</option>
-                        <option value="Intake Coordinator">Intake Coordinator</option>
-                        <option value="Home Health Aide">Home Health Aide (HHA)</option>
-                      </select>
-                    </div>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      Department
-                    </label>
-                    <input
-                      type="text"
-                      value={department}
-                      onChange={(e) => setDepartment(e.target.value)}
-                      placeholder="Clinical Operations"
-                      className="w-full px-3 py-2.5 rounded-xl border border-pearl-200 dark:border-charcoal-700 bg-pearl-50/50 dark:bg-charcoal-800 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500/30"
-                    />
-                  </div>
-                </div>
-              </>
-            )}
-
             <div>
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                 Work Email *
@@ -268,10 +149,10 @@ export const ModulesAuthPage: React.FC = () => {
                 <input
                   type={showPassword ? 'text' : 'password'}
                   required
-                  autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                  autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder={mode === 'login' ? 'Enter your password' : 'Minimum 6 characters'}
+                  placeholder="Enter your password"
                   className="w-full pl-10 pr-10 py-2.5 rounded-xl border border-pearl-200 dark:border-charcoal-700 bg-pearl-50/50 dark:bg-charcoal-800 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500/30"
                 />
                 <button
@@ -285,26 +166,6 @@ export const ModulesAuthPage: React.FC = () => {
               </div>
             </div>
 
-            {mode === 'register' && (
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Confirm Password *
-                </label>
-                <div className="relative">
-                  <Lock size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                  <input
-                    type={showPassword ? 'text' : 'password'}
-                    required
-                    autoComplete="new-password"
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Re-enter password"
-                    className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-pearl-200 dark:border-charcoal-700 bg-pearl-50/50 dark:bg-charcoal-800 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500/30"
-                  />
-                </div>
-              </div>
-            )}
-
             <button
               type="submit"
               disabled={isSubmitting}
@@ -313,11 +174,11 @@ export const ModulesAuthPage: React.FC = () => {
               {isSubmitting ? (
                 <>
                   <RefreshCw size={15} className="animate-spin" />
-                  <span>{mode === 'login' ? 'Signing In...' : 'Creating Account...'}</span>
+                  <span>Signing In...</span>
                 </>
               ) : (
                 <>
-                  <span>{mode === 'login' ? 'Sign In to CareOrbit' : 'Register & Enter CareOrbit'}</span>
+                  <span>Sign In to CareOrbit</span>
                   <ArrowRight size={15} />
                 </>
               )}

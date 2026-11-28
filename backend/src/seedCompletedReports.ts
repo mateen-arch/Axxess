@@ -1,14 +1,7 @@
-import { Pool } from 'pg';
 import path from 'path';
 import fs from 'fs';
 import * as XLSX from 'xlsx';
-import dotenv from 'dotenv';
-
-dotenv.config({ path: path.resolve(__dirname, '../.env') });
-
-const pool = new Pool({
-  connectionString: process.env.DATABASE_URL || 'postgresql://postgres:postgres@localhost:5432/axxess'
-});
+import { pool } from './db';
 
 export const STORAGE_DIR = path.resolve(__dirname, '../storage/reports');
 

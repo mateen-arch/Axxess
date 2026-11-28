@@ -34,6 +34,7 @@ export async function runMigration() {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    await client.query("SELECT set_config('careorbit.platform_admin', 'true', true)");
     await client.query(sql);
     await client.query('COMMIT');
     console.log(`[Migration] Schema migration completed successfully via ${source} source and committed.`);

@@ -2,8 +2,10 @@ import { Router, Request, Response } from 'express';
 import { pool } from './db';
 import fs from 'fs';
 import path from 'path';
+import crypto from 'crypto';
 import * as XLSX from 'xlsx';
 import { hashPassword, verifyPassword, signToken, verifyToken } from './authUtils';
+import { requirePlatformAdmin } from './authMiddleware';
 
 const ADMIN_STORAGE_DIR = path.join(process.cwd(), 'storage', 'reports');
 if (!fs.existsSync(ADMIN_STORAGE_DIR)) {
@@ -59,7 +61,7 @@ adminRouter.post('/auth/login', async (req: Request, res: Response) => {
       role: user.role,
       isSuperAdmin: true,
       fullName: user.full_name,
-    });
+    }, 1);
 
     res.json({
       success: true,
@@ -90,7 +92,8 @@ adminRouter.get('/auth/me', async (req: Request, res: Response) => {
     const result = await pool.query(
       `SELECT id, email, full_name, role, title, status, is_active, is_super_admin
        FROM users
-       WHERE id::text = $1 AND is_super_admin = true AND role = 'super_admin' AND status = 'active'
+       WHERE id::text = $1 AND is_super_admin = true AND role = 'super_admin'
+         AND status = 'active' AND is_active = true
        LIMIT 1`,
       [payload.id]
     );
@@ -114,6 +117,10 @@ adminRouter.get('/auth/me', async (req: Request, res: Response) => {
   }
 });
 
+// Every platform data or mutation route below this line requires a live,
+// database-verified super-admin session. Login and session verification stay public.
+adminRouter.use(requirePlatformAdmin);
+
 // Helper to log administrative actions
 async function recordAuditLog(
   adminName: string,
@@ -134,6 +141,97 @@ async function recordAuditLog(
     console.error('[recordAuditLog Error]', err);
   }
 }
+
+// =====================================================================
+// AGENCY REGISTRY & FIRST ADMIN PROVISIONING
+// =====================================================================
+adminRouter.get('/agencies', async (_req: Request, res: Response) => {
+  try {
+    const result = await pool.query(`
+      SELECT o.id, o.name, o.code, o.is_active,
+             COUNT(DISTINCT u.id)::int AS admin_count,
+             COUNT(DISTINCT p.id)::int AS patient_count
+      FROM organizations o
+      LEFT JOIN users u ON u.organization_id = o.id AND u.is_super_admin = false
+      LEFT JOIN patients p ON p.organization_id = o.id
+      GROUP BY o.id, o.name, o.code, o.is_active
+      ORDER BY o.name ASC
+    `);
+    res.json({ success: true, agencies: result.rows });
+  } catch (err: any) {
+    console.error('Error listing agencies:', err);
+    res.status(500).json({ success: false, error: 'Failed to list agencies' });
+  }
+});
+
+adminRouter.post('/agencies', async (req: Request, res: Response) => {
+  const name = String(req.body.name || '').trim();
+  const code = String(req.body.code || '').trim().toUpperCase();
+  const adminName = String(req.body.adminName || '').trim();
+  const email = String(req.body.email || '').trim().toLowerCase();
+  if (!name || !code || !adminName || !email || !/^[A-Z0-9][A-Z0-9_-]{1,39}$/.test(code) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).json({ success: false, error: 'Provide a valid agency name, agency code, admin name, and email.' });
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('careorbit_agency_provisioning'))");
+    const existing = await client.query(
+      'SELECT 1 FROM organizations WHERE LOWER(code) = LOWER($1) UNION ALL SELECT 1 FROM users WHERE LOWER(email) = $2 LIMIT 1',
+      [code, email]
+    );
+    if (existing.rows.length) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ success: false, error: 'Agency code or administrator email is already in use.' });
+    }
+
+    const organization = await client.query(
+      'INSERT INTO organizations (name, code, is_active) VALUES ($1, $2, true) RETURNING id, name, code, is_active',
+      [name, code]
+    );
+    const agency = organization.rows[0];
+    const initialPassword = crypto.randomBytes(15).toString('base64url');
+    const admin = await client.query(`
+      INSERT INTO users (
+        organization_id, email, password_hash, full_name, role, is_active,
+        is_super_admin, status, department, module_access, title
+      ) VALUES ($1, $2, $3, $4, 'admin', true, false, 'active', 'Agency Administration', $5, 'Agency Administrator')
+      RETURNING id, email, full_name, role
+    `, [agency.id, email, hashPassword(initialPassword), adminName, ['central', 'home_health', 'connect']]);
+    await client.query('COMMIT');
+
+    await recordAuditLog(req.auth!.fullName, req.auth!.email, 'AGENCY_CREATED', 'agencies', 'organization', agency.id, {
+      agencyName: agency.name, agencyCode: agency.code, initialAdminEmail: email,
+    });
+    return res.status(201).json({ success: true, agency, admin: admin.rows[0], initialPassword });
+  } catch (err: any) {
+    try { await client.query('ROLLBACK'); } catch { /* transaction may already be closed */ }
+    console.error('Error creating agency:', err);
+    return res.status(500).json({ success: false, error: 'Failed to create agency and administrator.' });
+  } finally {
+    client.release();
+  }
+});
+
+adminRouter.patch('/agencies/:id/status', async (req: Request, res: Response) => {
+  const isActive = req.body.isActive;
+  if (typeof isActive !== 'boolean') {
+    return res.status(400).json({ success: false, error: 'isActive must be true or false.' });
+  }
+  try {
+    const result = await pool.query(
+      'UPDATE organizations SET is_active = $1 WHERE id::text = $2 RETURNING id, name, code, is_active',
+      [isActive, req.params.id]
+    );
+    if (!result.rows.length) return res.status(404).json({ success: false, error: 'Agency not found.' });
+    await recordAuditLog(req.auth!.fullName, req.auth!.email, isActive ? 'AGENCY_ACTIVATED' : 'AGENCY_SUSPENDED', 'agencies', 'organization', req.params.id, { isActive });
+    return res.json({ success: true, agency: result.rows[0] });
+  } catch (err: any) {
+    console.error('Error changing agency status:', err);
+    return res.status(500).json({ success: false, error: 'Failed to update agency status.' });
+  }
+});
 
 // =====================================================================
 // 1. DASHBOARD OVERVIEW & METRICS
