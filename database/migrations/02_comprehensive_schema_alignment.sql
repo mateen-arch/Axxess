@@ -374,6 +374,7 @@ CREATE TABLE IF NOT EXISTS incident_logs (
 
 -- 2.12 NON_VISIT_ACTIVITIES
 CREATE TABLE IF NOT EXISTS non_visit_activities (
+  organization_id UUID REFERENCES organizations(id) ON DELETE CASCADE,
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID REFERENCES users(id) ON DELETE SET NULL,
   clinician_name VARCHAR(255) DEFAULT 'Staff Clinician',
@@ -386,6 +387,8 @@ CREATE TABLE IF NOT EXISTS non_visit_activities (
   comments TEXT DEFAULT '',
   created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
+ALTER TABLE non_visit_activities
+  ADD COLUMN IF NOT EXISTS organization_id UUID REFERENCES organizations(id) ON DELETE CASCADE;
 
 -- 2.13 QA_TASKS
 CREATE TABLE IF NOT EXISTS qa_tasks (
@@ -741,9 +744,9 @@ BEGIN
     v_org_id := 'e2a44bb4-3e9a-4c91-9e23-7fa38b456211';
   END IF;
 
-  SELECT user_id, id INTO v_clin_user_id, v_clin1_id FROM clinicians WHERE name ILIKE '%Alexandria%' LIMIT 1;
+  SELECT user_id, id INTO v_clin_user_id, v_clin1_id FROM clinicians WHERE name ILIKE '%Alexandria%' AND organization_id = v_org_id LIMIT 1;
   IF v_clin1_id IS NULL THEN
-    SELECT user_id, id INTO v_clin_user_id, v_clin1_id FROM clinicians LIMIT 1;
+    SELECT user_id, id INTO v_clin_user_id, v_clin1_id FROM clinicians WHERE organization_id = v_org_id LIMIT 1;
   END IF;
 
   -- 5.1 FACILITIES
@@ -780,14 +783,14 @@ BEGIN
   ON CONFLICT (id) DO NOTHING;
 
   -- 5.5 NON-VISIT ACTIVITIES
-  INSERT INTO non_visit_activities (id, user_id, clinician_name, activity_type, activity_date, start_time, end_time, duration_minutes, mileage, comments)
+  INSERT INTO non_visit_activities (id, organization_id, user_id, clinician_name, activity_type, activity_date, start_time, end_time, duration_minutes, mileage, comments)
   VALUES 
-    ('58888888-8888-4888-a888-888888888801', v_clin_user_id, 'Alexandria Nelson, RN', 'Morning Clinical Triage & Case Conference', CURRENT_DATE, '08:00 AM', '08:45 AM', 45, 0, 'Reviewed daily route stops, acute patient status updates, and lab collection requirements.'),
-    ('58888888-8888-4888-a888-888888888802', v_clin_user_id, 'Alexandria Nelson, RN', 'Lab Specimen Drop-Off & Supply Restock', CURRENT_DATE - INTERVAL '1 day', '03:30 PM', '04:15 PM', 45, 8.4, 'Delivered blood cultures to Quest Diagnostics laboratory and restocked wound care dressings.')
+    ('58888888-8888-4888-a888-888888888801', v_org_id, v_clin_user_id, 'Alexandria Nelson, RN', 'Morning Clinical Triage & Case Conference', CURRENT_DATE, '08:00 AM', '08:45 AM', 45, 0, 'Reviewed daily route stops, acute patient status updates, and lab collection requirements.'),
+    ('58888888-8888-4888-a888-888888888802', v_org_id, v_clin_user_id, 'Alexandria Nelson, RN', 'Lab Specimen Drop-Off & Supply Restock', CURRENT_DATE - INTERVAL '1 day', '03:30 PM', '04:15 PM', 45, 8.4, 'Delivered blood cultures to Quest Diagnostics laboratory and restocked wound care dressings.')
   ON CONFLICT (id) DO NOTHING;
 
   -- 5.6 CLINICAL DATA PER PATIENT (Loop through patients with zero records)
-  FOR r_patient IN SELECT id, first_name || ' ' || last_name AS full_name, mrn FROM patients LOOP
+  FOR r_patient IN SELECT id, first_name || ' ' || last_name AS full_name, mrn FROM patients WHERE organization_id = v_org_id LOOP
 
     -- A. Patient Tasks (if patient currently has no tasks)
     IF NOT EXISTS (SELECT 1 FROM patient_tasks WHERE patient_id = r_patient.id::text) THEN
