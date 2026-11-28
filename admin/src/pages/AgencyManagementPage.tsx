@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Building2, Plus, RefreshCw, ShieldCheck, Users, Mail } from 'lucide-react';
+import { Building2, Plus, RefreshCw, Users, Mail } from 'lucide-react';
 import { adminApi } from '../services/adminApi';
 import { useAdmin } from '../context/AdminContext';
 
@@ -21,7 +21,6 @@ export const AgencyManagementPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [inviteNotice, setInviteNotice] = useState<{ agency: string; name: string; email: string; sent: boolean } | null>(null);
   const [form, setForm] = useState({ name: '', code: '', adminName: '', email: '' });
 
   const loadAgencies = useCallback(async () => {
@@ -43,10 +42,9 @@ export const AgencyManagementPage: React.FC = () => {
     setSaving(true);
     try {
       const result = await adminApi.createAgency(form);
-      setInviteNotice({ agency: result.agency.name, name: result.admin.full_name, email: result.admin.email, sent: result.invitationSent });
       setCreating(false);
       setForm({ name: '', code: '', adminName: '', email: '' });
-      showToast(result.invitationSent ? 'Agency created and administrator invitation emailed.' : 'Agency created. Invitation email could not be sent; configure email and resend.', result.invitationSent ? 'success' : 'error');
+      showToast(result.invitationSent ? 'Agency created and administrator invitation emailed.' : 'Agency created. Invitation email could not be sent.', result.invitationSent ? 'success' : 'error');
       await loadAgencies();
     } catch (error) {
       showToast(error instanceof Error ? error.message : 'Could not create agency.', 'error');
@@ -88,13 +86,6 @@ export const AgencyManagementPage: React.FC = () => {
           <button onClick={() => setCreating(true)} className="flex items-center gap-2 rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-rose-700"><Plus size={16} /> Add Agency</button>
         </div>
       </header>
-
-      {inviteNotice && <section className={`rounded-2xl border p-5 ${inviteNotice.sent ? 'border-emerald-200 bg-emerald-50 dark:border-emerald-900 dark:bg-emerald-950/30' : 'border-amber-200 bg-amber-50 dark:border-amber-900 dark:bg-amber-950/30'}`}>
-        <div className="flex items-center gap-2 font-black"><ShieldCheck size={18} /> {inviteNotice.sent ? 'Administrator invitation sent' : 'Administrator invitation not sent'}</div>
-        <p className="mt-1 text-xs">{inviteNotice.agency} · {inviteNotice.name} · {inviteNotice.email}</p>
-        {!inviteNotice.sent && <p className="mt-2 text-xs">Configure email delivery, then use Resend invite in the agency list.</p>}
-        <button onClick={() => setInviteNotice(null)} className="mt-3 text-xs font-bold underline">Dismiss</button>
-      </section>}
 
       {creating && <form onSubmit={createAgency} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-charcoal-700 dark:bg-charcoal-850">
         <div className="mb-4 flex items-center justify-between"><h2 className="font-black">Register an agency</h2><button type="button" onClick={() => setCreating(false)} className="text-sm font-bold text-slate-500">Cancel</button></div>
