@@ -54,6 +54,30 @@ export async function sendInvitationEmail(input: { email: string; name: string; 
   const html = `<div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;color:#172033"><h1 style="font-size:22px">You are invited to CareOrbit</h1><p>Hello ${safeName},</p><p>${safeAgency} invited you to create your CareOrbit account.</p><p><a href="${safeUrl}" style="display:inline-block;background:#be123c;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:bold">Accept invitation</a></p><p>This link expires in ${INVITATION_TTL_HOURS} hours and can only be used once. If you were not expecting this invitation, you can ignore this email.</p><p style="font-size:12px;color:#64748b">If the button does not work, copy this URL into your browser:<br>${safeUrl}</p></div>`;
   const text = `Hello ${input.name},\n\n${input.agencyName} invited you to create your CareOrbit account. Accept the invitation here: ${inviteUrl}\n\nThis link expires in ${INVITATION_TTL_HOURS} hours and can only be used once. If you were not expecting this invitation, ignore this email.`;
 
+  // 0. Prefer HTTPS Email Webhook (e.g., free Google Apps Script Gmail relay over HTTPS port 443)
+  const webhookUrl = String(process.env.EMAIL_WEBHOOK_URL || '').trim();
+  if (webhookUrl) {
+    const webhookSecret = String(process.env.EMAIL_WEBHOOK_SECRET || '').trim();
+    const webhookRes = await fetch(webhookUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        secret: webhookSecret,
+        to: input.email,
+        subject,
+        html,
+        text,
+      }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    const webhookBody = await webhookRes.json().catch(() => ({}));
+    if (!webhookRes.ok || webhookBody?.ok === false) {
+      console.error('[Email] Webhook delivery failed:', webhookRes.status, webhookBody);
+      throw new Error(webhookBody?.error || 'Email webhook delivery failed.');
+    }
+    return { providerMessageId: typeof webhookBody?.id === 'string' ? webhookBody.id : 'webhook-sent' };
+  }
+
   // 1. Prefer Brevo HTTP API (HTTPS port 443 — never blocked on Railway, no custom domain needed)
   const brevoApiKey = String(process.env.BREVO_API_KEY || '').trim();
   const fromEmail = String(process.env.EMAIL_FROM || process.env.SMTP_USER || '').trim();
