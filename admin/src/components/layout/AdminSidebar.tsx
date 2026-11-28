@@ -9,12 +9,20 @@ import {
   HeartPulse,
   Stethoscope,
   MessageSquare,
+  ExternalLink,
+  LogOut,
 } from 'lucide-react';
 import { useAdmin, AdminTab } from '../../context/AdminContext';
 import { SystemModuleKey } from '../../types/admin';
 
 export const AdminSidebar: React.FC = () => {
-  const { activeTab, setActiveTab, selectedModule, setSelectedModule } = useAdmin();
+  const { activeTab, setActiveTab, selectedModule, setSelectedModule, adminUser, logoutAdmin } = useAdmin();
+  const initials = (adminUser?.fullName || 'Admin')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map(name => name[0]?.toUpperCase())
+    .join('') || 'AD';
 
   const coreNavItems: Array<{
     id: AdminTab;
@@ -56,7 +64,7 @@ export const AdminSidebar: React.FC = () => {
       </div>
 
       {/* 2. Navigation Items */}
-      <div className="flex-1 overflow-y-auto px-3 py-5 space-y-6">
+      <div className="flex-1 overflow-y-auto px-3 py-5 flex flex-col justify-between gap-6">
         {/* Core Admin */}
         <div>
           <div className="px-3 mb-2.5 text-[10px] font-extrabold tracking-wider uppercase text-slate-400 dark:text-slate-500">
@@ -124,6 +132,45 @@ export const AdminSidebar: React.FC = () => {
               );
             })}
           </div>
+        </div>
+      </div>
+
+      {/* 4. Bottom Client Launcher & Signed-In Admin Card */}
+      <div className="p-3 border-t border-pearl-200 dark:border-charcoal-700 bg-pearl-50/50 dark:bg-charcoal-800/40 space-y-2.5">
+        <a
+          href="https://careorbit-central.vercel.app/hub#top"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 bg-white dark:bg-charcoal-800 hover:border-rose-300 hover:text-rose-600 transition-all border border-pearl-200 dark:border-charcoal-700 shadow-2xs group cursor-pointer"
+        >
+          <div className="flex items-center gap-2.5">
+            <ExternalLink size={15} className="text-slate-400 group-hover:text-rose-600 transition-colors" />
+            <span>Open Client Platform</span>
+          </div>
+        </a>
+
+        <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl border border-pearl-200/80 dark:border-charcoal-700 bg-white dark:bg-charcoal-800">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-rose-600 to-rose-700 text-white flex items-center justify-center font-bold text-xs shrink-0">
+              {initials}
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs font-black text-slate-900 dark:text-white truncate">
+                {adminUser?.fullName || 'Super Admin'}
+              </div>
+              <div className="text-[10px] font-semibold text-rose-600 dark:text-rose-400 truncate">
+                {adminUser?.title || 'Super Administrator'}
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={logoutAdmin}
+            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer shrink-0"
+            title="Sign out"
+          >
+            <LogOut size={14} />
+          </button>
         </div>
       </div>
 
