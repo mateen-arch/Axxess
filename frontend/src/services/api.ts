@@ -56,6 +56,73 @@ export interface DashboardMetricsResponse {
 }
 
 export const api = {
+  async getAgencyUsers() {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/agency/users`);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Failed to fetch agency users');
+    return data as { success: boolean; users: Array<{
+      id: string; full_name: string; email: string; role: string; title: string;
+      department: string; status: string; is_active: boolean; mobile_phone: string | null; created_at: string;
+    }> };
+  },
+
+  async getAgencyAuditLogs(limit = 50) {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/agency/audit-logs?limit=${limit}`);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Failed to fetch agency audit log');
+    return data as { success: boolean; logs: Array<{
+      id: string; actor_id: string; actor_role: string; admin_name: string; action: string;
+      entity_type: string; entity_id: string; details: Record<string, unknown>; ip_address: string; created_at: string;
+    }> };
+  },
+
+  async createAgencyUser(payload: { fullName: string; email: string; role: string; title?: string; department?: string; mobilePhone?: string }) {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/agency/users`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Failed to create agency user');
+    return data as { success: boolean; user: { id: string; full_name: string; email: string; role: string }; invitationSent: boolean };
+  },
+
+  async resendAgencyInvitation(id: string) {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/agency/users/${encodeURIComponent(id)}/invitation/resend`, { method: 'POST' });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Failed to resend invitation');
+    return data as { success: boolean; invitationSent: boolean };
+  },
+
+  async acceptInvitation(token: string, password: string) {
+    const res = await fetch(`${API_BASE_URL}/api/auth/accept-invitation`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, password }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Could not accept this invitation');
+    return data as { success: boolean };
+  },
+
+  async setAgencyUserStatus(id: string, status: 'active' | 'suspended') {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/agency/users/${encodeURIComponent(id)}/status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Failed to update agency user');
+    return data as { success: boolean };
+  },
+
+  async resetAgencyUserPassword(id: string) {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/agency/users/${encodeURIComponent(id)}/reset-password`, {
+      method: 'POST',
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Failed to reset agency user password');
+    return data as { success: boolean; user: { id: string; full_name: string; email: string }; temporaryPassword: string };
+  },
+
   async getHealth() {
     const res = await authorizedFetch(`${API_BASE_URL}/api/health`);
     if (!res.ok) throw new Error('Failed to fetch health');
@@ -1260,21 +1327,15 @@ export const api = {
     return json;
   },
 
-  async registerModuleUser(data: {
-    fullName: string;
-    email: string;
-    password: string;
-    title?: string;
-    department?: string;
-  }) {
-    const res = await authorizedFetch(`${API_BASE_URL}/api/auth/register`, {
+  async changeInitialPassword(token: string, currentPassword: string, newPassword: string) {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/auth/change-initial-password`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data),
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ currentPassword, newPassword }),
     });
     const json = await res.json();
-    if (!res.ok) throw new Error(json.error || 'Registration failed');
-    return json;
+    if (!res.ok) throw new Error(json.error || 'Unable to change initial password');
+    return json as { success: boolean; token: string; user: any };
   },
 
   async verifyModuleSession(token: string) {

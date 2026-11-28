@@ -53,11 +53,13 @@ export const AuditLogsPage: React.FC = () => {
       return;
     }
 
-    const headers = ['Timestamp', 'Admin Name', 'Admin Email', 'Action', 'Module', 'Entity Type', 'Entity ID', 'Details', 'IP Address'];
+    const headers = ['Timestamp', 'Actor Name', 'Actor Email', 'Actor Role', 'Agency', 'Action', 'Module', 'Entity Type', 'Entity ID', 'Details', 'IP Address'];
     const rows = logs.map(l => [
       `"${new Date(l.created_at).toISOString()}"`,
       `"${l.admin_name}"`,
       `"${l.admin_email}"`,
+      `"${l.actor_role || ''}"`,
+      `"${l.agency_name || ''}"`,
       `"${l.action}"`,
       `"${l.module}"`,
       `"${l.entity_type}"`,
@@ -90,7 +92,7 @@ export const AuditLogsPage: React.FC = () => {
               <span>Security & Administrative Audit Trail</span>
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Immutable compliance ledger tracking user actions, blocklist enforcements, and configuration modifications
+              Platform actions, agency lifecycle changes, account security events, and scoped support access
             </p>
           </div>
         </div>
@@ -125,10 +127,11 @@ export const AuditLogsPage: React.FC = () => {
             className="px-3 py-1.5 rounded-xl border border-pearl-200 dark:border-charcoal-700 bg-pearl-50 dark:bg-charcoal-800 font-bold text-slate-700 dark:text-slate-300 focus:outline-none"
           >
             <option value="all">All Modules</option>
-            <option value="central">Central</option>
-            <option value="home_health">Home Health</option>
-            <option value="connect">Connect</option>
             <option value="global">Global</option>
+            <option value="agencies">Agencies</option>
+            <option value="agency_access">Agency Access</option>
+            <option value="patient_support">Patient Support</option>
+            <option value="modules">Modules</option>
           </select>
 
           <select
@@ -137,12 +140,19 @@ export const AuditLogsPage: React.FC = () => {
             className="px-3 py-1.5 rounded-xl border border-pearl-200 dark:border-charcoal-700 bg-pearl-50 dark:bg-charcoal-800 font-bold text-slate-700 dark:text-slate-300 focus:outline-none"
           >
             <option value="all">All Action Types</option>
-            <option value="USER_BLOCKED">USER_BLOCKED</option>
-            <option value="USER_UNBLOCKED">USER_UNBLOCKED</option>
-            <option value="USER_APPROVED">USER_APPROVED</option>
             <option value="USER_CREATED">USER_CREATED</option>
-            <option value="MODERATION_RESOLVED">MODERATION_RESOLVED</option>
-            <option value="APPROVAL_DECISION">APPROVAL_DECISION</option>
+            <option value="USER_UPDATED">USER_UPDATED</option>
+            <option value="USER_STATUS_CHANGE">USER_STATUS_CHANGE</option>
+            <option value="AGENCY_CREATED">AGENCY_CREATED</option>
+            <option value="AGENCY_ACTIVATED">AGENCY_ACTIVATED</option>
+            <option value="AGENCY_SUSPENDED">AGENCY_SUSPENDED</option>
+            <option value="AGENCY_USER_CREATED">AGENCY_USER_CREATED</option>
+            <option value="AGENCY_USER_ACTIVATED">AGENCY_USER_ACTIVATED</option>
+            <option value="AGENCY_USER_SUSPENDED">AGENCY_USER_SUSPENDED</option>
+            <option value="INITIAL_PASSWORD_CHANGED">INITIAL_PASSWORD_CHANGED</option>
+            <option value="PATIENT_SUPPORT_ACCESS_STARTED">PATIENT_SUPPORT_ACCESS_STARTED</option>
+            <option value="PATIENT_DATA_ACCESSED">PATIENT_DATA_ACCESSED</option>
+            <option value="PATIENT_SUPPORT_ACCESS_ENDED">PATIENT_SUPPORT_ACCESS_ENDED</option>
             <option value="MODULE_CONFIG_UPDATE">MODULE_CONFIG_UPDATE</option>
             <option value="MESSAGE_DELETED">MESSAGE_DELETED</option>
           </select>
@@ -156,7 +166,7 @@ export const AuditLogsPage: React.FC = () => {
             <thead className="bg-pearl-50/80 dark:bg-charcoal-800/80 border-b border-pearl-200 dark:border-charcoal-700 text-slate-500 font-extrabold uppercase text-[10px] tracking-wider">
               <tr>
                 <th className="py-3 px-4">Event Timestamp</th>
-                <th className="py-3 px-4">Super Admin User</th>
+                <th className="py-3 px-4">Actor</th>
                 <th className="py-3 px-4">Action Type</th>
                 <th className="py-3 px-4">System Module</th>
                 <th className="py-3 px-4">Target Entity</th>
@@ -187,6 +197,7 @@ export const AuditLogsPage: React.FC = () => {
                     <td className="py-3 px-4">
                       <div className="font-extrabold text-slate-900 dark:text-white">{log.admin_name}</div>
                       <div className="text-[10px] text-slate-400">{log.admin_email}</div>
+                      {log.actor_role && <div className="text-[9px] font-bold uppercase text-slate-400">{log.actor_role.replaceAll('_', ' ')}</div>}
                     </td>
                     <td className="py-3 px-4">
                       <span className="px-2 py-0.5 rounded-md bg-pearl-100 dark:bg-charcoal-800 font-mono text-[10.5px] font-black text-rose-600 dark:text-rose-400 border border-pearl-200 dark:border-charcoal-700">
@@ -197,6 +208,7 @@ export const AuditLogsPage: React.FC = () => {
                       <span className="px-1.5 py-0.5 rounded text-[10px] font-extrabold uppercase bg-pearl-200 dark:bg-charcoal-750 text-slate-700 dark:text-slate-300">
                         {log.module}
                       </span>
+                      {log.agency_name && <div className="mt-1 flex items-center gap-1 text-[10px] text-slate-500"><Building2 size={10} />{log.agency_name}</div>}
                     </td>
                     <td className="py-3 px-4">
                       <div className="font-bold text-slate-800 dark:text-slate-200 capitalize">{log.entity_type}</div>

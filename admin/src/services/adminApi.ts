@@ -57,7 +57,19 @@ async function request<T>(endpoint: string, options?: RequestInit): Promise<T> {
 }
 
 export const adminApi = {
-  async getAgencies(): Promise<{ success: boolean; agencies: Array<{ id: string; name: string; code: string; is_active: boolean; admin_count: number; patient_count: number }> }> {
+  async getSupportAccess(): Promise<{ success: boolean; access: { id: string; target_organization_id: string; agency_name: string; reason: string; started_at: string; expires_at: string } | null }> {
+    return request('/support-access');
+  },
+
+  async startSupportAccess(reason: string, organizationId: string): Promise<{ success: boolean; access: { id: string; target_organization_id: string; agency_name: string; reason: string; started_at: string; expires_at: string } }> {
+    return request('/support-access', { method: 'POST', body: JSON.stringify({ reason, organizationId }) });
+  },
+
+  async endSupportAccess(): Promise<{ success: boolean; ended: number }> {
+    return request('/support-access/end', { method: 'POST', body: JSON.stringify({}) });
+  },
+
+  async getAgencies(): Promise<{ success: boolean; agencies: Array<{ id: string; name: string; code: string; is_active: boolean; admin_count: number; patient_count: number; first_admin_id?: string | null; first_admin_email?: string | null; first_admin_status?: string | null }> }> {
     return request('/agencies');
   },
 
@@ -65,9 +77,13 @@ export const adminApi = {
     success: boolean;
     agency: { id: string; name: string; code: string; is_active: boolean };
     admin: { id: string; email: string; full_name: string; role: string };
-    initialPassword: string;
+    invitationSent: boolean;
   }> {
     return request('/agencies', { method: 'POST', body: JSON.stringify(payload) });
+  },
+
+  async resendAgencyAdminInvitation(id: string): Promise<{ success: boolean; invitationSent: boolean }> {
+    return request(`/agencies/${encodeURIComponent(id)}/admin-invitation/resend`, { method: 'POST' });
   },
 
   async setAgencyStatus(id: string, isActive: boolean): Promise<{ success: boolean }> {

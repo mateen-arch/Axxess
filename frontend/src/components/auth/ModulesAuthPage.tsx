@@ -9,7 +9,8 @@ import {
   ShieldAlert,
   Building2,
   Stethoscope,
-  MessageSquareText
+  MessageSquareText,
+  KeyRound,
 } from 'lucide-react';
 import { api } from '../../services/api';
 import { useHealthcare } from '../../context/HealthcareContext';
@@ -23,6 +24,10 @@ export const ModulesAuthPage: React.FC = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [pendingPasswordChange, setPendingPasswordChange] = useState<{ token: string; user: any } | null>(null);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -37,7 +42,12 @@ export const ModulesAuthPage: React.FC = () => {
       setIsSubmitting(true);
       const res = await api.loginModuleUser(email.trim(), password);
       if (res.success && res.token && res.user) {
-        setAuthSession(res.user, res.token);
+        if (res.mustChangePassword) {
+          setPendingPasswordChange({ token: res.token, user: res.user });
+          setCurrentPassword(password);
+        } else {
+          setAuthSession(res.user, res.token);
+        }
       }
     } catch (err: any) {
       setError(err.message || 'Sign in failed.');
@@ -45,6 +55,43 @@ export const ModulesAuthPage: React.FC = () => {
       setIsSubmitting(false);
     }
   };
+
+  const handleInitialPasswordChange = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setError(null);
+    if (newPassword.length < 12) {
+      setError('Choose a password with at least 12 characters.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setError('The new passwords do not match.');
+      return;
+    }
+    try {
+      setIsSubmitting(true);
+      const result = await api.changeInitialPassword(pendingPasswordChange!.token, currentPassword, newPassword);
+      setAuthSession(result.user, result.token);
+      setPendingPasswordChange(null);
+    } catch (err: any) {
+      setError(err.message || 'Could not change the initial password.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  if (pendingPasswordChange) {
+    return <div className="min-h-screen flex items-center justify-center bg-pearl-100 p-4 dark:bg-charcoal-950">
+      <form onSubmit={handleInitialPasswordChange} className="w-full max-w-md space-y-4 rounded-3xl border border-pearl-200 bg-white p-7 shadow-xl dark:border-charcoal-700 dark:bg-charcoal-850">
+        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300"><KeyRound size={22} /></div>
+        <div><h1 className="text-xl font-black text-slate-900 dark:text-white">Set your password</h1><p className="mt-1 text-sm text-slate-500">For account security, change the temporary password before using CareOrbit.</p></div>
+        {error && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-semibold text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">{error}</div>}
+        <label className="block space-y-1 text-xs font-bold text-slate-600 dark:text-slate-300">Temporary password<input required type="password" autoComplete="current-password" value={currentPassword} onChange={event => setCurrentPassword(event.target.value)} className="w-full rounded-xl border border-pearl-200 bg-pearl-50 px-3 py-2.5 dark:border-charcoal-700 dark:bg-charcoal-900" /></label>
+        <label className="block space-y-1 text-xs font-bold text-slate-600 dark:text-slate-300">New password (12+ characters)<input required minLength={12} maxLength={128} type="password" autoComplete="new-password" value={newPassword} onChange={event => setNewPassword(event.target.value)} className="w-full rounded-xl border border-pearl-200 bg-pearl-50 px-3 py-2.5 dark:border-charcoal-700 dark:bg-charcoal-900" /></label>
+        <label className="block space-y-1 text-xs font-bold text-slate-600 dark:text-slate-300">Confirm new password<input required minLength={12} maxLength={128} type="password" autoComplete="new-password" value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} className="w-full rounded-xl border border-pearl-200 bg-pearl-50 px-3 py-2.5 dark:border-charcoal-700 dark:bg-charcoal-900" /></label>
+        <button disabled={isSubmitting} className="w-full rounded-xl bg-rose-700 px-4 py-3 text-sm font-black text-white disabled:opacity-60">{isSubmitting ? 'Updating…' : 'Change password and continue'}</button>
+      </form>
+    </div>;
+  }
 
   return (
     <div className="min-h-screen w-full flex items-center justify-center bg-gradient-to-br from-pearl-100 via-white to-rose-50 dark:from-charcoal-950 dark:via-charcoal-900 dark:to-rose-950/30 p-4 font-sans">
@@ -68,7 +115,7 @@ export const ModulesAuthPage: React.FC = () => {
               Unified Clinical &amp; Operations Access
             </h2>
             <p className="text-xs text-rose-100/90 leading-relaxed mb-6">
-              Sign in once to access all authorized CareOrbit clinical workspaces for Standards Home Care.
+              Sign in to access the CareOrbit workspaces assigned to your agency account.
             </p>
 
             <div className="space-y-3">
@@ -104,7 +151,7 @@ export const ModulesAuthPage: React.FC = () => {
         {/* Right Form Column */}
         <div className="lg:col-span-3 p-7 sm:p-9 flex flex-col justify-center">
           <div className="mb-6 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-xs text-sky-800 dark:border-sky-900/60 dark:bg-sky-950/30 dark:text-sky-200">
-            CareOrbit accounts are invitation-only. Ask your agency administrator for access.
+            Staff accounts are created by your agency administrator. Agency administrator accounts are provisioned by the CareOrbit platform administrator. Contact your administrator if you need access.
           </div>
 
           <h1 className="text-xl font-black text-slate-900 dark:text-white tracking-tight mb-1">

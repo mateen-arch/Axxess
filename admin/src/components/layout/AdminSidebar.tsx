@@ -1,74 +1,30 @@
 import React from 'react';
 import {
   LayoutDashboard,
-  Users,
-  ShieldAlert,
-  CheckSquare,
   Layers,
   FileClock,
   Sliders,
-  ExternalLink,
   ShieldCheck,
   Building2,
   Stethoscope,
   MessageSquare,
-  HeartPulse,
-  BarChart3,
-  CalendarDays
 } from 'lucide-react';
 import { useAdmin, AdminTab } from '../../context/AdminContext';
 import { SystemModuleKey } from '../../types/admin';
 
-interface AdminSidebarProps {
-  pendingReportsCount?: number;
-  pendingApprovalsCount?: number;
-}
-
-export const AdminSidebar: React.FC<AdminSidebarProps> = ({
-  pendingReportsCount = 0,
-  pendingApprovalsCount = 0,
-}) => {
+export const AdminSidebar: React.FC = () => {
   const { activeTab, setActiveTab, selectedModule, setSelectedModule } = useAdmin();
 
   const coreNavItems: Array<{
     id: AdminTab;
     label: string;
     icon: React.ElementType;
-    badge?: number;
-    badgeColor?: string;
   }> = [
       { id: 'overview', label: 'Platform Overview', icon: LayoutDashboard },
       { id: 'agencies', label: 'Agency Registry', icon: Building2 },
-      { id: 'users', label: 'User Directory', icon: Users },
-      {
-        id: 'moderation',
-        label: 'Moderation & Safety',
-        icon: ShieldAlert,
-        badge: pendingReportsCount,
-        badgeColor: 'bg-rose-500 text-white'
-      },
-      {
-        id: 'approvals',
-        label: 'Approvals & Verify',
-        icon: CheckSquare,
-        badge: pendingApprovalsCount,
-        badgeColor: 'bg-amber-500 text-white'
-      },
-      { id: 'modules', label: 'Modules Management', icon: Layers },
+      { id: 'modules', label: 'Platform Modules', icon: Layers },
       { id: 'audit', label: 'Audit Trail', icon: FileClock },
       { id: 'settings', label: 'System Settings', icon: Sliders },
-    ];
-
-  const operationsNavItems: Array<{
-    id: AdminTab;
-    label: string;
-    icon: React.ElementType;
-  }> = [
-      { id: 'patients', label: 'Patients Governance', icon: HeartPulse },
-      { id: 'clinicians', label: 'Clinicians & Roster', icon: Stethoscope },
-      { id: 'scheduling', label: 'Scheduling & EVV', icon: CalendarDays },
-      { id: 'clinical_emr', label: 'Clinical EMR Hub', icon: Layers },
-      { id: 'reports_census', label: 'Reports & Census', icon: BarChart3 },
     ];
 
   const modulesList: Array<{ id: SystemModuleKey; label: string; icon: React.ElementType; color: string }> = [
@@ -92,7 +48,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                 Super Admin
               </span>
             </div>
-            <div className="text-[10px] font-semibold text-slate-400">Governance & Compliance</div>
+            <div className="text-[10px] font-semibold text-slate-400">Platform Administration</div>
           </div>
         </div>
       </div>
@@ -122,40 +78,6 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                     <Icon size={16} className={isActive ? 'text-rose-600 dark:text-rose-400' : 'text-slate-400'} />
                     <span>{item.label}</span>
                   </div>
-                  {item.badge !== undefined && item.badge > 0 && (
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-black ${item.badgeColor}`}>
-                      {item.badge}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </nav>
-        </div>
-
-        {/* Clinical & Operations Governance */}
-        <div>
-          <div className="px-3 mb-2 text-[10px] font-extrabold tracking-wider uppercase text-slate-400 dark:text-slate-500">
-            Clinical & Operations Hub
-          </div>
-          <nav className="space-y-1">
-            {operationsNavItems.map((item) => {
-              const Icon = item.icon;
-              const isActive = activeTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setActiveTab(item.id)}
-                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${isActive
-                      ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 font-extrabold shadow-2xs border border-rose-200/60 dark:border-rose-900/40'
-                      : 'text-slate-600 dark:text-slate-300 hover:bg-pearl-100 dark:hover:bg-charcoal-750 hover:text-slate-900 dark:hover:text-white'
-                    }`}
-                >
-                  <div className="flex items-center gap-2.5">
-                    <Icon size={16} className={isActive ? 'text-rose-600 dark:text-rose-400' : 'text-slate-400'} />
-                    <span>{item.label}</span>
-                  </div>
                 </button>
               );
             })}
@@ -166,11 +88,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         <div>
           <div className="px-3 mb-2 flex items-center justify-between">
             <span className="text-[10px] font-extrabold tracking-wider uppercase text-slate-400 dark:text-slate-500">
-              System Modules (3)
-            </span>
-            <span className="text-[9px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-              Live
+              Module Shortcuts
             </span>
           </div>
           <div className="space-y-1">
@@ -201,20 +119,6 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         </div>
       </div>
 
-      {/* 4. Client Platform Launcher */}
-      <div className="p-3 border-t border-pearl-200 dark:border-charcoal-700 bg-pearl-50/50 dark:bg-charcoal-800/40">
-        <a
-          href="https://careorbit-central.vercel.app/hub#top"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-charcoal-700 transition-all border border-pearl-200 dark:border-charcoal-650 shadow-2xs group cursor-pointer"
-        >
-          <div className="flex items-center gap-2">
-            <ExternalLink size={14} className="text-slate-400 group-hover:text-rose-600 transition-colors" />
-            <span>Open Client Platform</span>
-          </div>
-        </a>
-      </div>
     </aside>
   );
 };

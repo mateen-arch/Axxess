@@ -38,6 +38,7 @@ export interface AuthTokenPayload {
   role: string;
   isSuperAdmin: boolean;
   fullName: string;
+  mustChangePassword?: boolean;
   exp: number;
 }
 

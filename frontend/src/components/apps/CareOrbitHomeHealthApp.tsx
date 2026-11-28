@@ -1120,10 +1120,6 @@ export const CareOrbitHomeHealthApp: React.FC = () => {
           {currentTab === 'list-users' && (
             <UsersListView
               onBack={() => setCurrentTab('dashboard')}
-              onEditUser={(userId) => {
-                setSelectedEditUserId(userId);
-                setCurrentTab('edit-profile');
-              }}
             />
           )}
 

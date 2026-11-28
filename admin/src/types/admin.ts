@@ -71,6 +71,10 @@ export interface ModuleConfig {
 
 export interface AdminAuditLog {
   id: string;
+  actor_id?: string | null;
+  actor_role?: string;
+  organization_id?: string | null;
+  agency_name?: string | null;
   admin_name: string;
   admin_email: string;
   action: string;
@@ -83,39 +87,37 @@ export interface AdminAuditLog {
 }
 
 export interface DashboardStats {
-  users: {
-    total_users: string;
-    active_users: string;
-    pending_users: string;
-    blocked_users: string;
-    suspended_users: string;
-    central_users: string;
-    home_health_users: string;
-    connect_users: string;
-  };
-  moderation: {
-    total_reports: string;
-    pending_reports: string;
-    critical_pending: string;
-    users_blocked_count: string;
-  };
-  approvals: {
-    total_approvals: string;
-    pending_approvals: string;
-    central_pending: string;
-    home_health_pending: string;
-    connect_pending: string;
+  agencyOverview: {
+    agency_count: number;
+    active_agencies: number;
+    suspended_agencies: number;
+    total_users: number;
+    total_patients: number;
+    active_patients: number;
+    active_clinicians: number;
+    unassigned_visits_7d: number;
+    agencies: Array<{
+      id: string;
+      name: string;
+      code: string;
+      is_active: boolean;
+      total_users: number;
+      active_users: number;
+      pending_users: number;
+      total_patients: number;
+      active_patients: number;
+      active_clinicians: number;
+      unassigned_visits_7d: number;
+    }>;
   };
   modules: ModuleConfig[];
-  urgentActionItems: {
-    reports: ModerationReport[];
-    approvals: AdminApproval[];
-  };
   recentAuditLogs: AdminAuditLog[];
 }
 
 export interface AdminPatient {
   id: string;
+  organization_id?: string;
+  agency_name?: string;
   mrn: string;
   first_name: string;
   last_name: string;

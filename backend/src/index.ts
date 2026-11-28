@@ -4,15 +4,17 @@ import dotenv from 'dotenv';
 import * as XLSX from 'xlsx';
 import fs from 'fs';
 import path from 'path';
-import { pool, setTenantSchemaReady, withTenantDatabaseContext } from './db';
+import crypto from 'crypto';
+import { pool, setTenantSchemaReady, waitForTenantSchema, withTenantDatabaseContext } from './db';
 import { initializeTenantIsolation } from './tenantIsolation';
 import { initReportCenterDatabase } from './seedReportCenter';
 import { initCompletedReportsDatabase, STORAGE_DIR } from './seedCompletedReports';
 import { initSuperAdminDatabase } from './seedSuperAdmin';
 import { seedScheduleCenterData } from './seedScheduleData';
 import { adminRouter } from './adminRoutes';
-import { verifyPassword, signToken, verifyToken } from './authUtils';
-import { requireAgencyUser } from './authMiddleware';
+import { hashPassword, verifyPassword, signToken, verifyToken } from './authUtils';
+import { requireAgencyAdmin, requireAgencyUser } from './authMiddleware';
+import { createInvitationRecord, hashInvitationToken, sendInvitationEmail } from './invitationService';
 
 dotenv.config();
 
@@ -44,13 +46,14 @@ app.get('/', (_req: Request, res: Response) => {
 // POST /api/auth/login
 app.post('/api/auth/login', async (req: Request, res: Response) => {
   try {
+    await waitForTenantSchema();
     const { email, password } = req.body;
     if (!email || !password) {
       return res.status(400).json({ success: false, error: 'Email and password are required.' });
     }
 
     const result = await pool.query(
-      `SELECT u.id, u.organization_id, u.email, u.password_hash, u.full_name, u.role, u.title, u.department, u.status, u.is_active, u.is_super_admin, u.module_access,
+      `SELECT u.id, u.organization_id, u.email, u.password_hash, u.full_name, u.role, u.title, u.department, u.status, u.is_active, u.is_super_admin, u.module_access, u.must_change_password,
               o.is_active AS organization_is_active
        FROM users u
        LEFT JOIN organizations o ON o.id = u.organization_id
@@ -99,11 +102,13 @@ app.post('/api/auth/login', async (req: Request, res: Response) => {
       role: user.role,
       isSuperAdmin: Boolean(user.is_super_admin),
       fullName: user.full_name,
+      mustChangePassword: Boolean(user.must_change_password),
     }, 8);
 
     res.json({
       success: true,
       token,
+      mustChangePassword: Boolean(user.must_change_password),
       user: {
         id: user.id,
         email: user.email,
@@ -130,9 +135,113 @@ app.post('/api/auth/register', async (_req: Request, res: Response) => {
   });
 });
 
+app.post('/api/auth/accept-invitation', async (req: Request, res: Response) => {
+  const token = String(req.body.token || '').trim();
+  const password = String(req.body.password || '');
+  if (token.length < 32 || token.length > 200 || password.length < 12 || password.length > 128) {
+    return res.status(400).json({ success: false, error: 'Use a valid invitation and a password between 12 and 128 characters.' });
+  }
+  const client = await pool.connect();
+  let accepted: any;
+  try {
+    await waitForTenantSchema();
+    await client.query('BEGIN');
+    const found = await client.query(`
+      SELECT i.id AS invitation_id, i.organization_id, i.target_user_id, i.email,
+             u.full_name, u.role, o.name AS agency_name, o.is_active AS agency_active
+      FROM user_invitations i
+      JOIN users u ON u.id = i.target_user_id AND u.organization_id = i.organization_id
+      JOIN organizations o ON o.id = i.organization_id
+      WHERE i.token_hash = $1 AND i.accepted_at IS NULL AND i.revoked_at IS NULL
+        AND i.expires_at > NOW() AND LOWER(i.email) = LOWER(u.email)
+        AND u.status = 'pending_approval' AND u.is_active = false AND o.is_active = true
+      FOR UPDATE OF i, u
+    `, [hashInvitationToken(token)]);
+    if (!found.rows.length) {
+      await client.query('ROLLBACK');
+      return res.status(410).json({ success: false, error: 'This invitation is invalid, expired, or already used. Ask your administrator to send a new one.' });
+    }
+    accepted = found.rows[0];
+    const updated = await client.query(`
+      UPDATE users SET password_hash = $1, status = 'active', is_active = true, must_change_password = false
+      WHERE id = $2 AND organization_id = $3 AND status = 'pending_approval' AND is_active = false
+      RETURNING id
+    `, [hashPassword(password), accepted.target_user_id, accepted.organization_id]);
+    if (!updated.rows.length) throw new Error('Invitation account state changed');
+    await client.query('UPDATE user_invitations SET accepted_at = NOW() WHERE id = $1', [accepted.invitation_id]);
+    await client.query('COMMIT');
+  } catch (error) {
+    try { await client.query('ROLLBACK'); } catch { /* transaction already closed */ }
+    console.error('Invitation acceptance failed:', error);
+    return res.status(500).json({ success: false, error: 'Could not accept this invitation.' });
+  } finally {
+    client.release();
+  }
+  try {
+    await withTenantDatabaseContext({ organizationId: String(accepted.organization_id) }, () => pool.query(`
+      INSERT INTO admin_audit_logs (organization_id, actor_id, actor_role, admin_name, admin_email, action, module, entity_type, entity_id, details, ip_address)
+      VALUES ($1, $2, $3, $4, $5, 'AGENCY_INVITATION_ACCEPTED', 'agency_access', 'user', $2, '{}'::jsonb, $6)
+    `, [accepted.organization_id, accepted.target_user_id, accepted.role, accepted.full_name, accepted.email, req.ip || 'unknown']));
+  } catch (error) { console.error('Failed to audit invitation acceptance:', error); }
+  return res.json({ success: true });
+});
+
+// Temporary-password sessions may only use this endpoint until the password is changed.
+app.post('/api/auth/change-initial-password', async (req: Request, res: Response) => {
+  await waitForTenantSchema();
+  const authHeader = req.headers.authorization;
+  const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : null;
+  const payload = verifyToken(token);
+  const currentPassword = String(req.body.currentPassword || '');
+  const newPassword = String(req.body.newPassword || '');
+  if (!payload?.id) return res.status(401).json({ success: false, error: 'Sign in again to change your password.' });
+  if (currentPassword.length > 128 || newPassword.length < 12 || newPassword.length > 128 || newPassword === currentPassword) {
+    return res.status(400).json({ success: false, error: 'Choose a different new password between 12 and 128 characters.' });
+  }
+  try {
+    const found = await pool.query(
+      `SELECT u.id, u.organization_id, u.email, u.password_hash, u.full_name, u.role, u.title, u.department, u.status, u.is_active, u.is_super_admin, u.module_access, u.must_change_password, o.is_active AS organization_is_active
+       FROM users u LEFT JOIN organizations o ON o.id = u.organization_id WHERE u.id::text = $1 LIMIT 1`, [payload.id]
+    );
+    const user = found.rows[0];
+    if (!user || user.is_super_admin || user.role === 'super_admin' || !user.must_change_password ||
+        user.status !== 'active' || user.is_active === false || user.organization_is_active !== true || !user.organization_id || !verifyPassword(currentPassword, user.password_hash)) {
+      return res.status(403).json({ success: false, error: 'This temporary password session cannot change this account.' });
+    }
+    const updated = await pool.query(
+      `UPDATE users SET password_hash = $1, must_change_password = false
+       WHERE id::text = $2 AND organization_id = $3 AND must_change_password = true
+       RETURNING id`,
+      [hashPassword(newPassword), user.id, user.organization_id]
+    );
+    if (!updated.rows.length) return res.status(409).json({ success: false, error: 'This password has already been changed. Sign in again.' });
+    await withTenantDatabaseContext({ organizationId: String(user.organization_id) }, () => pool.query(`
+      INSERT INTO admin_audit_logs (
+        organization_id, actor_id, actor_role, admin_name, admin_email, action,
+        module, entity_type, entity_id, details, ip_address
+      ) VALUES ($1, $2, $3, $4, $5, 'INITIAL_PASSWORD_CHANGED', 'agency_access', 'user', $6, '{}'::jsonb, $7)
+    `, [user.organization_id, user.id, user.role, user.full_name, user.email, user.id, req.ip || req.socket.remoteAddress || 'unknown'])
+      .catch(err => console.error('Failed to audit initial password change:', err)));
+    const nextToken = signToken({ id: user.id, email: user.email, role: user.role, isSuperAdmin: false, fullName: user.full_name, mustChangePassword: false }, 8);
+    return res.json({
+      success: true, token: nextToken,
+      user: {
+        id: user.id, email: user.email, fullName: user.full_name, role: user.role,
+        title: user.title || 'Staff Member', department: user.department || 'Clinical Operations',
+        moduleAccess: user.module_access || ['central', 'home_health', 'connect'],
+        isSuperAdmin: false, organizationId: user.organization_id,
+      }
+    });
+  } catch (err) {
+    console.error('Failed to change initial password:', err);
+    return res.status(500).json({ success: false, error: 'Unable to change the initial password.' });
+  }
+});
+
 // GET /api/auth/me
 app.get('/api/auth/me', async (req: Request, res: Response) => {
   try {
+    await waitForTenantSchema();
     const authHeader = req.headers.authorization;
     const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : null;
     const payload = verifyToken(token);
@@ -141,13 +250,13 @@ app.get('/api/auth/me', async (req: Request, res: Response) => {
     }
 
     const result = await pool.query(
-      `SELECT id, organization_id, email, full_name, role, title, department, status, is_active, is_super_admin, module_access
+      `SELECT id, organization_id, email, full_name, role, title, department, status, is_active, is_super_admin, module_access, must_change_password
        FROM users
        WHERE id::text = $1
        LIMIT 1`,
       [payload.id]
     );
-    if (result.rows.length === 0 || result.rows[0].status !== 'active' || result.rows[0].is_active === false || result.rows[0].is_super_admin || result.rows[0].role === 'super_admin' || !result.rows[0].organization_id) {
+    if (result.rows.length === 0 || result.rows[0].must_change_password || payload.mustChangePassword || result.rows[0].status !== 'active' || result.rows[0].is_active === false || result.rows[0].is_super_admin || result.rows[0].role === 'super_admin' || !result.rows[0].organization_id) {
       return res.status(401).json({ success: false, error: 'Account is no longer active.' });
     }
 
@@ -197,6 +306,189 @@ app.get('/api/health', async (_req: Request, res: Response) => {
 // All agency application APIs below this point require an active agency user.
 // Login, registration, session verification, health checks, and /api/admin are handled above.
 app.use('/api', requireAgencyUser);
+
+async function recordAgencyAuditEvent(req: Request, action: string, entityType: string, entityId: string, details: Record<string, unknown> = {}) {
+  try {
+    await pool.query(`
+    INSERT INTO admin_audit_logs (
+      organization_id, actor_id, actor_role, admin_name, admin_email, action,
+      module, entity_type, entity_id, details, ip_address
+    ) VALUES ($1, $2, $3, $4, $5, $6, 'agency_access', $7, $8, $9::jsonb, $10)
+  `, [
+    req.auth!.organizationId, req.auth!.id, req.auth!.role, req.auth!.fullName,
+    req.auth!.email, action, entityType, entityId, JSON.stringify(details),
+    req.ip || req.socket.remoteAddress || 'unknown',
+    ]);
+  } catch (err) {
+    console.error('Failed to record agency audit event:', err);
+  }
+}
+
+app.get('/api/agency/audit-logs', requireAgencyAdmin, async (req: Request, res: Response) => {
+  try {
+    const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 50));
+    const result = await pool.query(`
+      SELECT id, actor_id, actor_role, admin_name, admin_email, action, module,
+             entity_type, entity_id, details, ip_address, created_at
+      FROM admin_audit_logs
+      WHERE organization_id = $1
+      ORDER BY created_at DESC
+      LIMIT $2
+    `, [req.auth!.organizationId, limit]);
+    return res.json({ success: true, logs: result.rows });
+  } catch (err) {
+    console.error('Failed to load agency audit log:', err);
+    return res.status(500).json({ success: false, error: 'Failed to load agency audit log.' });
+  }
+});
+
+// Agency staff directory and account provisioning. The agency is always taken
+// from the verified session; request bodies cannot select another tenant.
+app.get('/api/agency/users', requireAgencyAdmin, async (req: Request, res: Response) => {
+  try {
+    const result = await pool.query(`
+      SELECT id, full_name, email, role, title, department, status, is_active,
+             mobile_phone, created_at
+      FROM users
+      WHERE organization_id = $1 AND COALESCE(is_super_admin, false) = false
+      ORDER BY full_name ASC
+    `, [req.auth!.organizationId]);
+    return res.json({ success: true, users: result.rows });
+  } catch (err: any) {
+    console.error('Failed to list agency users:', err);
+    return res.status(500).json({ success: false, error: 'Failed to load agency users.' });
+  }
+});
+
+app.post('/api/agency/users', requireAgencyAdmin, async (req: Request, res: Response) => {
+  const fullName = String(req.body.fullName || '').trim();
+  const email = String(req.body.email || '').trim().toLowerCase();
+  const role = String(req.body.role || 'clinician').trim().toLowerCase();
+  const title = String(req.body.title || 'Staff Member').trim();
+  const department = String(req.body.department || 'Clinical Operations').trim();
+  const mobilePhone = String(req.body.mobilePhone || '').trim();
+  const permittedRoles = new Set(['staff', 'clinician']);
+  if (!fullName || fullName.length > 255 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 255 || !permittedRoles.has(role)) {
+    return res.status(400).json({ success: false, error: 'Enter a valid name and email, and choose an allowed agency role.' });
+  }
+
+  let createdUser: any;
+  try {
+    const result = await pool.query(`
+      INSERT INTO users (
+        organization_id, email, password_hash, full_name, role, is_active,
+        is_super_admin, status, department, module_access, title, mobile_phone, must_change_password
+      ) VALUES ($1, $2, $3, $4, $5, false, false, 'pending_approval', $6, $7, $8, $9, false)
+      RETURNING id, full_name, email, role, title, department, status, is_active, mobile_phone, created_at
+    `, [
+      req.auth!.organizationId,
+      email,
+      hashPassword(crypto.randomBytes(32).toString('base64url')),
+      fullName,
+      role,
+      department,
+      ['central', 'home_health', 'connect'],
+      title,
+      mobilePhone || null,
+    ]);
+    createdUser = result.rows[0];
+    const invitation = await createInvitationRecord(pool, { organizationId: String(req.auth!.organizationId), userId: String(createdUser.id), email, invitedById: req.auth!.id, invitationType: 'agency_staff' });
+    let invitationSent = false;
+    try {
+      const agency = await pool.query('SELECT name FROM organizations WHERE id = $1', [req.auth!.organizationId]);
+      await sendInvitationEmail({ email, name: fullName, agencyName: agency.rows[0]?.name || 'Your agency', token: invitation.token });
+      invitationSent = true;
+    } catch (error) { console.error('Agency staff invitation delivery failed:', error); }
+    await recordAgencyAuditEvent(req, invitationSent ? 'AGENCY_USER_INVITATION_SENT' : 'AGENCY_USER_INVITATION_FAILED', 'user', String(createdUser.id), { role });
+    return res.status(201).json({ success: true, user: createdUser, invitationSent });
+  } catch (err: any) {
+    if (err?.code === '23505') return res.status(409).json({ success: false, error: 'An account with that email already exists.' });
+    console.error('Failed to create agency user:', err);
+    return res.status(500).json({ success: false, error: 'Failed to create agency user.' });
+  }
+});
+
+app.post('/api/agency/users/:id/invitation/resend', requireAgencyAdmin, async (req: Request, res: Response) => {
+  try {
+    const found = await pool.query(`SELECT id, email, full_name FROM users WHERE id::text = $1 AND organization_id = $2 AND status = 'pending_approval' AND is_active = false AND COALESCE(is_super_admin, false) = false LIMIT 1`, [req.params.id, req.auth!.organizationId]);
+    if (!found.rows.length) return res.status(404).json({ success: false, error: 'Pending agency invitation not found.' });
+    const target = found.rows[0];
+    const invitation = await createInvitationRecord(pool, { organizationId: String(req.auth!.organizationId), userId: String(target.id), email: target.email, invitedById: req.auth!.id, invitationType: 'agency_staff' });
+    const agency = await pool.query('SELECT name FROM organizations WHERE id = $1', [req.auth!.organizationId]);
+    try {
+      await sendInvitationEmail({ email: target.email, name: target.full_name, agencyName: agency.rows[0]?.name || 'Your agency', token: invitation.token });
+      await recordAgencyAuditEvent(req, 'AGENCY_USER_INVITATION_RESENT', 'user', String(target.id));
+      return res.json({ success: true, invitationSent: true });
+    } catch (error) {
+      await recordAgencyAuditEvent(req, 'AGENCY_USER_INVITATION_FAILED', 'user', String(target.id));
+      return res.status(503).json({ success: false, invitationSent: false, error: error instanceof Error ? error.message : 'Invitation email could not be sent.' });
+    }
+  } catch (error) {
+    console.error('Failed to resend agency invitation:', error);
+    return res.status(500).json({ success: false, error: 'Could not resend the invitation.' });
+  }
+});
+
+app.post('/api/agency/users/:id/reset-password', requireAgencyAdmin, async (req: Request, res: Response) => {
+  const temporaryPassword = crypto.randomBytes(18).toString('base64url');
+  try {
+    const updated = await pool.query(`
+      UPDATE users
+      SET password_hash = $1, must_change_password = true
+      WHERE id::text = $2 AND organization_id = $3
+        AND COALESCE(is_super_admin, false) = false
+      RETURNING id, full_name, email, role, status
+    `, [hashPassword(temporaryPassword), req.params.id, req.auth!.organizationId]);
+    if (!updated.rows.length) return res.status(404).json({ success: false, error: 'Agency user not found.' });
+    await recordAgencyAuditEvent(req, 'AGENCY_USER_PASSWORD_RESET', 'user', String(updated.rows[0].id), {
+      resetBy: req.auth!.id, temporaryPasswordRequired: true,
+    });
+    return res.json({ success: true, user: updated.rows[0], temporaryPassword });
+  } catch (err) {
+    console.error('Failed to reset agency user password:', err);
+    return res.status(500).json({ success: false, error: 'Failed to reset agency user password.' });
+  }
+});
+
+app.patch('/api/agency/users/:id/status', requireAgencyAdmin, async (req: Request, res: Response) => {
+  const status = String(req.body.status || '').toLowerCase();
+  if (!['active', 'suspended'].includes(status)) {
+    return res.status(400).json({ success: false, error: 'Status must be active or suspended.' });
+  }
+  if (req.params.id === req.auth!.id && status !== 'active') {
+    return res.status(400).json({ success: false, error: 'You cannot suspend your own account.' });
+  }
+  try {
+    const targetRes = await pool.query(
+      'SELECT id, role, status FROM users WHERE id::text = $1 AND organization_id = $2 AND COALESCE(is_super_admin, false) = false LIMIT 1',
+      [req.params.id, req.auth!.organizationId]
+    );
+    if (!targetRes.rows.length) return res.status(404).json({ success: false, error: 'Agency user not found.' });
+    const target = targetRes.rows[0];
+    if (status === 'suspended' && ['admin', 'agency_admin', 'administrator'].includes(String(target.role).toLowerCase())) {
+      const adminsRes = await pool.query(`
+        SELECT COUNT(*)::int AS count FROM users
+        WHERE organization_id = $1 AND id::text <> $2
+          AND LOWER(role) IN ('admin', 'agency_admin', 'administrator')
+          AND status = 'active' AND is_active = true AND COALESCE(is_super_admin, false) = false
+      `, [req.auth!.organizationId, req.params.id]);
+      if (adminsRes.rows[0]?.count === 0) return res.status(409).json({ success: false, error: 'The agency must retain at least one active administrator.' });
+    }
+    const updated = await pool.query(`
+      UPDATE users SET status = $1, is_active = ($1 = 'active')
+      WHERE id::text = $2 AND organization_id = $3 AND COALESCE(is_super_admin, false) = false
+      RETURNING id, full_name, email, role, title, department, status, is_active, mobile_phone, created_at
+    `, [status, req.params.id, req.auth!.organizationId]);
+    if (!updated.rows.length) return res.status(404).json({ success: false, error: 'Agency user not found.' });
+    await recordAgencyAuditEvent(req, status === 'active' ? 'AGENCY_USER_ACTIVATED' : 'AGENCY_USER_SUSPENDED', 'user', String(updated.rows[0].id), {
+      previousStatus: target.status, newStatus: status,
+    });
+    return res.json({ success: true, user: updated.rows[0] });
+  } catch (err: any) {
+    console.error('Failed to update agency user status:', err);
+    return res.status(500).json({ success: false, error: 'Failed to update agency user status.' });
+  }
+});
 
 // Organization Details
 app.get('/api/organization', async (req: Request, res: Response) => {

@@ -319,6 +319,7 @@ export const PatientsGovernancePage: React.FC = () => {
                           <Building2 size={10} />
                           {p.branch || 'Main Branch'}
                         </div>
+                        <div className="text-[10px] font-bold text-rose-600 dark:text-rose-400">Agency: {p.agency_name || 'Unassigned'}</div>
                       </td>
 
                       {/* Diagnosis */}

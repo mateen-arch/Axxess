@@ -99,3 +99,31 @@ The tenant context middleware covers all `/api` agency routes; health and authen
 - Cross-agency patient, clinician, conversation, and user references are rejected at the database boundary.
 - Agency report downloads and chat attachments require an agency-owned metadata row.
 - The backend and admin production builds pass. Runtime database integration checks remain a deployment verification task.
+
+## Step 4 platform oversight
+
+The super-admin command center now presents an aggregate-only agency operations snapshot: agency status, user counts, active and pending users, total and active patient counts, active clinicians, and upcoming unassigned visits. The summary is computed by the platform API under its validated platform context. It contains no patient names, MRNs, contact details, or clinical records, and links to the agency registry for lifecycle management.
+
+## Step 5 agency staff administration
+
+Agency administrators can list, create, activate, and suspend workforce accounts for their own agency through `/api/agency/users`. The API derives the organization ID exclusively from the authenticated principal, excludes platform super-admin identities, and limits newly assigned roles to `admin`, `staff`, and `clinician`. Newly created accounts receive a random initial password which is returned once to the administrator for secure handoff. Administrators cannot suspend their own account or remove the agency's final active administrator. The Users directory now loads this real agency-scoped data instead of demo identities.
+
+The agency users routes are behind both active agency authentication and an agency-admin role check; database tenant context/RLS provides an additional boundary. Platform super-admin identities and the platform-wide user directory remain separate. Newly provisioned agency users must change their temporary password before accessing protected application APIs. Invitation delivery, self-service password reset, granular role permissions, and staff audit history remain future hardening work.
+
+## Step 6 secure initial credentials
+
+Agency provisioning and agency-admin staff creation mark new accounts as requiring a password change. Agency administrators can also reset a same-agency user's password, which invalidates their normal API access, issues a one-time temporary password, and requires a change at next sign-in. The agency sign-in flow detects that state and presents a password update form; the temporary-password token is restricted from protected agency APIs until the change succeeds. The new password must be at least 12 characters. The user receives a regular session only after the database clears the temporary-password flag. Existing accounts are unaffected by the migration default.
+
+## Step 7 administrative audit trail
+
+The existing platform audit ledger now records actor identity/role and can associate entries with an agency. Platform agency creation and lifecycle changes retain the platform actor and request IP. Agency administrator staff creation, activation/suspension, and initial password changes are recorded with the agency ID, actor, action, target user ID, and request IP; secrets and patient details are excluded from these new events. Platform administrators can filter/search the unified ledger, while agency administrators can view only their own agency's account-action history. Database row-level security scopes agency log reads/writes, and an append-only trigger rejects audit record updates and deletes.
+
+## Step 8 patient support access
+
+Platform-wide patient-level routes are denied unless the signed-in platform administrator starts a support session for one active agency and supplies a reason. The session ends after 15 minutes and can be ended early. Each protected request checks the live session in the database, records the access event and agency in the platform audit ledger, and runs under that agency's tenant database context. The platform UI locks patient-facing tabs until the session is active and shows the selected agency. Cross-agency aggregate oversight remains available outside the support session.
+
+Approval queue and moderation report rows now have tenant ownership and row-level policies as well. New rows inherit the authenticated agency from the database session; legacy approvals and moderation reports are backfilled only when their linked record or user establishes an owner. Unowned rows remain hidden in agency-scoped support sessions.
+
+## Step 9 super-admin scope cleanup
+
+The super-admin UI is limited to platform overview, agency registry/lifecycle, module availability, audit trail, and system health. Agency-wide staff directories and clinical patient, clinician, scheduling, report, moderation, and approval workflows are removed from the platform navigation and rendering. The overview API now returns aggregate agency counts, module status, and non-clinical audit metadata instead of patient-linked moderation and approval queue items. Existing self-registration stays disabled; the Central sign-in screen directs users to their agency administrator, and the unused registration client method was removed. Agency and staff credentials are still generated and shown once for manual secure sharing; no email invitation service is configured.

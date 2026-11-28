@@ -7,6 +7,9 @@ const TENANT_TABLES = [
   'incident_logs', 'messages', 'generated_reports', 'conversations',
   'conversation_participants', 'chat_messages', 'call_logs', 'non_visit_activities',
   'hospitalization_records', 'inpatient_hold_records',
+  'admin_audit_logs',
+  'admin_approvals', 'moderation_reports',
+  'user_invitations',
 ];
 
 /** Add direct ownership to legacy tables, backfill only when the relationship is unambiguous,
@@ -31,6 +34,22 @@ export async function initializeTenantIsolation() {
       }
       if (table === 'generated_reports' && has.has('user_id')) {
         await client.query(`UPDATE public.generated_reports r SET organization_id = u.organization_id FROM users u WHERE r.organization_id IS NULL AND r.user_id = u.id AND u.organization_id IS NOT NULL`);
+      }
+      if (table === 'moderation_reports' && has.has('reported_user_id')) {
+        await client.query(`UPDATE public.moderation_reports r SET organization_id = u.organization_id FROM users u WHERE r.organization_id IS NULL AND r.reported_user_id = u.id::text AND u.organization_id IS NOT NULL`);
+      }
+      if (table === 'admin_approvals' && has.has('target_id') && has.has('target_type')) {
+        await client.query(`
+          UPDATE public.admin_approvals a SET organization_id = COALESCE(
+            CASE WHEN LOWER(a.target_type) LIKE '%patient%' OR LOWER(a.approval_type) LIKE '%patient%' THEN (SELECT p.organization_id FROM patients p WHERE p.id::text = a.target_id LIMIT 1) END,
+            CASE WHEN LOWER(a.target_type) LIKE '%episode%' OR LOWER(a.approval_type) LIKE '%episode%' THEN (SELECT e.organization_id FROM episodes e WHERE e.id::text = a.target_id LIMIT 1) END,
+            CASE WHEN LOWER(a.target_type) LIKE '%order%' OR LOWER(a.approval_type) LIKE '%order%' THEN (SELECT o.organization_id FROM orders o WHERE o.id::text = a.target_id LIMIT 1) END,
+            CASE WHEN LOWER(a.target_type) LIKE '%physician%' THEN (SELECT p.organization_id FROM physicians p WHERE p.id::text = a.target_id LIMIT 1) END,
+            CASE WHEN LOWER(a.target_type) LIKE '%pharmacy%' THEN (SELECT p.organization_id FROM pharmacies p WHERE p.id::text = a.target_id LIMIT 1) END,
+            CASE WHEN LOWER(a.target_type) LIKE '%facility%' THEN (SELECT f.organization_id FROM facilities f WHERE f.id::text = a.target_id LIMIT 1) END,
+            CASE WHEN LOWER(a.target_type) LIKE '%user%' OR LOWER(a.approval_type) LIKE '%clinician%' THEN (SELECT u.organization_id FROM users u WHERE u.id::text = a.target_id LIMIT 1) END
+          ) WHERE a.organization_id IS NULL
+        `);
       }
       if (table === 'non_visit_activities' && has.has('user_id')) {
         await client.query(`UPDATE public.non_visit_activities a SET organization_id = u.organization_id FROM users u WHERE a.organization_id IS NULL AND a.user_id::text = u.id::text AND u.organization_id IS NOT NULL`);
@@ -93,6 +112,23 @@ export async function initializeTenantIsolation() {
           OR current_setting('careorbit.organization_id', true) IS NULL
         )
       `);
+    }
+
+    await client.query(`
+      CREATE OR REPLACE FUNCTION public.careorbit_assign_tenant_owner()
+      RETURNS trigger LANGUAGE plpgsql AS $$
+      DECLARE current_org text := NULLIF(current_setting('careorbit.organization_id', true), '');
+      BEGIN
+        IF NEW.organization_id IS NULL AND current_org IS NOT NULL THEN
+          NEW.organization_id := current_org::uuid;
+        END IF;
+        RETURN NEW;
+      END $$
+    `);
+    for (const table of ['admin_approvals', 'moderation_reports']) {
+      if (!(await client.query('SELECT to_regclass($1) AS relation', [`public.${table}`])).rows[0]?.relation) continue;
+      await client.query(`DROP TRIGGER IF EXISTS careorbit_assign_tenant_owner ON public.${table}`);
+      await client.query(`CREATE TRIGGER careorbit_assign_tenant_owner BEFORE INSERT OR UPDATE ON public.${table} FOR EACH ROW EXECUTE FUNCTION public.careorbit_assign_tenant_owner()`);
     }
 
     await client.query(`

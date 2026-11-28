@@ -10,10 +10,14 @@ import { NewPatientModal } from './components/patients/NewPatientModal';
 import { MessageDetailModal } from './components/dashboard/MessageDetailModal';
 import { VideoModal } from './components/video/VideoModal';
 import { ModulesAuthPage } from './components/auth/ModulesAuthPage';
+import { AcceptInvitationPage } from './components/auth/AcceptInvitationPage';
 import './styles/modern-ui.css';
 
 const MainAppContent: React.FC = () => {
   const { authUser, isAuthChecking, currentWebsite } = useHealthcare();
+
+  const invitationMatch = window.location.pathname.match(/^\/invite\/([^/]+)\/?$/);
+  if (invitationMatch) return <AcceptInvitationPage token={decodeURIComponent(invitationMatch[1])} />;
 
   if (isAuthChecking) {
     return (

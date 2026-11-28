@@ -23,6 +23,7 @@ export async function initSuperAdminDatabase() {
       ALTER TABLE users ADD COLUMN IF NOT EXISTS blocked_by VARCHAR(255);
       ALTER TABLE users ADD COLUMN IF NOT EXISTS module_access TEXT[] DEFAULT ARRAY['central', 'home_health', 'connect']::TEXT[];
       ALTER TABLE users ADD COLUMN IF NOT EXISTS is_super_admin BOOLEAN DEFAULT false;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS must_change_password BOOLEAN NOT NULL DEFAULT false;
       ALTER TABLE users ADD COLUMN IF NOT EXISTS license_number VARCHAR(100);
       ALTER TABLE users ADD COLUMN IF NOT EXISTS license_state VARCHAR(50) DEFAULT 'TX';
       ALTER TABLE users ADD COLUMN IF NOT EXISTS license_status VARCHAR(50) DEFAULT 'verified';
@@ -120,10 +121,54 @@ export async function initSuperAdminDatabase() {
         entity_type VARCHAR(100) NOT NULL,
         entity_id VARCHAR(100),
         details JSONB DEFAULT '{}'::jsonb,
+        actor_id VARCHAR(100),
+        actor_role VARCHAR(50) NOT NULL DEFAULT 'super_admin',
+        organization_id UUID,
         ip_address VARCHAR(50) DEFAULT '127.0.0.1',
         created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
       );
+      ALTER TABLE admin_audit_logs ADD COLUMN IF NOT EXISTS actor_id VARCHAR(100);
+      ALTER TABLE admin_audit_logs ADD COLUMN IF NOT EXISTS actor_role VARCHAR(50) NOT NULL DEFAULT 'super_admin';
+      ALTER TABLE admin_audit_logs ADD COLUMN IF NOT EXISTS organization_id UUID;
       CREATE INDEX IF NOT EXISTS idx_admin_audit_created ON admin_audit_logs(created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_admin_audit_org_created ON admin_audit_logs(organization_id, created_at DESC);
+      CREATE OR REPLACE FUNCTION public.careorbit_audit_log_append_only()
+      RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        RAISE EXCEPTION 'Audit records are append-only' USING ERRCODE = '55000';
+      END $$;
+      DROP TRIGGER IF EXISTS careorbit_audit_log_immutable ON admin_audit_logs;
+      CREATE TRIGGER careorbit_audit_log_immutable
+        BEFORE UPDATE OR DELETE ON admin_audit_logs
+        FOR EACH ROW EXECUTE FUNCTION public.careorbit_audit_log_append_only();
+      CREATE TABLE IF NOT EXISTS platform_support_access (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        admin_id VARCHAR(100) NOT NULL,
+        target_organization_id UUID NOT NULL REFERENCES organizations(id),
+        reason TEXT NOT NULL,
+        started_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        expires_at TIMESTAMPTZ NOT NULL,
+        ended_at TIMESTAMPTZ
+      );
+      ALTER TABLE platform_support_access ADD COLUMN IF NOT EXISTS target_organization_id UUID REFERENCES organizations(id);
+      CREATE INDEX IF NOT EXISTS idx_platform_support_access_admin_expiry
+        ON platform_support_access(admin_id, expires_at DESC);
+      CREATE TABLE IF NOT EXISTS user_invitations (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+        target_user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        email VARCHAR(255) NOT NULL,
+        invited_by_id VARCHAR(100) NOT NULL,
+        invitation_type VARCHAR(30) NOT NULL CHECK (invitation_type IN ('agency_admin', 'agency_staff')),
+        token_hash VARCHAR(64) NOT NULL UNIQUE,
+        expires_at TIMESTAMPTZ NOT NULL,
+        accepted_at TIMESTAMPTZ,
+        revoked_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_user_invitations_user_pending
+        ON user_invitations(target_user_id, expires_at DESC)
+        WHERE accepted_at IS NULL AND revoked_at IS NULL;
     `);
 
     // =====================================================================

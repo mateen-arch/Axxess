@@ -1,11 +1,12 @@
-import { Router, Request, Response } from 'express';
-import { pool } from './db';
+import { Router, Request, Response, NextFunction } from 'express';
+import { pool, withTenantDatabaseContext } from './db';
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import * as XLSX from 'xlsx';
 import { hashPassword, verifyPassword, signToken, verifyToken } from './authUtils';
 import { requirePlatformAdmin } from './authMiddleware';
+import { createInvitationRecord, sendInvitationEmail } from './invitationService';
 
 const ADMIN_STORAGE_DIR = path.join(process.cwd(), 'storage', 'reports');
 if (!fs.existsSync(ADMIN_STORAGE_DIR)) {
@@ -129,18 +130,128 @@ async function recordAuditLog(
   module: string,
   entityType: string,
   entityId: string,
-  details: Record<string, any> = {}
-) {
+  details: Record<string, any> = {},
+  request?: Request,
+  organizationId?: string
+): Promise<boolean> {
   try {
     await pool.query(`
       INSERT INTO admin_audit_logs (
-        admin_name, admin_email, action, module, entity_type, entity_id, details
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7)
-    `, [adminName, adminEmail, action, module, entityType, entityId, JSON.stringify(details)]);
+        admin_name, admin_email, action, module, entity_type, entity_id, details,
+        actor_id, actor_role, organization_id, ip_address
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'super_admin', $9, $10)
+    `, [adminName, adminEmail, action, module, entityType, entityId, JSON.stringify(details),
+      request?.auth?.id || null, organizationId || null, request?.ip || request?.socket.remoteAddress || '127.0.0.1']);
+    return true;
   } catch (err) {
     console.error('[recordAuditLog Error]', err);
+    return false;
   }
 }
+
+async function requireSupportAccess(req: Request, res: Response, next: NextFunction) {
+  try {
+    const access = await pool.query(`
+      SELECT id, target_organization_id, reason FROM platform_support_access
+      WHERE admin_id = $1 AND ended_at IS NULL AND expires_at > NOW()
+      ORDER BY started_at DESC LIMIT 1
+    `, [req.auth!.id]);
+    if (!access.rows.length) {
+      return res.status(403).json({
+        success: false,
+        supportAccessRequired: true,
+        error: 'Start time-limited patient support access with a documented reason to view this data.',
+      });
+    }
+    const session = access.rows[0];
+    const auditRecorded = await recordAuditLog(req.auth!.fullName, req.auth!.email, 'PATIENT_DATA_ACCESSED', 'patient_support', 'support_access', session.id, {
+      reason: session.reason,
+      method: req.method,
+      endpoint: `${req.baseUrl}${req.path}`,
+    }, req, String(session.target_organization_id));
+    if (!auditRecorded) return res.status(503).json({ success: false, error: 'Patient access auditing is unavailable. Data access was denied.' });
+    return withTenantDatabaseContext({ organizationId: String(session.target_organization_id) }, next);
+  } catch (error) {
+    console.error('Failed to verify platform support-access session:', error);
+    return res.status(500).json({ success: false, error: 'Unable to verify patient support access.' });
+  }
+}
+
+adminRouter.get('/support-access', async (req: Request, res: Response) => {
+  try {
+    const result = await pool.query(`
+      SELECT access.id, access.target_organization_id, org.name AS agency_name, access.reason, access.started_at, access.expires_at
+      FROM platform_support_access access
+      JOIN organizations org ON org.id = access.target_organization_id
+      WHERE access.admin_id = $1 AND access.ended_at IS NULL AND access.expires_at > NOW()
+      ORDER BY access.started_at DESC LIMIT 1
+    `, [req.auth!.id]);
+    return res.json({ success: true, access: result.rows[0] || null });
+  } catch (error) {
+    console.error('Failed to check platform support access:', error);
+    return res.status(500).json({ success: false, error: 'Unable to check patient support access.' });
+  }
+});
+
+adminRouter.post('/support-access', async (req: Request, res: Response) => {
+  const reason = String(req.body.reason || '').trim();
+  const organizationId = String(req.body.organizationId || '').trim();
+  if (reason.length < 10 || reason.length > 500) {
+    return res.status(400).json({ success: false, error: 'Enter a reason between 10 and 500 characters.' });
+  }
+  if (!organizationId) return res.status(400).json({ success: false, error: 'Choose the agency required for this support session.' });
+  try {
+    const agencyRes = await pool.query('SELECT id, name FROM organizations WHERE id::text = $1 AND is_active = true LIMIT 1', [organizationId]);
+    if (!agencyRes.rows.length) return res.status(404).json({ success: false, error: 'Active agency not found.' });
+    await pool.query(`
+      UPDATE platform_support_access SET ended_at = NOW()
+      WHERE admin_id = $1 AND ended_at IS NULL AND expires_at > NOW()
+    `, [req.auth!.id]);
+    const result = await pool.query(`
+      INSERT INTO platform_support_access (admin_id, target_organization_id, reason, expires_at)
+      VALUES ($1, $2, $3, NOW() + INTERVAL '15 minutes')
+      RETURNING id, target_organization_id, reason, started_at, expires_at
+    `, [req.auth!.id, organizationId, reason]);
+    const access = { ...result.rows[0], agency_name: agencyRes.rows[0].name };
+    const auditRecorded = await recordAuditLog(req.auth!.fullName, req.auth!.email, 'PATIENT_SUPPORT_ACCESS_STARTED', 'patient_support', 'support_access', access.id, {
+      reason, expiresAt: access.expires_at,
+    }, req, organizationId);
+    if (!auditRecorded) {
+      await pool.query('UPDATE platform_support_access SET ended_at = NOW() WHERE id = $1', [access.id]);
+      return res.status(503).json({ success: false, error: 'Audit logging is unavailable. Patient support access was not enabled.' });
+    }
+    return res.status(201).json({ success: true, access });
+  } catch (error) {
+    console.error('Failed to start platform support access:', error);
+    return res.status(500).json({ success: false, error: 'Unable to start patient support access.' });
+  }
+});
+
+adminRouter.post('/support-access/end', async (req: Request, res: Response) => {
+  try {
+    const result = await pool.query(`
+      UPDATE platform_support_access SET ended_at = NOW()
+      WHERE admin_id = $1 AND ended_at IS NULL AND expires_at > NOW()
+      RETURNING id, target_organization_id, reason
+    `, [req.auth!.id]);
+    for (const access of result.rows) {
+      await recordAuditLog(req.auth!.fullName, req.auth!.email, 'PATIENT_SUPPORT_ACCESS_ENDED', 'patient_support', 'support_access', access.id, {
+        reason: access.reason,
+      }, req, String(access.target_organization_id));
+    }
+    return res.json({ success: true, ended: result.rows.length });
+  } catch (error) {
+    console.error('Failed to end platform support access:', error);
+    return res.status(500).json({ success: false, error: 'Unable to end patient support access.' });
+  }
+});
+
+// Patient-identifiable clinical and communication data require an active,
+// reasoned support session. Platform-wide aggregate dashboards remain available.
+adminRouter.use([
+  '/moderation/reports', '/moderation/messages', '/approvals', '/patients',
+  '/visits', '/episodes', '/orders', '/reports',
+], requireSupportAccess);
 
 // =====================================================================
 // AGENCY REGISTRY & FIRST ADMIN PROVISIONING
@@ -150,11 +261,17 @@ adminRouter.get('/agencies', async (_req: Request, res: Response) => {
     const result = await pool.query(`
       SELECT o.id, o.name, o.code, o.is_active,
              COUNT(DISTINCT u.id)::int AS admin_count,
-             COUNT(DISTINCT p.id)::int AS patient_count
+             COUNT(DISTINCT p.id)::int AS patient_count,
+             first_admin.id AS first_admin_id, first_admin.email AS first_admin_email,
+             first_admin.status AS first_admin_status
       FROM organizations o
       LEFT JOIN users u ON u.organization_id = o.id AND u.is_super_admin = false
       LEFT JOIN patients p ON p.organization_id = o.id
-      GROUP BY o.id, o.name, o.code, o.is_active
+      LEFT JOIN LATERAL (
+        SELECT id, email, status FROM users WHERE organization_id = o.id AND role = 'admin'
+          AND COALESCE(is_super_admin, false) = false ORDER BY created_at ASC LIMIT 1
+      ) first_admin ON true
+      GROUP BY o.id, o.name, o.code, o.is_active, first_admin.id, first_admin.email, first_admin.status
       ORDER BY o.name ASC
     `);
     res.json({ success: true, agencies: result.rows });
@@ -191,26 +308,61 @@ adminRouter.post('/agencies', async (req: Request, res: Response) => {
       [name, code]
     );
     const agency = organization.rows[0];
-    const initialPassword = crypto.randomBytes(15).toString('base64url');
+    const initialPassword = crypto.randomBytes(32).toString('base64url');
     const admin = await client.query(`
       INSERT INTO users (
         organization_id, email, password_hash, full_name, role, is_active,
-        is_super_admin, status, department, module_access, title
-      ) VALUES ($1, $2, $3, $4, 'admin', true, false, 'active', 'Agency Administration', $5, 'Agency Administrator')
+        is_super_admin, status, department, module_access, title, must_change_password
+      ) VALUES ($1, $2, $3, $4, 'admin', false, false, 'pending_approval', 'Agency Administration', $5, 'Agency Administrator', false)
       RETURNING id, email, full_name, role
     `, [agency.id, email, hashPassword(initialPassword), adminName, ['central', 'home_health', 'connect']]);
+    const invitation = await createInvitationRecord(client, { organizationId: String(agency.id), userId: String(admin.rows[0].id), email, invitedById: req.auth!.id, invitationType: 'agency_admin' });
     await client.query('COMMIT');
 
+    let invitationSent = false;
+    try {
+      await sendInvitationEmail({ email, name: adminName, agencyName: agency.name, token: invitation.token });
+      invitationSent = true;
+    } catch (error) { console.error('Agency admin invitation delivery failed:', error); }
+
     await recordAuditLog(req.auth!.fullName, req.auth!.email, 'AGENCY_CREATED', 'agencies', 'organization', agency.id, {
-      agencyName: agency.name, agencyCode: agency.code, initialAdminEmail: email,
-    });
-    return res.status(201).json({ success: true, agency, admin: admin.rows[0], initialPassword });
+      agencyName: agency.name, agencyCode: agency.code, initialAdminEmail: email, invitationSent,
+    }, req);
+    await recordAuditLog(req.auth!.fullName, req.auth!.email, invitationSent ? 'AGENCY_ADMIN_INVITATION_SENT' : 'AGENCY_ADMIN_INVITATION_FAILED', 'agencies', 'user', admin.rows[0].id, { agencyId: agency.id }, req);
+    return res.status(201).json({ success: true, agency, admin: admin.rows[0], invitationSent });
   } catch (err: any) {
     try { await client.query('ROLLBACK'); } catch { /* transaction may already be closed */ }
     console.error('Error creating agency:', err);
     return res.status(500).json({ success: false, error: 'Failed to create agency and administrator.' });
   } finally {
     client.release();
+  }
+});
+
+adminRouter.post('/agencies/:id/admin-invitation/resend', async (req: Request, res: Response) => {
+  try {
+    const found = await pool.query(`
+      SELECT o.id AS organization_id, o.name AS agency_name, u.id, u.email, u.full_name
+      FROM organizations o JOIN users u ON u.organization_id = o.id
+      WHERE o.id::text = $1 AND u.role = 'admin' AND u.status = 'pending_approval' AND u.is_active = false
+        AND COALESCE(u.is_super_admin, false) = false
+      ORDER BY u.created_at ASC LIMIT 1
+    `, [req.params.id]);
+    if (!found.rows.length) return res.status(404).json({ success: false, error: 'Pending agency administrator invitation not found.' });
+    const target = found.rows[0];
+    const invitation = await createInvitationRecord(pool, { organizationId: String(target.organization_id), userId: String(target.id), email: target.email, invitedById: req.auth!.id, invitationType: 'agency_admin' });
+    try {
+      await sendInvitationEmail({ email: target.email, name: target.full_name, agencyName: target.agency_name, token: invitation.token });
+      await recordAuditLog(req.auth!.fullName, req.auth!.email, 'AGENCY_ADMIN_INVITATION_RESENT', 'agencies', 'user', target.id, { agencyId: target.organization_id }, req);
+      return res.json({ success: true, invitationSent: true });
+    } catch (error) {
+      console.error('Agency admin invitation resend failed:', error);
+      await recordAuditLog(req.auth!.fullName, req.auth!.email, 'AGENCY_ADMIN_INVITATION_FAILED', 'agencies', 'user', target.id, { agencyId: target.organization_id }, req);
+      return res.status(503).json({ success: false, invitationSent: false, error: error instanceof Error ? error.message : 'Invitation email could not be sent.' });
+    }
+  } catch (error) {
+    console.error('Failed to resend agency administrator invitation:', error);
+    return res.status(500).json({ success: false, error: 'Could not resend the administrator invitation.' });
   }
 });
 
@@ -225,7 +377,7 @@ adminRouter.patch('/agencies/:id/status', async (req: Request, res: Response) =>
       [isActive, req.params.id]
     );
     if (!result.rows.length) return res.status(404).json({ success: false, error: 'Agency not found.' });
-    await recordAuditLog(req.auth!.fullName, req.auth!.email, isActive ? 'AGENCY_ACTIVATED' : 'AGENCY_SUSPENDED', 'agencies', 'organization', req.params.id, { isActive });
+    await recordAuditLog(req.auth!.fullName, req.auth!.email, isActive ? 'AGENCY_ACTIVATED' : 'AGENCY_SUSPENDED', 'agencies', 'organization', req.params.id, { isActive }, req);
     return res.json({ success: true, agency: result.rows[0] });
   } catch (err: any) {
     console.error('Error changing agency status:', err);
@@ -238,88 +390,83 @@ adminRouter.patch('/agencies/:id/status', async (req: Request, res: Response) =>
 // =====================================================================
 adminRouter.get('/dashboard', async (_req: Request, res: Response) => {
   try {
-    // 1. User metrics
-    const userStatsRes = await pool.query(`
-      SELECT 
-        COUNT(*) as total_users,
-        COUNT(CASE WHEN status = 'active' OR is_active = true THEN 1 END) as active_users,
-        COUNT(CASE WHEN status = 'pending_approval' THEN 1 END) as pending_users,
-        COUNT(CASE WHEN status = 'blocked' THEN 1 END) as blocked_users,
-        COUNT(CASE WHEN status = 'suspended' THEN 1 END) as suspended_users,
-        COUNT(CASE WHEN 'central' = ANY(module_access) THEN 1 END) as central_users,
-        COUNT(CASE WHEN 'home_health' = ANY(module_access) THEN 1 END) as home_health_users,
-        COUNT(CASE WHEN 'connect' = ANY(module_access) THEN 1 END) as connect_users
-      FROM users;
-    `);
-
-    // 2. Moderation stats
-    const modStatsRes = await pool.query(`
-      SELECT 
-        COUNT(*) as total_reports,
-        COUNT(CASE WHEN status = 'pending' THEN 1 END) as pending_reports,
-        COUNT(CASE WHEN severity = 'critical' AND status = 'pending' THEN 1 END) as critical_pending,
-        COUNT(CASE WHEN action_taken = 'user_blocked' THEN 1 END) as users_blocked_count
-      FROM moderation_reports;
-    `);
-
-    // 3. Approvals queue stats per module
-    const appStatsRes = await pool.query(`
-      SELECT 
-        COUNT(*) as total_approvals,
-        COUNT(CASE WHEN status = 'pending' THEN 1 END) as pending_approvals,
-        COUNT(CASE WHEN module = 'central' AND status = 'pending' THEN 1 END) as central_pending,
-        COUNT(CASE WHEN module = 'home_health' AND status = 'pending' THEN 1 END) as home_health_pending,
-        COUNT(CASE WHEN module = 'connect' AND status = 'pending' THEN 1 END) as connect_pending
-      FROM admin_approvals;
-    `);
-
-    // 4. Module configurations
+    // Platform-level module availability.
     const modulesRes = await pool.query(`
       SELECT id, name, status, description, version, settings, updated_at
       FROM module_configs
       ORDER BY id ASC;
     `);
 
-    // 5. Urgent action required items (Pending reports & pending approvals)
-    const urgentReports = await pool.query(`
-      SELECT id, report_type, reporter_name, reported_user_name, reason, severity, status, created_at
-      FROM moderation_reports
-      WHERE status IN ('pending', 'under_review')
-      ORDER BY 
-        CASE WHEN severity = 'critical' THEN 1 WHEN severity = 'high' THEN 2 ELSE 3 END,
-        created_at DESC
-      LIMIT 5;
-    `);
-
-    const urgentApprovals = await pool.query(`
-      SELECT id, approval_type, module, title, priority, status, requested_by, created_at
-      FROM admin_approvals
-      WHERE status = 'pending'
-      ORDER BY 
-        CASE WHEN priority = 'critical' THEN 1 WHEN priority = 'urgent' THEN 2 ELSE 3 END,
-        created_at DESC
-      LIMIT 5;
-    `);
-
-    // 6. Recent audit activities
+    // Only non-clinical audit metadata appears on the platform overview.
     const recentAudit = await pool.query(`
-      SELECT id, admin_name, action, module, entity_type, entity_id, details, created_at
-      FROM admin_audit_logs
-      ORDER BY created_at DESC
+      SELECT log.id, log.admin_name, log.action, log.module, org.name AS agency_name, log.created_at
+      FROM admin_audit_logs log
+      LEFT JOIN organizations org ON org.id = log.organization_id
+      WHERE log.module IN ('agencies', 'agency_access', 'patient_support', 'global', 'modules')
+        AND log.entity_type NOT IN ('patient', 'episode', 'order', 'clinician', 'chat_message', 'moderation_report', 'admin_approval')
+      ORDER BY log.created_at DESC
       LIMIT 8;
     `);
+
+    // Aggregate-only operational snapshot. Patient records and identifiers stay
+    // within the agency APIs; the platform dashboard receives counts only.
+    const agencyRowsRes = await pool.query(`
+      SELECT
+        o.id,
+        o.name,
+        o.code,
+        o.is_active,
+        (SELECT COUNT(*)::int FROM users u WHERE u.organization_id = o.id AND COALESCE(u.is_super_admin, false) = false) AS total_users,
+        (SELECT COUNT(*)::int FROM users u WHERE u.organization_id = o.id AND u.status = 'active' AND u.is_active = true AND COALESCE(u.is_super_admin, false) = false) AS active_users,
+        (SELECT COUNT(*)::int FROM users u WHERE u.organization_id = o.id AND u.status = 'pending_approval' AND COALESCE(u.is_super_admin, false) = false) AS pending_users,
+        (SELECT COUNT(*)::int FROM patients p WHERE p.organization_id = o.id) AS total_patients,
+        (SELECT COUNT(*)::int FROM patients p WHERE p.organization_id = o.id AND LOWER(COALESCE(p.status, '')) = 'active') AS active_patients,
+        (SELECT COUNT(*)::int FROM clinicians c WHERE c.organization_id = o.id AND LOWER(COALESCE(c.status, '')) = 'active') AS active_clinicians,
+        (SELECT COUNT(*)::int FROM visits v WHERE v.organization_id = o.id AND v.status = 'unassigned'
+          AND v.scheduled_start >= CURRENT_TIMESTAMP AND v.scheduled_start < CURRENT_TIMESTAMP + INTERVAL '7 days') AS unassigned_visits_7d
+      FROM organizations o
+      ORDER BY o.name ASC
+    `);
+    const agencies = agencyRowsRes.rows;
+    const agencyOverview = agencies.reduce((summary, agency) => {
+      summary.agency_count += 1;
+      if (agency.is_active === true) summary.active_agencies += 1;
+      else summary.suspended_agencies += 1;
+      summary.total_users += Number(agency.total_users || 0);
+      summary.total_patients += Number(agency.total_patients || 0);
+      summary.active_patients += Number(agency.active_patients || 0);
+      summary.active_clinicians += Number(agency.active_clinicians || 0);
+      summary.unassigned_visits_7d += Number(agency.unassigned_visits_7d || 0);
+      return summary;
+    }, {
+      agency_count: 0,
+      active_agencies: 0,
+      suspended_agencies: 0,
+      total_users: 0,
+      total_patients: 0,
+      active_patients: 0,
+      active_clinicians: 0,
+      unassigned_visits_7d: 0,
+      agencies: agencies.map((agency: any) => ({
+        id: agency.id,
+        name: agency.name,
+        code: agency.code,
+        is_active: agency.is_active,
+        total_users: Number(agency.total_users || 0),
+        active_users: Number(agency.active_users || 0),
+        pending_users: Number(agency.pending_users || 0),
+        total_patients: Number(agency.total_patients || 0),
+        active_patients: Number(agency.active_patients || 0),
+        active_clinicians: Number(agency.active_clinicians || 0),
+        unassigned_visits_7d: Number(agency.unassigned_visits_7d || 0),
+      })),
+    });
 
     res.json({
       success: true,
       data: {
-        users: userStatsRes.rows[0],
-        moderation: modStatsRes.rows[0],
-        approvals: appStatsRes.rows[0],
+        agencyOverview,
         modules: modulesRes.rows,
-        urgentActionItems: {
-          reports: urgentReports.rows,
-          approvals: urgentApprovals.rows
-        },
         recentAuditLogs: recentAudit.rows
       }
     });
@@ -902,7 +1049,7 @@ adminRouter.get('/moderation/messages', async (req: Request, res: Response) => {
       query += ` AND (m.content ILIKE $${params.length} OR m.sender_name ILIKE $${params.length})`;
     }
 
-    params.push(Number(limit) || 50);
+    params.push(Math.min(200, Math.max(1, Number(limit) || 50)));
     query += ` ORDER BY m.created_at DESC LIMIT $${params.length};`;
 
     const result = await pool.query(query, params);
@@ -930,7 +1077,7 @@ adminRouter.delete('/moderation/messages/:id', async (req: Request, res: Respons
       'connect',
       'chat_message',
       id,
-      { deletedMessage: delRes.rows[0] }
+      { deletionConfirmed: true }
     );
 
     res.json({ success: true, message: 'Message permanently deleted from database' });
@@ -1165,29 +1312,32 @@ adminRouter.get('/audit-logs', async (req: Request, res: Response) => {
     const { search, module, action, limit = 50 } = req.query;
 
     let query = `
-      SELECT id, admin_name, admin_email, action, module, entity_type, entity_id, details, ip_address, created_at
-      FROM admin_audit_logs
-      WHERE 1=1
+      SELECT log.id, log.admin_name, log.admin_email, log.actor_id, log.actor_role,
+             log.organization_id, org.name AS agency_name, log.action, log.module,
+             log.entity_type, log.entity_id, log.details, log.ip_address, log.created_at
+      FROM admin_audit_logs log
+      LEFT JOIN organizations org ON org.id = log.organization_id
+      WHERE log.entity_type NOT IN ('patient', 'episode', 'order', 'clinician', 'chat_message', 'moderation_report', 'admin_approval')
     `;
     const params: any[] = [];
 
     if (search && String(search).trim()) {
       params.push(`%${String(search).trim()}%`);
-      query += ` AND (action ILIKE $${params.length} OR admin_name ILIKE $${params.length} OR entity_type ILIKE $${params.length})`;
+      query += ` AND (log.action ILIKE $${params.length} OR log.admin_name ILIKE $${params.length} OR log.entity_type ILIKE $${params.length} OR org.name ILIKE $${params.length})`;
     }
 
     if (module && module !== 'all') {
       params.push(module);
-      query += ` AND module = $${params.length}`;
+      query += ` AND log.module = $${params.length}`;
     }
 
     if (action && action !== 'all') {
       params.push(action);
-      query += ` AND action = $${params.length}`;
+      query += ` AND log.action = $${params.length}`;
     }
 
-    params.push(Number(limit) || 50);
-    query += ` ORDER BY created_at DESC LIMIT $${params.length};`;
+    params.push(Math.min(200, Math.max(1, Number(limit) || 50)));
+    query += ` ORDER BY log.created_at DESC LIMIT $${params.length};`;
 
     const result = await pool.query(query, params);
     res.json({ success: true, logs: result.rows, total: result.rows.length });
@@ -1209,6 +1359,8 @@ adminRouter.get('/patients', async (req: Request, res: Response) => {
     let query = `
       SELECT 
         p.id,
+        p.organization_id,
+        org.name AS agency_name,
         p.mrn,
         p.first_name,
         p.last_name,
@@ -1237,6 +1389,7 @@ adminRouter.get('/patients', async (req: Request, res: Response) => {
         p.full_code,
         p.created_at
       FROM patients p
+      LEFT JOIN organizations org ON org.id = p.organization_id
       WHERE 1=1
     `;
     const params: any[] = [];
@@ -1305,7 +1458,7 @@ adminRouter.post('/patients/:id/approve', async (req: Request, res: Response) =>
       'central',
       'patient',
       patient.id,
-      { mrn: patient.mrn, name: `${patient.first_name} ${patient.last_name}` }
+      { approvalStatus: 'approved' }
     );
 
     res.json({ success: true, patient });
@@ -1347,7 +1500,7 @@ adminRouter.post('/patients/:id/reject', async (req: Request, res: Response) => 
       'central',
       'patient',
       patient.id,
-      { mrn: patient.mrn, name: `${patient.first_name} ${patient.last_name}`, reason }
+      { approvalStatus: 'rejected', reasonRecorded: Boolean(reason) }
     );
 
     res.json({ success: true, patient });
@@ -1376,8 +1529,8 @@ adminRouter.delete('/patients/:id', async (req: Request, res: Response) => {
       'PATIENT_DELETED',
       'central',
       'patient',
-      id,
-      { patient: delRes.rows[0] }
+      delRes.rows[0].id,
+      { deletionConfirmed: true }
     );
 
     res.json({ success: true, message: 'Patient removed from system' });

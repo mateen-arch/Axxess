@@ -10,6 +10,7 @@ export interface AuthenticatedPrincipal {
   role: string;
   organizationId: string | null;
   isSuperAdmin: boolean;
+  mustChangePassword: boolean;
 }
 
 declare global {
@@ -28,7 +29,7 @@ async function resolveActivePrincipal(req: Request): Promise<AuthenticatedPrinci
 
   // The database remains authoritative for role, status, and agency membership.
   const result = await pool.query(
-    `SELECT u.id, u.email, u.full_name, u.role, u.organization_id, u.is_super_admin,
+    `SELECT u.id, u.email, u.full_name, u.role, u.organization_id, u.is_super_admin, u.must_change_password,
             u.status, u.is_active, o.is_active AS organization_is_active
      FROM users u
      LEFT JOIN organizations o ON o.id = u.organization_id
@@ -47,6 +48,7 @@ async function resolveActivePrincipal(req: Request): Promise<AuthenticatedPrinci
     role: String(user.role),
     organizationId: user.organization_id ? String(user.organization_id) : null,
     isSuperAdmin: Boolean(user.is_super_admin) || user.role === 'super_admin',
+    mustChangePassword: Boolean(user.must_change_password) || Boolean(payload.mustChangePassword),
   };
 }
 
@@ -60,12 +62,23 @@ export async function requireAgencyUser(req: Request, res: Response, next: NextF
     if (principal.isSuperAdmin || !principal.organizationId) {
       return res.status(403).json({ success: false, error: 'An active agency account is required.' });
     }
+    if (principal.mustChangePassword) {
+      return res.status(403).json({ success: false, error: 'Change your temporary password before using CareOrbit.', mustChangePassword: true });
+    }
     req.auth = principal;
     return withTenantDatabaseContext({ organizationId: principal.organizationId! }, next);
   } catch (error) {
     console.error('Failed to resolve agency session:', error);
     return res.status(500).json({ success: false, error: 'Unable to verify account access.' });
   }
+}
+
+export function requireAgencyAdmin(req: Request, res: Response, next: NextFunction) {
+  const role = req.auth?.role?.toLowerCase();
+  if (!req.auth?.organizationId || req.auth.isSuperAdmin || !['admin', 'agency_admin', 'administrator'].includes(role || '')) {
+    return res.status(403).json({ success: false, error: 'Agency administrator access is required.' });
+  }
+  return next();
 }
 
 export async function requirePlatformAdmin(req: Request, res: Response, next: NextFunction) {
