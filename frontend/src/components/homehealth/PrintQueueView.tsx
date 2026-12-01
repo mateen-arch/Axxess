@@ -31,116 +31,7 @@ interface PrintQueueItem {
   branch: string;
 }
 
-const SAMPLE_PRINT_QUEUE: PrintQueueItem[] = [
-  {
-    id: 'pq-1',
-    patientName: 'ABUISSA, HEATHER',
-    eventDate: '11/01/2026',
-    task: 'LVN/LPN Visit',
-    status: 'Submitted With Signature',
-    userName: 'Marrio Fortune LPN',
-    branch: 'Standards Home Care',
-  },
-  {
-    id: 'pq-2',
-    patientName: 'ANIS, MARIE V.',
-    eventDate: '11/01/2026',
-    task: 'LPN - Oral Med. Management - AM',
-    status: 'Submitted With Signature',
-    userName: 'Elcie Jean-Baptiste LPN',
-    branch: 'Standards Home Care',
-  },
-  {
-    id: 'pq-3',
-    patientName: 'ANIS, MARIE V.',
-    eventDate: '11/01/2026',
-    task: 'LPN - Oral Med. Management - PM',
-    status: 'Submitted With Signature',
-    userName: 'Elcie Jean-Baptiste LPN',
-    branch: 'Standards Home Care',
-  },
-  {
-    id: 'pq-4',
-    patientName: 'ANTOINE, LOUIS',
-    eventDate: '11/01/2026',
-    task: 'RN - Oral Med. Management - AM',
-    status: 'Submitted With Signature',
-    userName: 'Emmanuella Damefils RN',
-    branch: 'Standards Home Care',
-  },
-  {
-    id: 'pq-5',
-    patientName: 'ANTOINE, LOUIS',
-    eventDate: '11/01/2026',
-    task: 'RN - Oral Med. Management - PM',
-    status: 'Submitted With Signature',
-    userName: 'Emmanuella Damefils RN',
-    branch: 'Standards Home Care',
-  },
-  {
-    id: 'pq-6',
-    patientName: 'ANTOINE, LOUIS',
-    eventDate: '11/01/2026',
-    task: 'HHA Visit',
-    status: 'Completed',
-    userName: 'Joana Antoine HHA',
-    branch: 'Standards Home Care',
-  },
-  {
-    id: 'pq-7',
-    patientName: 'ANTONIOTTI, JEFFREY C.',
-    eventDate: '11/01/2026',
-    task: 'LPN - Oral Med. Management',
-    status: 'Submitted With Signature',
-    userName: 'Elcie Jean-Baptiste LPN',
-    branch: 'Standards Home Care',
-  },
-  {
-    id: 'pq-8',
-    patientName: 'BEATTIE, HELEN',
-    eventDate: '11/01/2026',
-    task: 'LPN - Oral Med. Management',
-    status: 'Submitted With Signature',
-    userName: 'Marrio Fortune LPN',
-    branch: 'Standards Home Care',
-  },
-  {
-    id: 'pq-9',
-    patientName: 'BEATTIE, HELEN',
-    eventDate: '11/01/2026',
-    task: 'HHA Visit',
-    status: 'Completed',
-    userName: 'Nagela Gustave HHA',
-    branch: 'Standards Home Care',
-  },
-  {
-    id: 'pq-10',
-    patientName: 'DAMITIE, CEDENIEZE',
-    eventDate: '11/01/2026',
-    task: 'LPN - Oral Med. Management',
-    status: 'Submitted With Signature',
-    userName: 'Marrio Fortune LPN',
-    branch: 'Standards Home Care',
-  },
-  {
-    id: 'pq-11',
-    patientName: 'DAVIS, JAMES',
-    eventDate: '11/01/2026',
-    task: 'HHA Visit',
-    status: 'Completed',
-    userName: 'Mchilloh Mkazilakwa HHA',
-    branch: 'Standards Home Care',
-  },
-  {
-    id: 'pq-12',
-    patientName: 'DECEUS, JAVENS J.',
-    eventDate: '11/01/2026',
-    task: 'HHA Visit',
-    status: 'Completed',
-    userName: 'Esperance Dumas HHA',
-    branch: 'Standards Home Care',
-  },
-];
+const SAMPLE_PRINT_QUEUE: PrintQueueItem[] = [];
 
 export const PrintQueueView: React.FC<PrintQueueViewProps> = ({
   onBack,
@@ -310,7 +201,6 @@ export const PrintQueueView: React.FC<PrintQueueViewProps> = ({
                   className="bg-transparent text-xs font-semibold text-slate-700 focus:outline-none dark:text-slate-200 cursor-pointer"
                 >
                   <option value="All">All</option>
-                  <option value="Standards Home Care">Standards Home Care</option>
                 </select>
               </div>
 

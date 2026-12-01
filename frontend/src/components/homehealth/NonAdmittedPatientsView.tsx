@@ -34,73 +34,7 @@ interface NonAdmittedPatient {
   branch: string;
 }
 
-const SAMPLE_NON_ADMITTED_PATIENTS: NonAdmittedPatient[] = [
-  {
-    id: 'na-1',
-    mrn: '449',
-    patientName: 'Acevedo, Sariah',
-    insurance: 'MEDICAID MASSACHUSETTS',
-    address: '19 Short Street, LAWRENCE MA 01841',
-    dateOfBirth: '07/05/2013',
-    phone: '(978) 809-9419',
-    gender: 'Female',
-    nonAdmitReason: 'Other',
-    nonAdmitDate: '10/06/2017',
-    branch: 'Standards Home Care',
-  },
-  {
-    id: 'na-2',
-    mrn: '1144',
-    patientName: 'Adams, Sheary',
-    insurance: 'COMMONWEALTH CARE ALLIANCE',
-    address: '490 Rantoul St unit 24, BEVERLY MA 01915',
-    dateOfBirth: '06/13/1966',
-    phone: '(978) 786-1432',
-    gender: 'Female',
-    nonAdmitReason: 'On Service with Another Agency; Referral Refused Service',
-    nonAdmitDate: '02/21/2025',
-    branch: 'Standards Home Care',
-  },
-  {
-    id: 'na-3',
-    mrn: '248',
-    patientName: 'Adnan, Mohammadha',
-    insurance: 'MEDICAID MASSACHUSETTS',
-    address: '12 Valley St. #310, EVERETT MA 02149',
-    dateOfBirth: '01/17/2014',
-    phone: '(857) 919-9232',
-    gender: 'Male',
-    nonAdmitReason: 'Other',
-    nonAdmitDate: '09/27/2017',
-    branch: 'Standards Home Care',
-  },
-  {
-    id: 'na-4',
-    mrn: '1015',
-    patientName: 'Ajufor, Veronica',
-    insurance: 'MEDICAID MASSACHUSETTS',
-    address: '50 Warren Street #324, PEABODY MA 01960',
-    dateOfBirth: '08/14/1950',
-    phone: '(781) 732-9006',
-    gender: 'Female',
-    nonAdmitReason: 'Redirected to alternate care facility',
-    nonAdmitDate: '08/02/2019',
-    branch: 'Standards Home Care',
-  },
-  {
-    id: 'na-5',
-    mrn: '1016',
-    patientName: 'Albert, Baby Boy',
-    insurance: 'BLUE CROSS BLUE SHIELD OF MASS',
-    address: '24 LEXINGTON ST, WOBURN MA 01801',
-    dateOfBirth: '08/16/2018',
-    phone: '(857) 318-2950',
-    gender: 'Male',
-    nonAdmitReason: 'Not a Provider',
-    nonAdmitDate: '08/29/2018',
-    branch: 'Standards Home Care',
-  },
-];
+const SAMPLE_NON_ADMITTED_PATIENTS: NonAdmittedPatient[] = [];
 
 export const NonAdmittedPatientsView: React.FC<NonAdmittedPatientsViewProps> = ({
   onBack,
@@ -321,7 +255,6 @@ export const NonAdmittedPatientsView: React.FC<NonAdmittedPatientsViewProps> = (
                   onChange={(e) => setSelectedBranch(e.target.value)}
                   className="bg-transparent text-xs font-semibold text-slate-700 focus:outline-none dark:text-slate-200 cursor-pointer"
                 >
-                  <option value="Standards Home Care">Standards Home Care</option>
                   <option value="All">All Branches</option>
                 </select>
               </div>

@@ -30,18 +30,7 @@ interface PastDueRecertItem {
   daysPastDue: number;
 }
 
-const SAMPLE_PAST_DUE_DATA: PastDueRecertItem[] = [
-  {
-    id: 'pd-1',
-    branch: 'Standards Home Care',
-    patientName: 'Deceus, Tyler',
-    mrn: '355',
-    userName: 'Nathalie Bernadeau RN',
-    status: 'Saved',
-    dueDate: '11/06/2026',
-    daysPastDue: 6,
-  },
-];
+const SAMPLE_PAST_DUE_DATA: PastDueRecertItem[] = [];
 
 export const PastDueRecertificationsReportView: React.FC<PastDueRecertificationsReportViewProps> = ({
   onBack,
@@ -49,7 +38,7 @@ export const PastDueRecertificationsReportView: React.FC<PastDueRecertifications
 }) => {
   const { organization } = useHealthcare();
 
-  const [selectedBranch, setSelectedBranch] = useState('Standards Home Care');
+  const [selectedBranch, setSelectedBranch] = useState('All');
   const [selectedPayer, setSelectedPayer] = useState('37 Items Selected');
   const [startDate, setStartDate] = useState('2026-09-09');
   const [endDate, setEndDate] = useState('2026-11-08');
@@ -205,7 +194,6 @@ export const PastDueRecertificationsReportView: React.FC<PastDueRecertifications
                   onChange={(e) => setSelectedBranch(e.target.value)}
                   className="bg-transparent text-xs font-semibold text-slate-700 focus:outline-none dark:text-slate-200 cursor-pointer"
                 >
-                  <option value="Standards Home Care">Standards Home Care</option>
                   <option value="All">All Branches</option>
                 </select>
               </div>

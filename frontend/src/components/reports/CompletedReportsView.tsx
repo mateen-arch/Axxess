@@ -289,7 +289,7 @@ export const CompletedReportsView: React.FC<CompletedReportsViewProps> = ({
   };
 
   return (
-    <div className="space-y-5 animate-fadeIn">
+    <div className="w-full min-w-0 max-w-full overflow-x-hidden space-y-5 px-3 py-4 sm:px-6 animate-fadeIn">
       {/* Toast Notification */}
       {toastMessage && (
         <div className="fixed top-5 right-5 z-50 flex items-center gap-2.5 px-4 py-3 rounded-xl bg-slate-900/95 text-white text-xs font-semibold shadow-2xl border border-slate-700 backdrop-blur-md animate-in fade-in slide-in-from-top-2">
@@ -299,7 +299,7 @@ export const CompletedReportsView: React.FC<CompletedReportsViewProps> = ({
       )}
 
       {/* 1. Header Segment (Consistent with Central Template) */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-1">
+      <div className="flex min-w-0 flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-pearl-200 bg-white/80 px-4 py-3 shadow-2xs dark:border-charcoal-700 dark:bg-charcoal-850/80">
         <div className="flex items-center gap-3">
           {onBack && (
             <button

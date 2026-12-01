@@ -17,7 +17,6 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
-import { INITIAL_PATIENT_ROWS, type PatientListItem } from './PatientListView';
 
 interface EditPatientPageProps {
   patientId: string;
@@ -56,71 +55,52 @@ export const EditPatientPage: React.FC<EditPatientPageProps> = ({
   const { organization, patients } = useHealthcare();
 
   // Find target patient
-  const targetPatient =
-    INITIAL_PATIENT_ROWS.find((p) => p.id === patientId || p.mrn === patientId) ||
-    patients.find((p) => p.id === patientId || p.mrn === patientId);
+  const targetPatient = patients.find((p) => p.id === patientId || p.mrn === patientId);
+  const targetPatientData = targetPatient as any;
 
   const [activeSection, setActiveSection] = useState<SectionId>('demographics');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // Form states prefilled based on screenshot and target patient
   const [firstName, setFirstName] = useState(
-    targetPatient ? targetPatient.firstName : 'Heather'
+    targetPatient ? targetPatient.firstName : ''
   );
   const [middleInitial, setMiddleInitial] = useState('');
   const [lastName, setLastName] = useState(
-    targetPatient ? targetPatient.lastName : 'Abuissa'
+    targetPatient ? targetPatient.lastName : ''
   );
   const [sex, setSex] = useState<'Female' | 'Male' | 'Other'>(
-    targetPatient && 'sex' in targetPatient ? (targetPatient.sex as any) : 'Female'
+    targetPatient && 'sex' in targetPatient ? (targetPatient.sex as any) : 'Other'
   );
-  const [dob, setDob] = useState(
-    targetPatient && 'dateOfBirth' in targetPatient ? targetPatient.dateOfBirth : '04/15/1964'
-  );
+  const [dob, setDob] = useState<string>(String(targetPatientData?.dateOfBirth ?? ''));
   const [ssn, setSsn] = useState('');
   const [ssnUnknown, setSsnUnknown] = useState(true);
   const [maritalStatus, setMaritalStatus] = useState('Single');
   const [mobilePhone, setMobilePhone] = useState(
-    targetPatient && 'phone' in targetPatient ? targetPatient.phone : '(351) 201-4985'
+    targetPatient && 'phone' in targetPatient ? targetPatient.phone : ''
   );
   const [alternatePhone, setAlternatePhone] = useState('');
 
   // Primary Address
-  const [addressLine1, setAddressLine1] = useState(
-    targetPatient && 'addressLine1' in targetPatient ? targetPatient.addressLine1 : '77 Sohier RD'
-  );
-  const [addressLine2, setAddressLine2] = useState(
-    targetPatient && 'addressLine2' in targetPatient && targetPatient.addressLine2 !== 'Not Available'
-      ? targetPatient.addressLine2
-      : 'Apt 2B'
-  );
-  const [zipCode, setZipCode] = useState(
-    targetPatient && 'zipCode' in targetPatient ? targetPatient.zipCode : '01915'
-  );
+  const [addressLine1, setAddressLine1] = useState<string>(String(targetPatientData?.addressLine1 ?? ''));
+  const [addressLine2, setAddressLine2] = useState<string>(String(targetPatientData?.addressLine2 === 'Not Available' ? '' : targetPatientData?.addressLine2 ?? ''));
+  const [zipCode, setZipCode] = useState<string>(String(targetPatientData?.zipCode ?? ''));
   const [zipPlus4, setZipPlus4] = useState('');
-  const [county, setCounty] = useState(
-    targetPatient && 'county' in targetPatient ? targetPatient.county : 'Essex County'
-  );
-  const [city, setCity] = useState(
-    targetPatient && 'city' in targetPatient ? targetPatient.city : 'BEVERLY'
-  );
-  const [stateVal, setStateVal] = useState('Massachusetts');
+  const [county, setCounty] = useState<string>(String(targetPatientData?.county ?? ''));
+  const [city, setCity] = useState<string>(String(targetPatientData?.city ?? ''));
+  const [stateVal, setStateVal] = useState('');
   const [sameMailingAddress, setSameMailingAddress] = useState(true);
-  const [mailingAddress1, setMailingAddress1] = useState('77 Sohier RD');
+  const [mailingAddress1, setMailingAddress1] = useState('');
 
   // Payers Section
-  const [primaryInsurance, setPrimaryInsurance] = useState(
-    targetPatient && 'insurance' in targetPatient ? targetPatient.insurance : 'COMMONWEALTH CARE ALLIANCE'
-  );
-  const [policyNumber, setPolicyNumber] = useState(
-    targetPatient && 'policyNumber' in targetPatient ? targetPatient.policyNumber : '36563446600'
-  );
+  const [primaryInsurance, setPrimaryInsurance] = useState<string>(String(targetPatientData?.insurance ?? ''));
+  const [policyNumber, setPolicyNumber] = useState<string>(String(targetPatientData?.policyNumber ?? ''));
 
   // Physicians Section
-  const [attendingPhysician, setAttendingPhysician] = useState('Dr. Robert O’Connor MD');
+  const [attendingPhysician, setAttendingPhysician] = useState('');
 
   // Pharmacy Section
-  const [pharmacy, setPharmacy] = useState('Walgreens Pharmacy #1032');
+  const [pharmacy, setPharmacy] = useState('');
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -202,7 +182,7 @@ export const EditPatientPage: React.FC<EditPatientPageProps> = ({
             </div>
             <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
               <span className="font-semibold text-slate-700 dark:text-slate-300">
-                MRN: {targetPatient?.mrn || '1061'} • {organization.name}
+                MRN: {targetPatient?.mrn || ''} • {organization.name}
               </span>
             </div>
           </div>
@@ -608,7 +588,7 @@ export const EditPatientPage: React.FC<EditPatientPageProps> = ({
                   Patient clinical profiles, emergency preparedness, and contact preferences are synchronized with the latest episode Plan of Care.
                 </p>
                 <div className="rounded-xl bg-pearl-50 p-4 text-xs text-slate-700 dark:bg-charcoal-700/60 dark:text-slate-200">
-                  <span className="font-bold">Verified on File:</span> Active records for patient {lastName}, {firstName} (MRN: {targetPatient?.mrn || '1061'}).
+                  <span className="font-bold">Verified on File:</span> Active records for patient {lastName}, {firstName} (MRN: {targetPatient?.mrn || ''}).
                 </div>
               </div>
             )}

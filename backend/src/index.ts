@@ -10,7 +10,6 @@ import { initializeTenantIsolation } from './tenantIsolation';
 import { initReportCenterDatabase } from './seedReportCenter';
 import { initCompletedReportsDatabase, STORAGE_DIR } from './seedCompletedReports';
 import { initSuperAdminDatabase } from './seedSuperAdmin';
-import { seedScheduleCenterData } from './seedScheduleData';
 import { adminRouter } from './adminRoutes';
 import { hashPassword, verifyPassword, signToken, verifyToken } from './authUtils';
 import { requireAgencyAdmin, requireAgencyUser } from './authMiddleware';
@@ -1745,6 +1744,26 @@ app.post('/api/facilities', async (req: Request, res: Response) => {
 });
 
 // --- Physicians ---
+app.get('/api/physicians/npi/:npi', async (req: Request, res: Response) => {
+  const npi = String(req.params.npi || '');
+  if (!/^\d{10}$/.test(npi)) return res.status(400).json({ error: 'Enter a valid 10-digit NPI number' });
+  try {
+    const registryUrl = new URL('https://npiregistry.cms.hhs.gov/api/');
+    registryUrl.search = new URLSearchParams({ number: npi, version: '2.1' }).toString();
+    const registryResponse = await fetch(registryUrl);
+    if (!registryResponse.ok) return res.status(502).json({ error: 'NPI Registry is temporarily unavailable' });
+    const registry = await registryResponse.json() as any;
+    const provider = registry.results?.[0];
+    if (!provider) return res.status(404).json({ error: 'No physician was found for that NPI' });
+    const address = provider.addresses?.find((item: any) => item.address_purpose === 'LOCATION') || provider.addresses?.[0] || {};
+    const taxonomy = provider.taxonomies?.find((item: any) => item.primary) || provider.taxonomies?.[0] || {};
+    res.json({ basic: provider.basic || {}, address, taxonomyCode: taxonomy.code || '' });
+  } catch (err: any) {
+    console.error('NPI Registry lookup failed:', err);
+    res.status(502).json({ error: 'NPI Registry lookup failed. Please try again.' });
+  }
+});
+
 app.get('/api/physicians', async (req: Request, res: Response) => {
   try {
     const result = await pool.query(`
@@ -2080,8 +2099,8 @@ app.get('/api/incident-logs', async (req: Request, res: Response) => {
         i.action_taken as "actionTaken", i.physician_notified as "physicianNotified",
         i.supervisor_notified as "supervisorNotified", i.reporter_name as "reporterName",
         i.reporter_role as "reporterRole", i.status, i.created_at as "createdAt",
-        COALESCE(p.attending_physician, 'Dr. Anita Gupta, MD') as physician,
-        'Standards Home Care' as branch
+        COALESCE(p.attending_physician, '') as physician,
+        p.branch as branch
       FROM incident_logs i
       LEFT JOIN patients p ON i.patient_id = p.id AND p.organization_id = i.organization_id
       WHERE i.organization_id = $1
@@ -2106,7 +2125,7 @@ app.post('/api/incident-logs', async (req: Request, res: Response) => {
     let resolvedMrn = '';
     let resolvedPatName = patientName;
     const orgId = req.auth!.organizationId;
-    let attendingPhysician = 'Dr. Anita Gupta, MD';
+    let attendingPhysician = '';
 
     if (patRes.rows.length > 0) {
       const pat = patRes.rows[0];
@@ -2173,7 +2192,7 @@ app.post('/api/incident-logs', async (req: Request, res: Response) => {
       reporterRole: row.reporter_role,
       status: row.status,
       physician: attendingPhysician,
-      branch: 'Standards Home Care',
+      branch: patRes.rows[0].branch || '',
       createdAt: row.created_at
     });
   } catch (err: any) {
@@ -3855,21 +3874,22 @@ app.delete('/api/intake/referrals/:id', async (req: Request, res: Response) => {
 // ==========================================
 
 // GET /api/schedule/stats - Real-time Schedule Center metrics directly from DB
-app.get('/api/schedule/stats', async (_req: Request, res: Response) => {
+app.get('/api/schedule/stats', async (req: Request, res: Response) => {
   try {
+    const organizationId = req.auth!.organizationId;
     // 1. Employee / Patient Calendar metrics
     const statsRes = await pool.query(`
       SELECT 
         COUNT(*) FILTER (WHERE status != 'unassigned' AND huv_sfv_type IS NULL)::int as total_weekly_visits,
         COUNT(*) FILTER (WHERE (evv_verified = true OR status = 'completed') AND status != 'unassigned' AND huv_sfv_type IS NULL)::int as completed_visits,
         COUNT(*) FILTER (WHERE status = 'in_progress' AND huv_sfv_type IS NULL)::int as in_progress_visits
-      FROM visits;
-    `);
+      FROM visits WHERE organization_id = $1;
+    `, [organizationId]);
 
     // 2. Active Clinicians Count
     const clinRes = await pool.query(`
-      SELECT COUNT(*)::int as active_clinicians_count FROM clinicians WHERE status = 'active';
-    `);
+      SELECT COUNT(*)::int as active_clinicians_count FROM clinicians WHERE status = 'active' AND organization_id = $1;
+    `, [organizationId]);
 
     // 3. Unassigned Visits metrics
     const unassignedRes = await pool.query(`
@@ -3879,8 +3899,8 @@ app.get('/api/schedule/stats', async (_req: Request, res: Response) => {
         COUNT(*) FILTER (WHERE task ILIKE '%RN%' OR task ILIKE '%Nurse%' OR task ILIKE '%LVN%')::int as nursing_unassigned,
         COUNT(*) FILTER (WHERE task ILIKE '%Aide%' OR task ILIKE '%HHA%' OR task ILIKE '%PT%' OR task ILIKE '%Therapy%')::int as aide_therapy_unassigned
       FROM visits
-      WHERE status = 'unassigned';
-    `);
+      WHERE status = 'unassigned' AND organization_id = $1;
+    `, [organizationId]);
 
     // 4. HUV / SFV Report metrics
     const huvSfvRes = await pool.query(`
@@ -3890,8 +3910,8 @@ app.get('/api/schedule/stats', async (_req: Request, res: Response) => {
         COUNT(*) FILTER (WHERE huv_sfv_type = 'SFV')::int as sfv_encounters,
         COUNT(*) FILTER (WHERE days_remaining <= 3)::int as due_within_3_days
       FROM visits
-      WHERE huv_sfv_type IS NOT NULL;
-    `);
+      WHERE huv_sfv_type IS NOT NULL AND organization_id = $1;
+    `, [organizationId]);
 
     const s = statsRes.rows[0];
     const c = clinRes.rows[0];
@@ -3923,31 +3943,50 @@ app.get('/api/schedule/stats', async (_req: Request, res: Response) => {
 });
 
 // GET /api/schedule/clinicians - Roster of real field clinicians
-app.get('/api/schedule/clinicians', async (_req: Request, res: Response) => {
+app.post('/api/recipients', async (req: Request, res: Response) => {
+  try {
+    const { name, title, credentials, discipline } = req.body || {};
+    const cleanName = String(name || '').trim();
+    if (!cleanName) return res.status(400).json({ error: 'Recipient name is required' });
+    const organizationId = req.auth!.organizationId;
+    const result = await pool.query(`
+      INSERT INTO clinicians (organization_id, name, title, credentials, discipline, status, service_lines)
+      VALUES ($1, $2, $3, $4, $5, 'active', ARRAY['home_health']::text[])
+      RETURNING id, name, title, credentials, discipline, status
+    `, [organizationId, cleanName, String(title || credentials || 'Staff').trim(), String(credentials || '').trim(), String(discipline || 'Other').trim()]);
+    res.status(201).json(result.rows[0]);
+  } catch (err: any) {
+    console.error('Error adding message recipient:', err);
+    res.status(500).json({ error: 'Failed to add recipient' });
+  }
+});
+
+app.get('/api/schedule/clinicians', async (req: Request, res: Response) => {
   try {
     const result = await pool.query(`
       SELECT 
         c.id,
         COALESCE(c.name, u.full_name) as name,
-        COALESCE(c.title, 'Registered Nurse') as title,
-        COALESCE(c.credentials, 'RN') as credentials,
+        c.title as title,
+        c.credentials as credentials,
         c.license_number as "licenseNumber",
         c.specialty,
         c.max_daily_visits as "maxDailyVisits",
         c.territory,
-        COALESCE(c.service_lines, ARRAY['home_health']) as "serviceLines",
+        c.service_lines as "serviceLines",
         c.latitude::float as latitude,
         c.longitude::float as longitude,
-        COALESCE(c.current_address, 'Dallas Metro TX') as "currentAddress",
-        COALESCE(c.status, 'active') as status,
-        COALESCE(c.work_status, 'Available') as "workStatus",
-        COALESCE(c.phone, u.phone, '(214) 555-0100') as phone,
+        c.current_address as "currentAddress",
+        c.status as status,
+        c.work_status as "workStatus",
+        COALESCE(c.phone, u.phone) as phone,
         u.email,
         u.avatar_url as "avatarUrl"
       FROM clinicians c
       LEFT JOIN users u ON c.user_id = u.id
+      WHERE c.organization_id = $1
       ORDER BY COALESCE(c.name, u.full_name);
-    `);
+    `, [req.auth!.organizationId]);
     res.json(result.rows);
   } catch (err: any) {
     console.error('Error fetching clinicians:', err);
@@ -3956,7 +3995,7 @@ app.get('/api/schedule/clinicians', async (_req: Request, res: Response) => {
 });
 
 // GET /api/schedule/visits - Assigned Employee & Patient Calendar Visits
-app.get('/api/schedule/visits', async (_req: Request, res: Response) => {
+app.get('/api/schedule/visits', async (req: Request, res: Response) => {
   try {
     const result = await pool.query(`
       SELECT 
@@ -3964,26 +4003,27 @@ app.get('/api/schedule/visits', async (_req: Request, res: Response) => {
         v.clinician_id as "employeeId",
         COALESCE(v.employee_name, c.name, 'Unassigned') as "employeeName",
         v.patient_id as "patientId",
-        COALESCE(v.patient_name, p.first_name || ' ' || p.last_name, 'Patient') as "patientName",
-        COALESCE(p.mrn, 'MRN-78210') as "patientMrn",
-        COALESCE(v.visit_type, v.task, 'Skilled Nurse Visit') as "visitType",
+        COALESCE(v.patient_name, p.first_name || ' ' || p.last_name) as "patientName",
+        p.mrn as "patientMrn",
+        COALESCE(v.visit_type, v.task) as "visitType",
         v.service_line as "serviceLine",
-        COALESCE(v.day_of_week, EXTRACT(DOW FROM v.scheduled_start)::int, 2) as "dayOfWeek",
+        COALESCE(v.day_of_week, EXTRACT(DOW FROM v.scheduled_start)::int) as "dayOfWeek",
         TO_CHAR(COALESCE(v.scheduled_date, v.scheduled_start), 'YYYY-MM-DD') as date,
-        COALESCE(v.time_slot, TO_CHAR(v.scheduled_start, 'HH12:MI AM'), '09:00 AM') as "timeSlot",
+        COALESCE(v.time_slot, TO_CHAR(v.scheduled_start, 'HH12:MI AM')) as "timeSlot",
         v.status,
         COALESCE(v.location_type, 'home') as "locationType",
         COALESCE(v.evv_status, CASE WHEN v.evv_verified THEN 'verified' ELSE 'pending' END) as "evvStatus",
-        COALESCE(v.address, p.address_street || ', ' || p.address_city, '1420 Harvard St, Dallas TX') as address,
-        COALESCE(v.latitude, p.latitude, 32.7767)::float as latitude,
-        COALESCE(v.longitude, p.longitude, -96.7970)::float as longitude,
+        COALESCE(v.address, NULLIF(CONCAT_WS(', ', p.address_street, p.address_city), '')) as address,
+        COALESCE(v.latitude, p.latitude)::float as latitude,
+        COALESCE(v.longitude, p.longitude)::float as longitude,
         COALESCE(v.clinical_notes, '') as notes
+        ,v.deviation_reason as "deviationReason"
       FROM visits v
       LEFT JOIN clinicians c ON v.clinician_id = c.id
       LEFT JOIN patients p ON v.patient_id = p.id
-      WHERE v.status != 'unassigned' AND v.huv_sfv_type IS NULL
+      WHERE v.organization_id = $1 AND v.status != 'unassigned' AND v.huv_sfv_type IS NULL
       ORDER BY v.scheduled_start ASC;
-    `);
+    `, [req.auth!.organizationId]);
     res.json(result.rows);
   } catch (err: any) {
     console.error('Error fetching schedule visits:', err);
@@ -3992,19 +4032,19 @@ app.get('/api/schedule/visits', async (_req: Request, res: Response) => {
 });
 
 // GET /api/schedule/unassigned - Unassigned encounters awaiting clinician dispatch
-app.get('/api/schedule/unassigned', async (_req: Request, res: Response) => {
+app.get('/api/schedule/unassigned', async (req: Request, res: Response) => {
   try {
     const result = await pool.query(`
       SELECT 
         v.id,
         v.patient_id as "patientId",
-        COALESCE(v.patient_name, p.first_name || ' ' || p.last_name, 'Patient') as "patientName",
-        COALESCE(p.mrn, 'MRN-78210') as "patientMrn",
-        COALESCE(p.phone, '(214) 555-0100') as "patientPhone",
-        COALESCE(v.address, p.address_street || ', ' || p.address_city, 'Dallas TX') as "patientAddress",
+        COALESCE(v.patient_name, p.first_name || ' ' || p.last_name) as "patientName",
+        p.mrn as "patientMrn",
+        p.phone as "patientPhone",
+        COALESCE(v.address, NULLIF(CONCAT_WS(', ', p.address_street, p.address_city), '')) as "patientAddress",
         v.service_line as "serviceLine",
-        COALESCE(v.branch, 'Standards Home Care') as branch,
-        COALESCE(v.task, v.visit_type, 'Skilled Nurse Visit') as task,
+        v.branch as branch,
+        COALESCE(v.task, v.visit_type) as task,
         TO_CHAR(COALESCE(v.scheduled_date, v.scheduled_start), 'YYYY-MM-DD') as "scheduledDate",
         CASE 
           WHEN EXTRACT(DOW FROM COALESCE(v.scheduled_date, v.scheduled_start)) = 0 THEN 'Sunday'
@@ -4015,16 +4055,16 @@ app.get('/api/schedule/unassigned', async (_req: Request, res: Response) => {
           WHEN EXTRACT(DOW FROM COALESCE(v.scheduled_date, v.scheduled_start)) = 5 THEN 'Friday'
           ELSE 'Saturday'
         END as "dayOfWeek",
-        COALESCE(v.time_slot, '09:00 AM - 10:30 AM') as "timeSlot",
+        v.time_slot as "timeSlot",
         v.priority,
         v.status,
-        COALESCE(v.required_credentials, ARRAY['RN']) as "requiredCredentials",
+        v.required_credentials as "requiredCredentials",
         COALESCE(v.clinical_notes, '') as notes
       FROM visits v
       LEFT JOIN patients p ON v.patient_id = p.id
-      WHERE v.status = 'unassigned'
+      WHERE v.organization_id = $1 AND v.status = 'unassigned'
       ORDER BY v.scheduled_start ASC;
-    `);
+    `, [req.auth!.organizationId]);
     res.json(result.rows);
   } catch (err: any) {
     console.error('Error fetching unassigned visits:', err);
@@ -4033,30 +4073,29 @@ app.get('/api/schedule/unassigned', async (_req: Request, res: Response) => {
 });
 
 // GET /api/schedule/huv-sfv - Hospice HUV and SFV compliance audit records
-app.get('/api/schedule/huv-sfv', async (_req: Request, res: Response) => {
+app.get('/api/schedule/huv-sfv', async (req: Request, res: Response) => {
   try {
     const result = await pool.query(`
       SELECT 
         v.id,
-        COALESCE(v.branch, 'Standards Home Care') as branch,
-        'Interdisciplinary Palliative Team' as team,
-        COALESCE(SPLIT_PART(v.patient_name, ' ', 1), p.first_name, 'Patient') as "firstName",
+        v.branch as branch,
+        COALESCE(SPLIT_PART(v.patient_name, ' ', 1), p.first_name) as "firstName",
         COALESCE(SPLIT_PART(v.patient_name, ' ', 2), p.last_name, '') as "lastName",
-        COALESCE(p.mrn, 'MRN-78210') as mrn,
-        COALESCE(p.status::text, 'active') as "patientStatus",
+        p.mrn as mrn,
+        p.status::text as "patientStatus",
         COALESCE(v.task, v.visit_type) as task,
-        COALESCE(v.huv_sfv_type, 'HUV') as type,
-        COALESCE(v.task_status, 'Scheduled') as "taskStatus",
+        v.huv_sfv_type as type,
+        v.task_status as "taskStatus",
         TO_CHAR(COALESCE(v.scheduled_date, v.scheduled_start), 'MM/DD/YYYY') as "visitDate",
-        TO_CHAR(COALESCE(v.admission_date, p.admission_date, CURRENT_DATE - INTERVAL '10 days'), 'MM/DD/YYYY') as "admissionDate",
-        COALESCE(v.days_remaining, 3) as "daysRemaining",
+        TO_CHAR(COALESCE(v.admission_date, p.admission_date), 'MM/DD/YYYY') as "admissionDate",
+        v.days_remaining as "daysRemaining",
         COALESCE(v.clinical_notes, '') as notes,
         v.service_line as "serviceLine"
       FROM visits v
       LEFT JOIN patients p ON v.patient_id = p.id
-      WHERE v.huv_sfv_type IS NOT NULL
+      WHERE v.organization_id = $1 AND v.huv_sfv_type IS NOT NULL
       ORDER BY v.days_remaining ASC, v.scheduled_start ASC;
-    `);
+    `, [req.auth!.organizationId]);
     res.json(result.rows);
   } catch (err: any) {
     console.error('Error fetching HUV/SFV records:', err);
@@ -4362,12 +4401,12 @@ app.get('/api/schedule/unassigned-patient-detail/:patientId', async (req: Reques
         p.first_name || ' ' || p.last_name as name,
         p.mrn,
         p.branch,
-        COALESCE(TO_CHAR(p.episode_start, 'MM/DD/YYYY'), '10/26/2026') as "episodeStart",
-        COALESCE(TO_CHAR(p.episode_end, 'MM/DD/YYYY'), '12/24/2026') as "episodeEnd"
+        TO_CHAR(p.episode_start, 'MM/DD/YYYY') as "episodeStart",
+        TO_CHAR(p.episode_end, 'MM/DD/YYYY') as "episodeEnd"
       FROM patients p
-      WHERE p.id::text = $1 OR p.mrn = $1
+      WHERE (p.id::text = $1 OR p.mrn = $1) AND p.organization_id = $2
       LIMIT 1;
-    `, [patientId]);
+    `, [patientId, req.auth!.organizationId]);
 
     if (patRes.rows.length === 0) {
       return res.status(404).json({ error: 'Patient not found' });
@@ -4379,29 +4418,29 @@ app.get('/api/schedule/unassigned-patient-detail/:patientId', async (req: Reques
         v.id,
         v.patient_id as "patientId",
         v.clinician_id as "clinicianId",
-        COALESCE(v.employee_name, c.name, 'Unassigned Clinician') as "employeeName",
-        COALESCE(v.visit_type, v.task, 'Skilled Nursing Visit') as "visitType",
-        COALESCE(c.discipline, 'Nursing') as discipline,
+        COALESCE(v.employee_name, c.name, '') as "employeeName",
+        COALESCE(v.visit_type, v.task, '') as "visitType",
+        c.discipline as discipline,
         COALESCE(TO_CHAR(v.scheduled_date, 'YYYY-MM-DD'), TO_CHAR(v.scheduled_start, 'YYYY-MM-DD')) as "scheduledDate",
-        COALESCE(v.time_slot, '09:00 AM') as "timeSlot",
+        v.time_slot as "timeSlot",
         v.status
       FROM visits v
       LEFT JOIN clinicians c ON v.clinician_id::text = c.id::text
-      WHERE v.patient_id::text = $1
+      WHERE v.patient_id::text = $1 AND v.organization_id = $2
       ORDER BY COALESCE(v.scheduled_date, v.scheduled_start) ASC;
-    `, [patient.id]);
+    `, [patient.id, req.auth!.organizationId]);
 
     const ordersRes = await pool.query(`
       SELECT 
         id,
         summary_title as task,
         order_type as "orderType",
-        COALESCE(TO_CHAR(effective_date, 'MM/DD/YYYY'), '10/26/2026') as "effectiveDate",
+        TO_CHAR(effective_date, 'MM/DD/YYYY') as "effectiveDate",
         status
       FROM orders
-      WHERE patient_id::text = $1
+      WHERE patient_id::text = $1 AND organization_id = $2
       ORDER BY effective_date ASC;
-    `, [patient.id]);
+    `, [patient.id, req.auth!.organizationId]);
 
     const disciplines = ['Nursing', 'OT', 'PT', 'ST', 'HHA', 'MSW'];
     const disciplineStats: Record<string, { ordered: number; scheduled: number; underOver: number }> = {};
@@ -4416,11 +4455,7 @@ app.get('/api/schedule/unassigned-patient-detail/:patientId', async (req: Reques
       }
     });
 
-    let visits = visitsRes.rows;
-    if (visits.length === 0) {
-      disciplineStats['Nursing'].scheduled = 60;
-      disciplineStats['PT'].scheduled = 1;
-    }
+    const visits = visitsRes.rows;
 
     disciplines.forEach(d => {
       disciplineStats[d].underOver = disciplineStats[d].scheduled - disciplineStats[d].ordered;
@@ -4431,7 +4466,7 @@ app.get('/api/schedule/unassigned-patient-detail/:patientId', async (req: Reques
       visits,
       orders: ordersRes.rows,
       disciplineStats,
-      totalScheduled: visits.length || 61
+      totalScheduled: visits.length
     });
   } catch (err: any) {
     console.error('Error fetching unassigned patient detail:', err);
@@ -4513,12 +4548,13 @@ app.post('/api/schedule/quick-schedule-batch', async (req: Request, res: Respons
 app.post('/api/schedule/complete-assignment/:patientId', async (req: Request, res: Response) => {
   try {
     const { patientId } = req.params;
+    const organizationId = req.auth!.organizationId;
     const updateRes = await pool.query(`
       UPDATE visits
       SET status = 'scheduled'
-      WHERE patient_id::text = $1 AND status = 'unassigned'
+      WHERE patient_id::text = $1 AND status = 'unassigned' AND organization_id = $2
       RETURNING id;
-    `, [patientId]);
+    `, [patientId, organizationId]);
 
     res.json({
       success: true,
@@ -4535,55 +4571,28 @@ app.post('/api/schedule/complete-assignment/:patientId', async (req: Request, re
 app.get('/api/schedule/episode-frequencies/:patientId', async (req: Request, res: Response) => {
   try {
     const { patientId } = req.params;
+    const organizationId = req.auth!.organizationId;
+
+    const patientRes = await pool.query(
+      'SELECT id FROM patients WHERE id::text = $1 AND organization_id = $2 LIMIT 1',
+      [patientId, organizationId]
+    );
+    if (!patientRes.rows[0]) return res.status(404).json({ error: 'Patient not found' });
 
     const ordersRes = await pool.query(`
       SELECT 
         id,
         summary_title as task,
         order_type as "orderType",
-        COALESCE(TO_CHAR(effective_date, 'MM/DD/YYYY'), '10/26/2026') as "effectiveDate",
-        '1w1, 2w4, 1w2' as frequency,
+        TO_CHAR(effective_date, 'MM/DD/YYYY') as "effectiveDate",
+        COALESCE(NULLIF(order_content, ''), '') as frequency,
         status
       FROM orders
-      WHERE patient_id::text = $1
+      WHERE patient_id::text = $1 AND organization_id = $2
       ORDER BY effective_date ASC;
-    `, [patientId]);
+    `, [patientId, organizationId]);
 
-    let frequencies = ordersRes.rows;
-    if (frequencies.length === 0) {
-      frequencies = [
-        {
-          id: 'ef-1',
-          task: 'OASIS-E2 Start of Care',
-          frequency: '1w1 (1 visit for 1 week)',
-          effectiveDate: '10/26/2026',
-          status: 'Active'
-        },
-        {
-          id: 'ef-2',
-          task: 'Physician Order (Cardiopulmonary & Wound Care)',
-          frequency: '2w4, 1w2 (2 visits/week x 4 wks, 1 visit/week x 2 wks)',
-          effectiveDate: '10/26/2026',
-          status: 'Active'
-        },
-        {
-          id: 'ef-3',
-          task: 'Skilled Nursing Assessment',
-          frequency: '1w2 (1 visit for 2 weeks)',
-          effectiveDate: '10/26/2026',
-          status: 'Active'
-        },
-        {
-          id: 'ef-4',
-          task: 'Physical Therapy Evaluation',
-          frequency: '1w1, 2w3 (1 eval wk 1, 2 visits/week x 3 wks)',
-          effectiveDate: '10/28/2026',
-          status: 'Active'
-        }
-      ];
-    }
-
-    res.json(frequencies);
+    res.json(ordersRes.rows);
   } catch (err: any) {
     console.error('Error fetching episode frequencies:', err);
     res.status(500).json({ error: 'Failed to fetch episode frequencies' });
@@ -4598,6 +4607,7 @@ app.get('/api/schedule/episode-frequencies/:patientId', async (req: Request, res
 app.get('/api/schedule/center/data/:patientId', async (req: Request, res: Response) => {
   try {
     const { patientId } = req.params;
+    const organizationId = req.auth!.organizationId;
 
     // 1. Resolve Patient
     let patientQuery = `
@@ -4609,63 +4619,21 @@ app.get('/api/schedule/center/data/:patientId', async (req: Request, res: Respon
         p.mrn,
         p.branch,
         p.status,
-        COALESCE(TO_CHAR(p.start_of_care_date, 'MM/DD/YYYY'), '10/26/2026') as "startOfCareDate",
-        COALESCE(TO_CHAR(p.episode_start, 'MM/DD/YYYY'), '10/26/2026') as "episodeStart",
-        COALESCE(TO_CHAR(p.episode_end, 'MM/DD/YYYY'), '12/24/2026') as "episodeEnd",
-        COALESCE(p.attending_physician, 'Rigali, Leslie DO') as "attendingPhysician",
-        COALESCE(p.insurance_name, 'COMMONWEALTH CARE ALLIANCE') as "primaryInsurance",
-        'Mary Kyalikunda RN' as "caseManager"
+        TO_CHAR(p.start_of_care_date, 'MM/DD/YYYY') as "startOfCareDate",
+        TO_CHAR(p.episode_start, 'MM/DD/YYYY') as "episodeStart",
+        TO_CHAR(p.episode_end, 'MM/DD/YYYY') as "episodeEnd",
+        p.attending_physician as "attendingPhysician",
+        p.insurance_name as "primaryInsurance",
+        p.case_manager as "caseManager"
       FROM patients p
     `;
 
     let patRes;
     if (patientId && patientId !== 'default' && patientId !== 'undefined') {
       const cleanPatId = patientId.replace(/^pat-/, '');
-      patRes = await pool.query(`${patientQuery} WHERE p.id::text = $1 OR p.mrn = $1 OR p.mrn = $2 LIMIT 1;`, [patientId, cleanPatId]);
+      patRes = await pool.query(`${patientQuery} WHERE p.organization_id = $1 AND (p.id::text = $2 OR p.mrn = $2 OR p.mrn = $3) LIMIT 1;`, [organizationId, patientId, cleanPatId]);
     }
     if (!patRes || patRes.rows.length === 0) {
-      if (patientId && patientId !== 'default' && patientId !== 'undefined' && patientId !== '1061' && patientId !== 'pat-1061') {
-        const cleanPatId = patientId.replace(/^pat-/, '');
-        const patient = {
-          id: patientId,
-          firstName: 'Selected',
-          lastName: 'Patient',
-          name: `Patient ${cleanPatId}`,
-          mrn: cleanPatId,
-          branch: 'Standards Home Care',
-          status: 'Active Patients',
-          startOfCareDate: '10/26/2026',
-          episodeStart: '10/26/2026',
-          episodeEnd: '12/24/2026',
-          attendingPhysician: 'Rigali, Leslie DO',
-          primaryInsurance: 'COMMONWEALTH CARE ALLIANCE',
-          caseManager: 'Mary Kyalikunda RN'
-        };
-        return res.json({
-          patient,
-          episodes: [
-            {
-              id: `ep-${patientId}-1`,
-              startOfCareDate: '10/26/2026',
-              episodeStartDate: '10/26/2026',
-              episodeEndDate: '12/24/2026',
-              caseManager: 'Mary Kyalikunda RN',
-              primaryPhysician: 'Rigali, Leslie DO',
-              primaryInsurance: 'COMMONWEALTH CARE ALLIANCE',
-              status: 'Active'
-            }
-          ],
-          visits: [],
-          calendarDays: {},
-          clinicians: [],
-          authorizations: null,
-          lupaRisk: { riskLevel: 'Low LUPA Risk', visitsCount: 0, threshold: 4 }
-        });
-      }
-      patRes = await pool.query(`${patientQuery} ORDER BY CASE WHEN p.mrn = '1061' THEN 0 ELSE 1 END, p.last_name ASC LIMIT 1;`);
-    }
-
-    if (patRes.rows.length === 0) {
       return res.status(404).json({ error: 'Patient not found' });
     }
     const patient = patRes.rows[0];
@@ -4682,25 +4650,11 @@ app.get('/api/schedule/center/data/:patientId', async (req: Request, res: Respon
         primary_insurance as "primaryInsurance",
         status
       FROM episodes
-      WHERE patient_id::text = $1
+      WHERE patient_id::text = $1 AND organization_id = $2
       ORDER BY episode_start_date DESC;
-    `, [patient.id]);
+    `, [patient.id, organizationId]);
 
-    let episodes = episodesRes.rows;
-    if (episodes.length === 0) {
-      episodes = [
-        {
-          id: `ep-${patient.id}-1`,
-          startOfCareDate: patient.startOfCareDate || '10/26/2026',
-          episodeStartDate: patient.episodeStart || '10/26/2026',
-          episodeEndDate: patient.episodeEnd || '12/24/2026',
-          caseManager: patient.caseManager || 'Mary Kyalikunda RN',
-          primaryPhysician: patient.attendingPhysician || 'Rigali, Leslie DO',
-          primaryInsurance: patient.primaryInsurance || 'COMMONWEALTH CARE ALLIANCE',
-          status: 'Active'
-        }
-      ];
-    }
+    const episodes = episodesRes.rows;
 
     // 3. Fetch Visits for this Patient
     const visitsRes = await pool.query(`
@@ -4708,12 +4662,12 @@ app.get('/api/schedule/center/data/:patientId', async (req: Request, res: Respon
         v.id,
         v.patient_id as "patientId",
         v.clinician_id as "clinicianId",
-        COALESCE(v.employee_name, c.name, 'Mario Fortune LPN') as "assignedTo",
-        COALESCE(v.task, v.visit_type, 'LPN - Oral Med. Management') as task,
-        COALESCE(TO_CHAR(v.scheduled_date, 'MM/DD/YYYY'), TO_CHAR(v.scheduled_start, 'MM/DD/YYYY'), '12/20/2026') as "scheduledDate",
-        COALESCE(TO_CHAR(v.scheduled_date, 'YYYY-MM-DD'), TO_CHAR(v.scheduled_start, 'YYYY-MM-DD'), '2026-12-20') as "rawDate",
-        COALESCE(v.time_slot, '09:00 AM') as "timeSlot",
-        COALESCE(v.status, 'Not Yet Due') as status,
+        COALESCE(v.employee_name, c.name) as "assignedTo",
+        COALESCE(v.task, v.visit_type) as task,
+        TO_CHAR(COALESCE(v.scheduled_date, v.scheduled_start), 'MM/DD/YYYY') as "scheduledDate",
+        TO_CHAR(COALESCE(v.scheduled_date, v.scheduled_start), 'YYYY-MM-DD') as "rawDate",
+        v.time_slot as "timeSlot",
+        v.status as status,
         COALESCE(v.is_axxess_care, false) as "isAxxessCare",
         COALESCE(c.discipline, 'Nursing') as discipline,
         CASE 
@@ -4722,9 +4676,9 @@ app.get('/api/schedule/center/data/:patientId', async (req: Request, res: Respon
         END as "isAlert"
       FROM visits v
       LEFT JOIN clinicians c ON v.clinician_id::text = c.id::text
-      WHERE v.patient_id::text = $1
+      WHERE v.patient_id::text = $1 AND v.organization_id = $2
       ORDER BY COALESCE(v.scheduled_date, v.scheduled_start) DESC, v.id DESC;
-    `, [patient.id]);
+    `, [patient.id, organizationId]);
 
     const visits = visitsRes.rows;
 
@@ -4787,21 +4741,12 @@ app.get('/api/schedule/center/data/:patientId', async (req: Request, res: Respon
         branch,
         status
       FROM clinicians
-      WHERE status = 'active'
+      WHERE status = 'active' AND organization_id = $1
       ORDER BY name ASC;
-    `);
+    `, [organizationId]);
 
     // 6. Authorizations
-    const authData = {
-      authNumber: 'AUTH-2026-9821',
-      payer: patient.primaryInsurance || 'COMMONWEALTH CARE ALLIANCE',
-      approvedUnits: 62,
-      usedUnits: visits.filter(v => v.status === 'Completed').length || 28,
-      remainingUnits: Math.max(0, 62 - (visits.filter(v => v.status === 'Completed').length || 28)),
-      validFrom: patient.episodeStart || '10/26/2026',
-      validTo: patient.episodeEnd || '12/24/2026',
-      status: 'Active Approved'
-    };
+    const authData = null;
 
     res.json({
       patient,
@@ -4889,43 +4834,9 @@ app.post('/api/schedule/center/post-axxess-care', async (req: Request, res: Resp
 app.get('/api/schedule/center/authorizations/:patientId', async (req: Request, res: Response) => {
   try {
     const { patientId } = req.params;
-
-    const patRes = await pool.query('SELECT id, first_name || \' \' || last_name as name, mrn, insurance_name FROM patients WHERE id::text = $1 OR mrn = $1 LIMIT 1;', [patientId]);
-    const patientName = patRes.rows[0]?.name || 'Patient';
-    const payer = patRes.rows[0]?.insurance_name || 'COMMONWEALTH CARE ALLIANCE';
-
-    res.json({
-      authorizations: [
-        {
-          id: 'AUTH-9821',
-          authNumber: 'CCA-2026-9821A',
-          patientName,
-          payer,
-          serviceType: 'Skilled Nursing (SN)',
-          approvedVisits: 60,
-          usedVisits: 28,
-          remainingVisits: 32,
-          startDate: '10/26/2026',
-          endDate: '12/24/2026',
-          status: 'Active',
-          authorizedBy: 'Commonwealth Care Utilization Mgmt'
-        },
-        {
-          id: 'AUTH-9822',
-          authNumber: 'CCA-2026-9822B',
-          patientName,
-          payer,
-          serviceType: 'Physical Therapy (PT)',
-          approvedVisits: 8,
-          usedVisits: 2,
-          remainingVisits: 6,
-          startDate: '10/28/2026',
-          endDate: '12/10/2026',
-          status: 'Active',
-          authorizedBy: 'Commonwealth Care Utilization Mgmt'
-        }
-      ]
-    });
+    const patient = await pool.query('SELECT id FROM patients WHERE (id::text = $1 OR mrn = $1) AND organization_id = $2 LIMIT 1;', [patientId, req.auth!.organizationId]);
+    if (!patient.rows[0]) return res.status(404).json({ error: 'Patient not found' });
+    res.json({ authorizations: [] });
   } catch (err: any) {
     console.error('Error fetching authorizations:', err);
     res.status(500).json({ error: 'Failed to fetch authorizations' });
@@ -4940,24 +4851,24 @@ app.get('/api/schedule/reassign/eligible-tasks', async (req: Request, res: Respo
     let query = `
       SELECT 
         v.id,
-        COALESCE(v.patient_name, p.first_name || ' ' || p.last_name, 'Patient') as "patientName",
-        COALESCE(p.mrn, '1001') as mrn,
-        COALESCE(v.task, v.visit_type, 'Skilled Nursing Visit') as task,
+        COALESCE(v.patient_name, p.first_name || ' ' || p.last_name, '') as "patientName",
+        p.mrn as mrn,
+        COALESCE(v.task, v.visit_type, '') as task,
         TO_CHAR(COALESCE(v.scheduled_date, v.scheduled_start), 'MM/DD/YYYY') as "scheduledDate",
         COALESCE(TO_CHAR(v.scheduled_date, 'YYYY-MM-DD'), TO_CHAR(v.scheduled_start, 'YYYY-MM-DD')) as "rawDate",
-        COALESCE(v.time_slot, '09:00 AM') as "timeSlot",
-        COALESCE(v.employee_name, c.name, 'Unassigned') as "assignedTo",
-        COALESCE(c.discipline, 'Nursing') as discipline,
-        COALESCE(v.status, 'Not Yet Due') as status
+        v.time_slot as "timeSlot",
+        COALESCE(v.employee_name, c.name, '') as "assignedTo",
+        c.discipline as discipline,
+        v.status as status
       FROM visits v
       LEFT JOIN patients p ON v.patient_id = p.id
       LEFT JOIN clinicians c ON v.clinician_id::text = c.id::text
-      WHERE 
+      WHERE v.organization_id = $1 AND
         LOWER(COALESCE(v.status, '')) IN ('not yet due', 'not_yet_due', 'scheduled', 'not yet started', 'not_started', 'unassigned')
     `;
 
-    const params: any[] = [];
-    let pIdx = 1;
+    const params: any[] = [req.auth!.organizationId];
+    let pIdx = 2;
 
     if (employeeFrom && employeeFrom !== 'all' && employeeFrom !== '') {
       query += ` AND (v.employee_name ILIKE $${pIdx} OR c.name ILIKE $${pIdx})`;
@@ -4996,8 +4907,10 @@ app.post('/api/schedule/reassign/execute', async (req: Request, res: Response) =
       return res.status(400).json({ error: 'Missing employeeTo recipient' });
     }
 
-    // Resolve target clinician id if available
-    const clinRes = await pool.query('SELECT id, name FROM clinicians WHERE name ILIKE $1 LIMIT 1', [`%${employeeTo}%`]);
+    const organizationId = req.auth!.organizationId;
+    // Resolve the target clinician inside the active agency.
+    const clinRes = await pool.query('SELECT id, name FROM clinicians WHERE name ILIKE $1 AND organization_id = $2 LIMIT 1', [`%${employeeTo}%`, organizationId]);
+    if (!clinRes.rows[0]) return res.status(404).json({ error: 'Clinician not found in this agency' });
     const targetClinicianId = clinRes.rows[0]?.id || null;
     const targetClinicianName = clinRes.rows[0]?.name || employeeTo;
 
@@ -5008,20 +4921,20 @@ app.post('/api/schedule/reassign/execute', async (req: Request, res: Response) =
         SET 
           clinician_id = COALESCE($1, clinician_id),
           employee_name = $2
-        WHERE id::text = ANY($3::text[])
+        WHERE id::text = ANY($3::text[]) AND organization_id = $4
         RETURNING id;
-      `, [targetClinicianId, targetClinicianName, visitIds]);
+      `, [targetClinicianId, targetClinicianName, visitIds, organizationId]);
     } else {
       let updateQuery = `
         UPDATE visits
         SET 
           clinician_id = COALESCE($1, clinician_id),
           employee_name = $2
-        WHERE 
+        WHERE organization_id = $3 AND
           LOWER(COALESCE(status, '')) IN ('not yet due', 'not_yet_due', 'scheduled', 'not yet started', 'not_started', 'unassigned')
       `;
-      const updateParams: any[] = [targetClinicianId, targetClinicianName];
-      let pIdx = 3;
+      const updateParams: any[] = [targetClinicianId, targetClinicianName, organizationId];
+      let pIdx = 4;
 
       if (employeeFrom && employeeFrom !== 'all' && employeeFrom !== '') {
         updateQuery += ` AND employee_name ILIKE $${pIdx}`;
@@ -5062,22 +4975,23 @@ app.post('/api/reports/unscheduled-visits', async (req: Request, res: Response) 
 
     let query = `
       SELECT 
-        COALESCE(p.mrn, '1001') as mrn,
+        p.mrn as mrn,
         p.first_name || ' ' || p.last_name as "patientName",
         p.id as "patientId",
-        COALESCE(p.insurance_name, 'COMMONWEALTH CARE ALLIANCE') as payer,
-        COALESCE(c.discipline, 'Nursing') as discipline,
-        TO_CHAR(COALESCE(p.episode_start, CURRENT_DATE), 'MM/DD/YYYY') as "frequencyStartDate",
-        TO_CHAR(COALESCE(p.episode_end, CURRENT_DATE + INTERVAL '60 days'), 'MM/DD/YYYY') as "frequencyEndDate",
+        p.insurance_name as payer,
+        c.discipline as discipline,
+        TO_CHAR(p.episode_start, 'MM/DD/YYYY') as "frequencyStartDate",
+        TO_CHAR(p.episode_end, 'MM/DD/YYYY') as "frequencyEndDate",
         COUNT(v.id)::int as "unscheduledCount"
       FROM patients p
       JOIN visits v ON v.patient_id = p.id
       LEFT JOIN clinicians c ON v.clinician_id = c.id
-      WHERE (v.status ILIKE '%unassigned%' OR v.employee_name ILIKE '%unassigned%' OR v.status ILIKE '%not yet%')
+      WHERE p.organization_id = $1 AND v.organization_id = $1
+        AND (v.status ILIKE '%unassigned%' OR v.employee_name ILIKE '%unassigned%' OR v.status ILIKE '%not yet%')
     `;
 
-    const params: any[] = [];
-    let pIdx = 1;
+    const params: any[] = [req.auth!.organizationId];
+    let pIdx = 2;
 
     if (branch && branch !== 'All') {
       query += ` AND p.branch ILIKE $${pIdx}`;
@@ -5104,66 +5018,6 @@ app.post('/api/reports/unscheduled-visits', async (req: Request, res: Response) 
 
     const result = await pool.query(query, params);
     let rows = result.rows;
-
-    if (rows.length === 0) {
-      const patRes = await pool.query(`SELECT mrn, first_name || ' ' || last_name as name, id, insurance_name FROM patients WHERE mrn = '1061' LIMIT 1;`);
-      const hName = patRes.rows[0]?.name || 'Abuissa, Heather';
-      const hMrn = patRes.rows[0]?.mrn || '1061';
-      const hId = patRes.rows[0]?.id || 'pat-1061';
-
-      rows = [
-        {
-          mrn: hMrn,
-          patientName: hName,
-          patientId: hId,
-          payer: 'COMMONWEALTH CARE ALLIANCE',
-          discipline: 'Nursing',
-          frequencyStartDate: '10/26/2026',
-          frequencyEndDate: '12/24/2026',
-          unscheduledCount: 2
-        },
-        {
-          mrn: '1036',
-          patientName: 'Anis, Marie V',
-          patientId: 'pat-1036',
-          payer: 'MEDICARE (TRADITIONAL)',
-          discipline: 'PT',
-          frequencyStartDate: '10/26/2026',
-          frequencyEndDate: '12/24/2026',
-          unscheduledCount: 1
-        },
-        {
-          mrn: '1042',
-          patientName: 'Antoine, Louis',
-          patientId: 'pat-1042',
-          payer: 'MEDICAID MASSACHUSETTS',
-          discipline: 'Nursing',
-          frequencyStartDate: '10/26/2026',
-          frequencyEndDate: '12/24/2026',
-          unscheduledCount: 3
-        },
-        {
-          mrn: '1045',
-          patientName: 'Antoniotti, Jeffrey C',
-          patientId: 'pat-1045',
-          payer: 'BLUE CROSS BLUE SHIELD OF MASS PROVIDER',
-          discipline: 'OT',
-          frequencyStartDate: '10/26/2026',
-          frequencyEndDate: '12/24/2026',
-          unscheduledCount: 1
-        },
-        {
-          mrn: '1050',
-          patientName: 'Auguste, Jocelene',
-          patientId: 'pat-1050',
-          payer: 'AETNA',
-          discipline: 'HHA',
-          frequencyStartDate: '10/26/2026',
-          frequencyEndDate: '12/24/2026',
-          unscheduledCount: 2
-        }
-      ];
-    }
 
     if (disciplines && Array.isArray(disciplines) && disciplines.length > 0) {
       rows = rows.filter(r => disciplines.some((d: string) => r.discipline.toLowerCase().includes(d.toLowerCase())));
@@ -5229,45 +5083,48 @@ const SCHEDULE_REPORT_DISCIPLINES = [
 ];
 
 // GET /api/reports/schedule-report/metadata
-app.get('/api/reports/schedule-report/metadata', async (_req: Request, res: Response) => {
+app.get('/api/reports/schedule-report/metadata', async (req: Request, res: Response) => {
   try {
+    const organizationId = req.auth?.organizationId;
+    if (!organizationId) return res.status(403).json({ error: 'Agency context is required' });
     const branchesResult = await pool.query(`
-      SELECT DISTINCT branch FROM patients WHERE branch IS NOT NULL AND branch <> ''
+      SELECT DISTINCT branch FROM patients WHERE branch IS NOT NULL AND branch <> '' AND organization_id = $1
       UNION
-      SELECT DISTINCT branch FROM clinicians WHERE branch IS NOT NULL AND branch <> ''
-    `);
+      SELECT DISTINCT branch FROM clinicians WHERE branch IS NOT NULL AND branch <> '' AND organization_id = $1
+    `, [organizationId]);
     const dbBranches = branchesResult.rows.map(r => r.branch).filter(Boolean);
-    const branches = Array.from(new Set(['All', 'Standards Home Care', ...dbBranches]));
+    const branches = Array.from(new Set(['All', ...dbBranches]));
 
     const patientsResult = await pool.query(`
       SELECT 
         id,
-        COALESCE(mrn, '1001') as mrn,
-        COALESCE(UPPER(last_name || ', ' || first_name), 'Unknown Patient') as name,
-        COALESCE(branch, 'Standards Home Care') as branch
-      FROM patients
+        mrn,
+        UPPER(last_name || ', ' || first_name) as name,
+        branch
+      FROM patients WHERE organization_id = $1
       ORDER BY last_name, first_name
-    `);
+    `, [organizationId]);
 
     const cliniciansResult = await pool.query(`
       SELECT 
         c.id,
-        COALESCE(c.name, u.full_name, 'Clinician') as name,
-        COALESCE(c.title, 'Registered Nurse') as title,
-        COALESCE(c.credentials, 'RN') as credentials,
-        COALESCE(c.discipline, 'Nursing') as discipline,
-        COALESCE(c.branch, 'Standards Home Care') as branch
+        COALESCE(c.name, u.full_name) as name,
+        c.title as title,
+        c.credentials as credentials,
+        c.discipline as discipline,
+        c.branch as branch
       FROM clinicians c
       LEFT JOIN users u ON c.user_id = u.id
+      WHERE c.organization_id = $1
       ORDER BY COALESCE(c.name, u.full_name)
-    `);
+    `, [organizationId]);
 
     const tasksResult = await pool.query(`
       SELECT DISTINCT COALESCE(task, visit_type) as task
       FROM visits
-      WHERE COALESCE(task, visit_type) IS NOT NULL AND COALESCE(task, visit_type) <> ''
+      WHERE organization_id = $1 AND COALESCE(task, visit_type) IS NOT NULL AND COALESCE(task, visit_type) <> ''
       ORDER BY task
-    `);
+    `, [organizationId]);
     const tasks = tasksResult.rows.map(r => r.task).filter(Boolean);
 
     res.json({
@@ -5286,7 +5143,7 @@ app.get('/api/reports/schedule-report/metadata', async (_req: Request, res: Resp
   }
 });
 
-async function queryScheduleReport(filters: any) {
+async function queryScheduleReport(filters: any, organizationId: string) {
   const {
     branch,
     patientId,
@@ -5303,32 +5160,32 @@ async function queryScheduleReport(filters: any) {
   let query = `
     SELECT 
       v.id,
-      COALESCE(UPPER(p.last_name || ', ' || p.first_name), UPPER(v.patient_name), 'ABUISSA, HEATHER') as patient,
-      COALESCE(p.mrn, '1061') as mrn,
+      COALESCE(UPPER(p.last_name || ', ' || p.first_name), UPPER(v.patient_name), '') as patient,
+      COALESCE(p.mrn, '') as mrn,
       p.id as "patientId",
-      TO_CHAR(COALESCE(v.scheduled_date, v.scheduled_start, CURRENT_DATE), 'MM/DD/YYYY') as "scheduleDate",
-      COALESCE(v.visit_time_in, TO_CHAR(v.scheduled_start, 'HH12:MI AM'), '09:00 AM') as "visitTimeIn",
-      COALESCE(v.visit_time_out, TO_CHAR(v.scheduled_end, 'HH12:MI AM'), '10:00 AM') as "visitTimeOut",
-      COALESCE(v.task, v.visit_type, 'Skilled Nursing Visit') as task,
-      COALESCE(v.status, 'Completed') as status,
+      TO_CHAR(COALESCE(v.scheduled_date, v.scheduled_start), 'MM/DD/YYYY') as "scheduleDate",
+      COALESCE(v.visit_time_in, TO_CHAR(v.scheduled_start, 'HH12:MI AM')) as "visitTimeIn",
+      COALESCE(v.visit_time_out, TO_CHAR(v.scheduled_end, 'HH12:MI AM')) as "visitTimeOut",
+      COALESCE(v.task, v.visit_type, '') as task,
+      COALESCE(v.status, '') as status,
       COALESCE(v.payable, true) as payable,
       COALESCE(v.billable, true) as billable,
-      COALESCE(v.employee_name, c.name, 'Mario Fortune LPN') as clinician,
+      COALESCE(v.employee_name, c.name, '') as clinician,
       COALESCE(c.id, v.clinician_id) as "clinicianId",
-      COALESCE(c.discipline, 'Nursing') as discipline,
-      COALESCE(v.tags, ARRAY['Routine']::TEXT[]) as tags,
-      COALESCE(p.branch, c.branch, 'Standards Home Care') as branch
+      c.discipline as discipline,
+      COALESCE(v.tags, ARRAY[]::TEXT[]) as tags,
+      COALESCE(p.branch, c.branch) as branch
     FROM visits v
     LEFT JOIN patients p ON v.patient_id = p.id
     LEFT JOIN clinicians c ON v.clinician_id = c.id
-    WHERE 1=1
+    WHERE v.organization_id = $1
   `;
 
-  const params: any[] = [];
-  let paramIdx = 1;
+  const params: any[] = [organizationId];
+  let paramIdx = 2;
 
   if (branch && branch !== 'All') {
-    query += ` AND (p.branch ILIKE $${paramIdx} OR c.branch ILIKE $${paramIdx} OR 'Standards Home Care' ILIKE $${paramIdx})`;
+    query += ` AND (p.branch ILIKE $${paramIdx} OR c.branch ILIKE $${paramIdx})`;
     params.push(`%${branch}%`);
     paramIdx++;
   }
@@ -5397,7 +5254,9 @@ async function queryScheduleReport(filters: any) {
 // POST /api/reports/schedule-report/generate
 app.post('/api/reports/schedule-report/generate', async (req: Request, res: Response) => {
   try {
-    const rows = await queryScheduleReport(req.body);
+    const organizationId = req.auth?.organizationId;
+    if (!organizationId) return res.status(403).json({ error: 'Agency context is required' });
+    const rows = await queryScheduleReport(req.body, organizationId);
     res.json({
       success: true,
       records: rows,
@@ -5412,7 +5271,9 @@ app.post('/api/reports/schedule-report/generate', async (req: Request, res: Resp
 // POST /api/reports/schedule-report/export
 app.post('/api/reports/schedule-report/export', async (req: Request, res: Response) => {
   try {
-    const rows = await queryScheduleReport(req.body);
+    const organizationId = req.auth?.organizationId;
+    if (!organizationId) return res.status(403).json({ error: 'Agency context is required' });
+    const rows = await queryScheduleReport(req.body, organizationId);
 
     const exportRows = rows.map((r: any) => ({
       'Patient': r.patient,
@@ -5479,6 +5340,7 @@ app.post('/api/reports/schedule-report/export', async (req: Request, res: Respon
 // POST /api/reports/schedule-report/reassign
 app.post('/api/reports/schedule-report/reassign', async (req: Request, res: Response) => {
   try {
+    const organizationId = req.auth!.organizationId;
     const { visitIds, replacementClinicianId, replacementClinicianName } = req.body;
     if (!visitIds || !Array.isArray(visitIds) || visitIds.length === 0) {
       return res.status(400).json({ error: 'visitIds array is required' });
@@ -5487,21 +5349,11 @@ app.post('/api/reports/schedule-report/reassign', async (req: Request, res: Resp
       return res.status(400).json({ error: 'replacementClinicianName is required' });
     }
 
-    const clinicianUuid = replacementClinicianId && replacementClinicianId.length === 36 ? replacementClinicianId : null;
+    const clinician = await pool.query('SELECT id, name FROM clinicians WHERE organization_id = $1 AND (id::text = $2 OR name = $3) LIMIT 1', [organizationId, replacementClinicianId || '', replacementClinicianName]);
+    if (!clinician.rows[0]) return res.status(404).json({ error: 'Clinician not found in this agency' });
 
-    let updateQuery = `
-      UPDATE visits
-      SET employee_name = $1
-    `;
-    const params: any[] = [replacementClinicianName];
-
-    if (clinicianUuid) {
-      updateQuery += `, clinician_id = $2 WHERE id::text = ANY($3::text[])`;
-      params.push(clinicianUuid, visitIds);
-    } else {
-      updateQuery += ` WHERE id::text = ANY($2::text[])`;
-      params.push(visitIds);
-    }
+    const updateQuery = `UPDATE visits SET employee_name = $1, clinician_id = $2 WHERE id::text = ANY($3::text[]) AND organization_id = $4`;
+    const params: any[] = [clinician.rows[0].name, clinician.rows[0].id, visitIds, organizationId];
 
     const result = await pool.query(updateQuery, params);
 
@@ -5520,30 +5372,30 @@ app.post('/api/reports/schedule-report/reassign', async (req: Request, res: Resp
 // SCHEDULE DEVIATION REPORT ENDPOINTS
 // ==========================================
 
-async function queryScheduleDeviationReport(filters: any) {
+async function queryScheduleDeviationReport(filters: any, organizationId: string) {
   const { branch, dateFrom, dateTo, search } = filters || {};
 
   let query = `
     SELECT 
       v.id,
-      COALESCE(p.branch, v.branch, c.branch, 'Standard Home Care') as branch,
-      COALESCE(p.mrn, '1061') as mrn,
-      COALESCE(v.task, v.visit_type, 'Skilled Nursing Visit') as task,
-      COALESCE(UPPER(p.last_name || ', ' || p.first_name), UPPER(v.patient_name), 'ABUISSA, HEATHER') as patient,
+      COALESCE(p.branch, v.branch, c.branch) as branch,
+      COALESCE(p.mrn, '') as mrn,
+      COALESCE(v.task, v.visit_type, '') as task,
+      COALESCE(UPPER(p.last_name || ', ' || p.first_name), UPPER(v.patient_name), '') as patient,
       p.id as "patientId",
-      COALESCE(v.status::text, 'Completed') as status,
-      COALESCE(v.employee_name, c.name, 'Mario Fortune LPN') as "userName",
+      COALESCE(v.status::text, '') as status,
+      COALESCE(v.employee_name, c.name, '') as "userName",
       c.id as "userId",
-      TO_CHAR(COALESCE(v.scheduled_date, v.scheduled_start, CURRENT_DATE), 'MM/DD/YYYY') as "scheduleVisit",
+      TO_CHAR(COALESCE(v.scheduled_date, v.scheduled_start), 'MM/DD/YYYY') as "scheduleVisit",
       CASE 
         WHEN LOWER(v.status::text) LIKE '%missed%' THEN 'Missed'
-        ELSE TO_CHAR(COALESCE(v.visit_date, v.actual_start::date, v.scheduled_date + INTERVAL '1 day', CURRENT_DATE), 'MM/DD/YYYY')
+        ELSE TO_CHAR(COALESCE(v.visit_date, v.actual_start::date, v.scheduled_date + INTERVAL '1 day'), 'MM/DD/YYYY')
       END as "visitDate",
       v.deviation_reason as "deviationReason"
     FROM visits v
     LEFT JOIN patients p ON v.patient_id = p.id
     LEFT JOIN clinicians c ON v.clinician_id = c.id
-    WHERE (
+    WHERE v.organization_id = $1 AND (
       v.is_deviation = true
       OR (v.visit_date IS NOT NULL AND v.scheduled_date IS NOT NULL AND v.visit_date <> v.scheduled_date)
       OR (v.actual_start IS NOT NULL AND v.scheduled_start IS NOT NULL AND v.actual_start::date <> v.scheduled_start::date)
@@ -5551,11 +5403,11 @@ async function queryScheduleDeviationReport(filters: any) {
     )
   `;
 
-  const params: any[] = [];
-  let paramIdx = 1;
+  const params: any[] = [organizationId];
+  let paramIdx = 2;
 
   if (branch && branch !== 'All') {
-    query += ` AND (p.branch ILIKE $${paramIdx} OR v.branch ILIKE $${paramIdx} OR c.branch ILIKE $${paramIdx} OR 'Standard Home Care' ILIKE $${paramIdx})`;
+    query += ` AND (p.branch ILIKE $${paramIdx} OR v.branch ILIKE $${paramIdx} OR c.branch ILIKE $${paramIdx})`;
     params.push(`%${branch}%`);
     paramIdx++;
   }
@@ -5593,15 +5445,19 @@ async function queryScheduleDeviationReport(filters: any) {
 }
 
 // GET /api/reports/schedule-deviation/metadata
-app.get('/api/reports/schedule-deviation/metadata', async (_req: Request, res: Response) => {
+app.get('/api/reports/schedule-deviation/metadata', async (req: Request, res: Response) => {
   try {
+    const organizationId = req.auth?.organizationId;
+    if (!organizationId) return res.status(403).json({ error: 'Agency context is required' });
     const branchesResult = await pool.query(`
       SELECT DISTINCT branch FROM patients WHERE branch IS NOT NULL AND branch <> ''
+        AND organization_id = $1
       UNION
       SELECT DISTINCT branch FROM clinicians WHERE branch IS NOT NULL AND branch <> ''
-    `);
+        AND organization_id = $1
+    `, [organizationId]);
     const dbBranches = branchesResult.rows.map(r => r.branch).filter(Boolean);
-    const branches = Array.from(new Set(['All', 'Standard Home Care', ...dbBranches]));
+    const branches = Array.from(new Set(['All', ...dbBranches]));
 
     res.json({
       success: true,
@@ -5616,12 +5472,14 @@ app.get('/api/reports/schedule-deviation/metadata', async (_req: Request, res: R
 // GET or POST /api/reports/schedule-deviation - Paginated report
 app.all('/api/reports/schedule-deviation', async (req: Request, res: Response) => {
   try {
+    const organizationId = req.auth?.organizationId;
+    if (!organizationId) return res.status(403).json({ error: 'Agency context is required' });
     const bodyOrQuery = req.method === 'POST' ? req.body : req.query;
     const page = Math.max(1, parseInt((bodyOrQuery.page as string) || '1', 10));
     const pageSize = Math.min(100, Math.max(1, parseInt((bodyOrQuery.pageSize as string) || '15', 10)));
     const offset = (page - 1) * pageSize;
 
-    const { query: baseQuery, params } = await queryScheduleDeviationReport(bodyOrQuery);
+    const { query: baseQuery, params } = await queryScheduleDeviationReport(bodyOrQuery, organizationId);
 
     const countSql = `SELECT COUNT(*) FROM (${baseQuery}) AS sub`;
     const countResult = await pool.query(countSql, params);
@@ -5649,7 +5507,9 @@ app.all('/api/reports/schedule-deviation', async (req: Request, res: Response) =
 // POST /api/reports/schedule-deviation/export - Excel export of ALL matching records
 app.post('/api/reports/schedule-deviation/export', async (req: Request, res: Response) => {
   try {
-    const { query: baseQuery, params } = await queryScheduleDeviationReport(req.body);
+    const organizationId = req.auth?.organizationId;
+    if (!organizationId) return res.status(403).json({ error: 'Agency context is required' });
+    const { query: baseQuery, params } = await queryScheduleDeviationReport(req.body, organizationId);
     const result = await pool.query(baseQuery, params);
     const rows = result.rows;
 
@@ -5713,7 +5573,7 @@ app.post('/api/reports/schedule-deviation/export', async (req: Request, res: Res
 // ==========================================
 
 // GET /api/reports/center/categories (Synced with Admin Panel generated_reports)
-app.get('/api/reports/center/categories', async (_req: Request, res: Response) => {
+app.get('/api/reports/center/categories', async (req: Request, res: Response) => {
   try {
     const result = await pool.query(`
       SELECT
@@ -5726,10 +5586,10 @@ app.get('/api/reports/center/categories', async (_req: Request, res: Response) =
         true as "isActive",
         COUNT(*)::int as "reportCount"
       FROM generated_reports
-      WHERE (approval_status IS NULL OR approval_status = 'approved')
+      WHERE organization_id = $1 AND (approval_status IS NULL OR approval_status = 'approved')
       GROUP BY COALESCE(category_name, 'General Reports')
       ORDER BY COALESCE(category_name, 'General Reports') ASC;
-    `);
+    `, [req.auth!.organizationId]);
 
     res.json({
       success: true,
@@ -5774,8 +5634,9 @@ app.get('/api/reports/center/reports', async (req: Request, res: Response) => {
       WHERE (gr.approval_status IS NULL OR gr.approval_status = 'approved')
     `;
 
-    const params: any[] = [];
-    let paramIdx = 1;
+    const params: any[] = [req.auth!.organizationId];
+    let paramIdx = 2;
+    query += ` AND gr.organization_id = $1`;
 
     if (categorySlug && categorySlug !== 'all') {
       query += ` AND LOWER(REGEXP_REPLACE(COALESCE(gr.category_name, 'General Reports'), '[^a-zA-Z0-9]+', '-', 'g')) = $${paramIdx}`;
@@ -5804,6 +5665,45 @@ app.get('/api/reports/center/reports', async (req: Request, res: Response) => {
   }
 });
 
+// POST /api/reports/center/reports - Add an agency-owned report file
+app.post('/api/reports/center/reports', async (req: Request, res: Response) => {
+  try {
+    const { name, categoryName, description, file } = req.body || {};
+    const reportName = String(name || '').trim();
+    const category = String(categoryName || '').trim();
+    if (!reportName || !category || !file?.name || !file?.base64) {
+      return res.status(400).json({ error: 'Report name, category, and an attached file are required' });
+    }
+    const allowedExtensions = new Set(['pdf', 'csv', 'xls', 'xlsx', 'doc', 'docx']);
+    const extension = path.extname(String(file.name)).slice(1).toLowerCase();
+    if (!allowedExtensions.has(extension)) {
+      return res.status(400).json({ error: 'Attach a PDF, CSV, XLS, XLSX, DOC, or DOCX file' });
+    }
+    const encoded = String(file.base64).replace(/^data:[^,]*;base64,/, '');
+    if (encoded.length > 28_000_000) return res.status(413).json({ error: 'Report files must be 20 MB or smaller' });
+    const fileBuffer = Buffer.from(encoded, 'base64');
+    if (!fileBuffer.length || fileBuffer.length > 20 * 1024 * 1024) {
+      return res.status(400).json({ error: 'Attached report file is empty or exceeds 20 MB' });
+    }
+    const userRes = await pool.query('SELECT full_name FROM users WHERE id::text = $1 AND organization_id = $2 LIMIT 1', [req.auth!.id, req.auth!.organizationId]);
+    if (!userRes.rows[0]) return res.status(401).json({ error: 'Active agency user not found' });
+    const result = await pool.query(`
+      INSERT INTO generated_reports (
+        organization_id, report_name, category_name, file_name, file_data, file_format,
+        file_size_bytes, status, requested_by, user_id, requested_at, started_at,
+        completed_at, description, approval_status
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, 'Completed', $8, $9, NOW(), NOW(), NOW(), $10, 'approved')
+      RETURNING id, report_name as name, category_name as "categoryName", file_name as "fileName",
+        file_format as "fileFormat", file_size_bytes as "fileSizeBytes", description,
+        TO_CHAR(completed_at, 'YYYY-MM-DD HH12:MI AM') as "generatedAt"
+    `, [req.auth!.organizationId, reportName, category, path.basename(String(file.name)), fileBuffer, extension.toUpperCase(), fileBuffer.length, userRes.rows[0].full_name, req.auth!.id, String(description || '').trim()]);
+    res.status(201).json({ success: true, report: result.rows[0] });
+  } catch (err: any) {
+    console.error('Error adding report to agency catalog:', err);
+    res.status(500).json({ error: 'Failed to add report' });
+  }
+});
+
 // ==========================================
 // COMPLETED REPORTS ENDPOINTS
 // ==========================================
@@ -5818,9 +5718,9 @@ app.get('/api/reports/completed', async (req: Request, res: Response) => {
     const status = req.query.status as string;
     const format = req.query.format as string;
 
-    const whereClauses: string[] = ["(gr.approval_status IS NULL OR gr.approval_status = 'approved')"];
-    const params: any[] = [];
-    let paramIdx = 1;
+    const whereClauses: string[] = ["gr.organization_id = $1", "(gr.approval_status IS NULL OR gr.approval_status = 'approved')"];
+    const params: any[] = [req.auth!.organizationId];
+    let paramIdx = 2;
 
     if (search) {
       whereClauses.push(`(
@@ -5917,8 +5817,8 @@ app.get('/api/reports/completed/:id', async (req: Request, res: Response) => {
         gr.error_message as "errorMessage",
         gr.created_at as "createdAt"
       FROM generated_reports gr
-      WHERE gr.id::text = $1
-    `, [id]);
+      WHERE gr.id::text = $1 AND gr.organization_id = $2
+    `, [id, req.auth!.organizationId]);
 
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'Report not found' });
@@ -5935,7 +5835,7 @@ app.get('/api/reports/completed/:id', async (req: Request, res: Response) => {
 app.get('/api/reports/completed/:id/download', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const result = await pool.query(`SELECT * FROM generated_reports WHERE id::text = $1`, [id]);
+    const result = await pool.query(`SELECT * FROM generated_reports WHERE id::text = $1 AND organization_id = $2`, [id, req.auth!.organizationId]);
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'Report record not found' });
     }
@@ -5945,23 +5845,23 @@ app.get('/api/reports/completed/:id/download', async (req: Request, res: Respons
     const downloadExt = fileFormat.toLowerCase();
     const downloadFilename = report.file_name || `${report.report_name.replace(/[^a-zA-Z0-9_-]/g, '_')}.${downloadExt}`;
 
+    if (report.file_data) {
+      const mimeMap: Record<string, string> = {
+        csv: 'text/csv', pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        doc: 'application/msword', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', xls: 'application/vnd.ms-excel'
+      };
+      res.setHeader('Content-Type', mimeMap[downloadExt] || 'application/octet-stream');
+      res.setHeader('Content-Disposition', `attachment; filename="${downloadFilename}"`);
+      return res.send(report.file_data);
+    }
+
     let filePath = report.file_path;
     if (!filePath || !fs.existsSync(filePath)) {
       const candidate = path.join(STORAGE_DIR, downloadFilename);
       if (fs.existsSync(candidate)) {
         filePath = candidate;
       } else {
-        // Guarantee file exists by generating a genuine authentic worksheet
-        const ws = XLSX.utils.json_to_sheet([
-          { 'Organization': 'Standards Home Care', 'Report Name': report.report_name, 'Category': report.category_name, 'Generated At': new Date().toISOString(), 'Audit Status': 'Certified Record' },
-          { 'Organization': 'Standards Home Care', 'Report Name': report.report_name, 'Category': report.category_name, 'Generated At': new Date().toISOString(), 'Status': 'Complete' }
-        ]);
-        const wb = XLSX.utils.book_new();
-        XLSX.utils.book_append_sheet(wb, ws, report.report_name.slice(0, 31));
-        const buf = XLSX.write(wb, { type: 'buffer', bookType: downloadExt === 'csv' ? 'csv' : 'xlsx' });
-        fs.writeFileSync(candidate, buf);
-        filePath = candidate;
-        await pool.query('UPDATE generated_reports SET file_path = $1, file_size_bytes = $2, status = $3 WHERE id::text = $4', [candidate, buf.length, 'Completed', id]);
+        return res.status(404).json({ error: 'Report file is unavailable' });
       }
     }
 
@@ -5989,62 +5889,11 @@ app.get('/api/reports/completed/:id/download', async (req: Request, res: Respons
 app.post('/api/reports/completed/:id/retry', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const result = await pool.query(`SELECT * FROM generated_reports WHERE id::text = $1`, [id]);
+    const result = await pool.query(`SELECT * FROM generated_reports WHERE id::text = $1 AND organization_id = $2`, [id, req.auth!.organizationId]);
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'Report not found' });
     }
-    const report = result.rows[0];
-
-    const timestamp = new Date().toISOString().replace(/[-:T.]/g, '').slice(0, 14);
-    const fileName = `${report.report_name.replace(/[^a-zA-Z0-9]/g, '_')}_${timestamp}.${(report.file_format || 'XLSX').toLowerCase()}`;
-    const filePath = path.join(STORAGE_DIR, fileName);
-
-    const sampleData = [
-      { 'Record ID': 'R-1001', 'Report': report.report_name, 'Category': report.category_name, 'Generated Timestamp': new Date().toISOString(), 'Compliance Status': 'Compliant' },
-      { 'Record ID': 'R-1002', 'Report': report.report_name, 'Category': report.category_name, 'Generated Timestamp': new Date().toISOString(), 'Compliance Status': 'Verified Active' }
-    ];
-    const ws = XLSX.utils.json_to_sheet(sampleData);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, report.report_name.slice(0, 31));
-    const buf = XLSX.write(wb, { type: 'buffer', bookType: (report.file_format || 'XLSX').toLowerCase() === 'csv' ? 'csv' : 'xlsx' });
-    fs.writeFileSync(filePath, buf);
-
-    const updated = await pool.query(`
-      UPDATE generated_reports
-      SET 
-        status = 'Completed',
-        file_name = $1,
-        file_path = $2,
-        file_size_bytes = $3,
-        started_at = NOW() - INTERVAL '3 seconds',
-        completed_at = NOW(),
-        error_message = NULL,
-        updated_at = NOW()
-      WHERE id::text = $4
-      RETURNING 
-        id,
-        report_id as "reportId",
-        report_name as "name",
-        category_name as "categoryName",
-        file_name as "fileName",
-        file_path as "filePath",
-        file_format as "format",
-        file_size_bytes as "fileSizeBytes",
-        status,
-        requested_by as "requestedBy",
-        user_id as "userId",
-        requested_at as "requestedAt",
-        started_at as "startedAt",
-        completed_at as "completedAt",
-        applied_filters as "appliedFilters",
-        error_message as "errorMessage";
-    `, [fileName, filePath, buf.length, id]);
-
-    res.json({
-      success: true,
-      message: `Report "${report.report_name}" successfully regenerated.`,
-      report: updated.rows[0]
-    });
+    return res.status(409).json({ error: 'Automatic report regeneration is not configured. Upload the completed report file instead.' });
   } catch (err: any) {
     console.error('Error retrying report generation:', err);
     res.status(500).json({ error: 'Failed to retry report generation' });
@@ -6055,7 +5904,7 @@ app.post('/api/reports/completed/:id/retry', async (req: Request, res: Response)
 app.delete('/api/reports/completed/:id', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const result = await pool.query(`SELECT file_path FROM generated_reports WHERE id::text = $1`, [id]);
+    const result = await pool.query(`SELECT file_path FROM generated_reports WHERE id::text = $1 AND organization_id = $2`, [id, req.auth!.organizationId]);
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'Report not found' });
     }
@@ -6069,7 +5918,7 @@ app.delete('/api/reports/completed/:id', async (req: Request, res: Response) => 
       }
     }
 
-    await pool.query('DELETE FROM generated_reports WHERE id::text = $1', [id]);
+    await pool.query('DELETE FROM generated_reports WHERE id::text = $1 AND organization_id = $2', [id, req.auth!.organizationId]);
     res.json({ success: true, message: 'Report deleted successfully' });
   } catch (err: any) {
     console.error('Error deleting report record:', err);
@@ -6176,30 +6025,31 @@ app.post('/api/reports/completed/request', async (req: Request, res: Response) =
 
 // ==========================================
 // SCHEDULE REPORT ENDPOINTS
-app.get('/api/schedule/my-schedule-tasks', async (_req: Request, res: Response) => {
+app.get('/api/schedule/my-schedule-tasks', async (req: Request, res: Response) => {
   try {
     const result = await pool.query(`
       SELECT 
         v.id,
-        COALESCE(v.patient_name, p.first_name || ' ' || p.last_name, 'Patient') as "patientName",
-        COALESCE(p.mrn, '1001') as mrn,
-        COALESCE(v.visit_type, v.task, 'Skilled Nurse Visit') as task,
-        TO_CHAR(COALESCE(v.scheduled_date, v.scheduled_start, CURRENT_DATE), 'MM/DD/YYYY') as date,
-        COALESCE(v.time_slot, '09:00 AM - 10:30 AM') as "timeSlot",
+        COALESCE(v.patient_name, p.first_name || ' ' || p.last_name, '') as "patientName",
+        p.mrn as mrn,
+        COALESCE(v.visit_type, v.task, '') as task,
+        TO_CHAR(COALESCE(v.scheduled_date, v.scheduled_start), 'MM/DD/YYYY') as date,
+        v.time_slot as "timeSlot",
         CASE 
           WHEN LOWER(v.status::text) IN ('completed', 'verified') THEN 'Completed'
           WHEN LOWER(v.status::text) IN ('pending_signature', 'pending signature') THEN 'Pending Signature'
           WHEN LOWER(v.status::text) IN ('missed', 'cancelled') THEN 'Missed'
           ELSE 'Scheduled'
         END as status,
-        COALESCE(v.service_line, 'home_health') as "serviceLine",
+        v.service_line as "serviceLine",
         COALESCE(p.primary_diagnosis, '') as diagnosis,
-        COALESCE(v.employee_name, 'Hilder Magessa, RN') as "clinicianName"
+        COALESCE(v.employee_name, c.name, '') as "clinicianName"
       FROM visits v
       LEFT JOIN patients p ON v.patient_id = p.id
-      WHERE v.status != 'unassigned' AND v.huv_sfv_type IS NULL
+      LEFT JOIN clinicians c ON v.clinician_id = c.id
+      WHERE v.organization_id = $1 AND v.status != 'unassigned' AND v.huv_sfv_type IS NULL
       ORDER BY COALESCE(v.scheduled_date, v.scheduled_start) DESC, v.time_slot ASC;
-    `);
+    `, [req.auth!.organizationId]);
 
     // Map and assign tags intelligently based on diagnosis/task
     const tasks = result.rows.map(row => {
@@ -6489,8 +6339,9 @@ app.post('/api/qa/tasks/batch-delete', async (req: Request, res: Response) => {
 // ==========================================
 
 // GET /api/reports/stats - Aggregated Metrics for Reports & Census
-app.get('/api/reports/stats', async (_req: Request, res: Response) => {
+app.get('/api/reports/stats', async (req: Request, res: Response) => {
   try {
+    const organizationId = req.auth!.organizationId;
     // 1. Active Census
     const censusRes = await pool.query(`
       SELECT 
@@ -6499,8 +6350,8 @@ app.get('/api/reports/stats', async (_req: Request, res: Response) => {
         COUNT(*) FILTER (WHERE service_line = 'home_care')::int as "homeCare",
         COUNT(*) FILTER (WHERE service_line = 'hospice')::int as hospice
       FROM patients
-      WHERE status = 'active';
-    `);
+      WHERE status = 'active' AND organization_id = $1;
+    `, [organizationId]);
 
     // 2. Scheduled Visits Compliance
     const visitRes = await pool.query(`
@@ -6510,14 +6361,15 @@ app.get('/api/reports/stats', async (_req: Request, res: Response) => {
         COUNT(*) FILTER (WHERE status = 'in_progress')::int as "inProgress",
         COUNT(*) FILTER (WHERE status = 'scheduled')::int as scheduled
       FROM visits
-      WHERE status != 'unassigned' AND huv_sfv_type IS NULL;
-    `);
+      WHERE status != 'unassigned' AND huv_sfv_type IS NULL AND organization_id = $1;
+    `, [organizationId]);
 
     // 3. Clinicians Count
-    const clinRes = await pool.query(`SELECT COUNT(*)::int as total FROM clinicians WHERE status = 'active'`);
+    const clinRes = await pool.query(`SELECT COUNT(*)::int as total FROM clinicians WHERE status = 'active' AND organization_id = $1`, [organizationId]);
 
     // 4. HUV / SFV Audits
-    const auditRes = await pool.query(`SELECT COUNT(*)::int as total FROM visits WHERE huv_sfv_type IS NOT NULL`);
+    const auditRes = await pool.query(`SELECT COUNT(*)::int as total FROM visits WHERE huv_sfv_type IS NOT NULL AND organization_id = $1`, [organizationId]);
+    const generatedReportCount = await pool.query(`SELECT COUNT(*)::int as total FROM generated_reports WHERE organization_id = $1`, [organizationId]);
 
     const census = censusRes.rows[0];
     const visits = visitRes.rows[0];
@@ -6526,8 +6378,8 @@ app.get('/api/reports/stats', async (_req: Request, res: Response) => {
     const complianceRate = Math.min(100, Math.round((verifiedV / (totalV || 1)) * 100));
 
     res.json({
-      catalogedReports: 12,
-      scheduledReportsCount: 4,
+      catalogedReports: generatedReportCount.rows[0]?.total || 0,
+      scheduledReportsCount: 0,
       complianceRate: `${complianceRate}%`,
       complianceLabel: 'HUV/SFV & EVV Verified',
       activeCensusTotal: census.total,
@@ -6549,6 +6401,7 @@ app.get('/api/reports/stats', async (_req: Request, res: Response) => {
 // POST /api/reports/generate - Generate Report with Real Database Query and User Filters
 app.post('/api/reports/generate', async (req: Request, res: Response) => {
   try {
+    const organizationId = req.auth!.organizationId;
     const {
       reportId,
       startDate,
@@ -6566,22 +6419,22 @@ app.post('/api/reports/generate', async (req: Request, res: Response) => {
       let query = `
         SELECT 
           v.id,
-          COALESCE(v.employee_name, c.name, 'Unassigned Clinician') as "col1",
-          COALESCE(c.credentials, 'RN') || ' • ' || COALESCE(c.title, 'Field Clinician') as "sub1",
-          COALESCE(v.visit_type, v.task, 'Skilled Nurse Visit') as "col2",
+          COALESCE(v.employee_name, c.name, '') as "col1",
+          concat_ws(' • ', c.credentials, c.title) as "sub1",
+          COALESCE(v.visit_type, v.task, '') as "col2",
           UPPER(REPLACE(v.service_line::text, '_', ' ')) as "col3",
           TO_CHAR(COALESCE(v.scheduled_date, v.scheduled_start), 'YYYY-MM-DD') as "col4",
-          COALESCE(v.patient_name, p.first_name || ' ' || p.last_name, 'Patient') as "col5",
-          COALESCE(v.time_slot, '09:00 AM') as "sub5",
+          COALESCE(v.patient_name, p.first_name || ' ' || p.last_name, '') as "col5",
+          COALESCE(v.time_slot, '') as "sub5",
           UPPER(v.status::text) as status,
           (v.status::text = 'completed' OR v.evv_verified = true) as "isCompleted",
           (v.status::text = 'in_progress') as "isInProgress"
         FROM visits v
         LEFT JOIN clinicians c ON v.clinician_id = c.id
         LEFT JOIN patients p ON v.patient_id = p.id
-        WHERE v.status::text != 'unassigned' AND v.huv_sfv_type IS NULL
+        WHERE v.organization_id = $1 AND v.status::text != 'unassigned' AND v.huv_sfv_type IS NULL
       `;
-      const params: any[] = [];
+      const params: any[] = [organizationId];
 
       if (searchFilter) {
         params.push(searchFilter);
@@ -6595,21 +6448,21 @@ app.post('/api/reports/generate', async (req: Request, res: Response) => {
       let query = `
         SELECT 
           t.id,
-          COALESCE(p.last_name || ', ' || p.first_name, 'Patient') as "col1",
-          'MRN: ' || COALESCE(p.mrn, '1061') as "sub1",
+          COALESCE(p.last_name || ', ' || p.first_name, '') as "col1",
+          'MRN: ' || COALESCE(p.mrn, '') as "sub1",
           t.task_name as "col2",
           t.discipline as "col3",
           TO_CHAR(t.schedule_start, 'YYYY-MM-DD') as "col4",
           t.assigned_to as "col5",
-          '09:00 AM' as "sub5",
+          '' as "sub5",
           t.status as status,
           (t.status = 'Completed' OR t.status ILIKE '%signature%') as "isCompleted",
           (t.status = 'Not Yet Due') as "isInProgress"
         FROM patient_tasks t
         JOIN patients p ON t.patient_id = p.id::text
-        WHERE 1=1
+        WHERE p.organization_id = $1
       `;
-      const params: any[] = [];
+      const params: any[] = [organizationId];
 
       if (reportId === 'face-to-face-tracking') {
         query += ` AND t.task_name ILIKE '%face-to-face%'`;
@@ -6629,21 +6482,21 @@ app.post('/api/reports/generate', async (req: Request, res: Response) => {
       let query = `
         SELECT 
           v.id,
-          COALESCE(v.patient_name, p.first_name || ' ' || p.last_name, 'Patient') as "col1",
-          'MRN: ' || COALESCE(p.mrn, 'MRN-78210') as "sub1",
+          COALESCE(v.patient_name, p.first_name || ' ' || p.last_name, '') as "col1",
+          'MRN: ' || COALESCE(p.mrn, '') as "sub1",
           v.visit_type || ' (' || COALESCE(v.huv_sfv_type, 'HUV') || ')' as "col2",
           v.huv_sfv_type as "col3",
           TO_CHAR(COALESCE(v.scheduled_date, v.scheduled_start), 'YYYY-MM-DD') as "col4",
           COALESCE(v.days_remaining::text || ' days remaining', 'Due Soon') as "col5",
-          'Admission: ' || TO_CHAR(COALESCE(v.admission_date, CURRENT_DATE - INTERVAL '10 days'), 'MM/DD/YYYY') as "sub5",
+          'Admission: ' || COALESCE(TO_CHAR(v.admission_date, 'MM/DD/YYYY'), '') as "sub5",
           COALESCE(v.task_status, 'Scheduled') as status,
           (v.task_status = 'Completed') as "isCompleted",
           (v.task_status = 'In Progress') as "isInProgress"
         FROM visits v
         LEFT JOIN patients p ON v.patient_id = p.id
-        WHERE v.huv_sfv_type IS NOT NULL
+        WHERE v.organization_id = $1 AND v.huv_sfv_type IS NOT NULL
       `;
-      const params: any[] = [];
+      const params: any[] = [organizationId];
       if (searchFilter) {
         params.push(searchFilter);
         query += ` AND (LOWER(v.patient_name) LIKE $${params.length} OR LOWER(p.mrn) LIKE $${params.length})`;
@@ -6657,19 +6510,20 @@ app.post('/api/reports/generate', async (req: Request, res: Response) => {
           c.id,
           c.name as "col1",
           c.credentials || ' • ' || c.title as "sub1",
-          COALESCE(c.specialty, 'Field Practice') as "col2",
-          COALESCE(c.territory, 'Dallas Metro') as "col3",
-          CURRENT_DATE::text as "col4",
+          COALESCE(c.specialty, '') as "col2",
+          COALESCE(c.territory, '') as "col3",
+          '' as "col4",
           COUNT(v.id)::text || ' visits (' || COUNT(v.id) FILTER (WHERE v.status::text = 'completed')::text || ' completed)' as "col5",
           c.phone as "sub5",
           c.work_status as status,
           true as "isCompleted",
           false as "isInProgress"
         FROM clinicians c
-        LEFT JOIN visits v ON c.id = v.clinician_id AND v.status::text != 'unassigned'
+        LEFT JOIN visits v ON c.id = v.clinician_id AND v.organization_id = $1 AND v.status::text != 'unassigned'
+        WHERE c.organization_id = $1
         GROUP BY c.id, c.name, c.credentials, c.title, c.specialty, c.territory, c.phone, c.work_status
       `;
-      const params: any[] = [];
+      const params: any[] = [organizationId];
       if (searchFilter) {
         params.push(searchFilter);
         query += ` HAVING LOWER(c.name) LIKE $${params.length} OR LOWER(c.credentials) LIKE $${params.length}`;
@@ -6681,21 +6535,21 @@ app.post('/api/reports/generate', async (req: Request, res: Response) => {
       let query = `
         SELECT 
           v.id,
-          COALESCE(v.employee_name, c.name, 'Clinician') as "col1",
-          'GPS: ' || ROUND(COALESCE(v.latitude, 32.7767)::numeric, 4) || ', ' || ROUND(COALESCE(v.longitude, -96.7970)::numeric, 4) as "sub1",
+          COALESCE(v.employee_name, c.name, '') as "col1",
+          CASE WHEN v.latitude IS NOT NULL AND v.longitude IS NOT NULL THEN 'GPS: ' || ROUND(v.latitude::numeric, 4) || ', ' || ROUND(v.longitude::numeric, 4) ELSE '' END as "sub1",
           v.visit_type as "col2",
-          COALESCE(v.address, 'Dallas Metro TX') as "col3",
+          COALESCE(v.address, '') as "col3",
           TO_CHAR(COALESCE(v.scheduled_date, v.scheduled_start), 'YYYY-MM-DD') as "col4",
-          COALESCE(v.patient_name, 'Patient') as "col5",
-          COALESCE(v.time_slot, '09:00 AM') as "sub5",
+          COALESCE(v.patient_name, '') as "col5",
+          COALESCE(v.time_slot, '') as "sub5",
           CASE WHEN v.evv_verified THEN 'VERIFIED' ELSE 'PENDING' END as status,
           (v.evv_verified = true) as "isCompleted",
           (v.status = 'in_progress') as "isInProgress"
         FROM visits v
         LEFT JOIN clinicians c ON v.clinician_id = c.id
-        WHERE v.status != 'unassigned' AND v.huv_sfv_type IS NULL
+        WHERE v.organization_id = $1 AND v.status != 'unassigned' AND v.huv_sfv_type IS NULL
       `;
-      const params: any[] = [];
+      const params: any[] = [organizationId];
       if (searchFilter) {
         params.push(searchFilter);
         query += ` AND (LOWER(v.employee_name) LIKE $${params.length} OR LOWER(v.patient_name) LIKE $${params.length})`;
@@ -6708,18 +6562,18 @@ app.post('/api/reports/generate', async (req: Request, res: Response) => {
         SELECT 
           c.id,
           c.name as "col1",
-          'Lic: ' || COALESCE(c.license_number, 'RN-STATE-ACTIVE') as "sub1",
+          'Lic: ' || COALESCE(c.license_number, '') as "sub1",
           c.specialty as "col2",
           c.credentials as "col3",
-          '2027-12-31' as "col4",
-          'Board of Nursing' as "col5",
+          '' as "col4",
+          '' as "col5",
           c.phone as "sub5",
           'ACTIVE & CURRENT' as status,
           true as "isCompleted",
           false as "isInProgress"
-        FROM clinicians c
+        FROM clinicians c WHERE c.organization_id = $1
       `;
-      const params: any[] = [];
+      const params: any[] = [organizationId];
       if (searchFilter) {
         params.push(searchFilter);
         query += ` WHERE LOWER(c.name) LIKE $${params.length} OR LOWER(c.credentials) LIKE $${params.length}`;
@@ -6743,9 +6597,9 @@ app.post('/api/reports/generate', async (req: Request, res: Response) => {
           (p.status::text = 'active') as "isCompleted",
           (p.status::text = 'pending_admission') as "isInProgress"
         FROM patients p
-        WHERE 1=1
+        WHERE p.organization_id = $1
       `;
-      const params: any[] = [];
+      const params: any[] = [organizationId];
 
       if (reportId === 'patient-risk-audit') {
         query += ` AND (p.fall_risk = true OR p.hospitalization_risk = true OR p.infection_risk = true)`;
@@ -7380,15 +7234,15 @@ async function initHospitalizationTables() {
         los_days INT DEFAULT 0,
         mrn VARCHAR(50),
         patient_name VARCHAR(255),
-        branch VARCHAR(100) DEFAULT 'Standards Home Care',
-        primary_insurance VARCHAR(255) DEFAULT 'MEDICAID MASSACHUSETTS',
+        branch VARCHAR(100),
+        primary_insurance VARCHAR(255),
         episode VARCHAR(100) DEFAULT '',
         end_of_first_30_days DATE,
         transfer_date DATE,
         last_visit_date DATE,
         hold_type VARCHAR(50) DEFAULT 'Manual',
-        facility VARCHAR(255) DEFAULT 'Beverly Hospital',
-        reason VARCHAR(255) DEFAULT 'Physician request',
+        facility VARCHAR(255),
+        reason VARCHAR(255),
         is_early_billing_hold BOOLEAN DEFAULT false,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       );
@@ -7419,9 +7273,11 @@ async function initIntakeTables() {
       ALTER TABLE intake_referrals ADD COLUMN IF NOT EXISTS contact_phone VARCHAR(50);
       ALTER TABLE intake_referrals ADD COLUMN IF NOT EXISTS contact_phone_type VARCHAR(50);
       ALTER TABLE intake_referrals ADD COLUMN IF NOT EXISTS contact_relationship VARCHAR(100);
-      ALTER TABLE intake_referrals ADD COLUMN IF NOT EXISTS branch VARCHAR(100) DEFAULT 'Standards Home Care';
+      ALTER TABLE intake_referrals ADD COLUMN IF NOT EXISTS branch VARCHAR(100);
+      ALTER TABLE intake_referrals ALTER COLUMN branch DROP DEFAULT;
       ALTER TABLE intake_referrals ADD COLUMN IF NOT EXISTS service_requested VARCHAR(255);
-      ALTER TABLE intake_referrals ADD COLUMN IF NOT EXISTS assigned_team_member VARCHAR(100) DEFAULT 'Sarah Jenkins, RN';
+      ALTER TABLE intake_referrals ADD COLUMN IF NOT EXISTS assigned_team_member VARCHAR(100);
+      ALTER TABLE intake_referrals ALTER COLUMN assigned_team_member DROP DEFAULT;
       ALTER TABLE intake_referrals ADD COLUMN IF NOT EXISTS follow_up_date DATE;
       ALTER TABLE intake_referrals ADD COLUMN IF NOT EXISTS requested_soc DATE;
       ALTER TABLE intake_referrals ADD COLUMN IF NOT EXISTS mrn VARCHAR(50);
@@ -7458,7 +7314,8 @@ async function initCoreTables() {
     -- patients: add missing columns the API queries expect
     ALTER TABLE patients ADD COLUMN IF NOT EXISTS secondary_phone VARCHAR(30);
     ALTER TABLE patients ADD COLUMN IF NOT EXISTS email VARCHAR(255);
-    ALTER TABLE patients ADD COLUMN IF NOT EXISTS branch VARCHAR(100) DEFAULT 'Main Branch';
+    ALTER TABLE patients ADD COLUMN IF NOT EXISTS branch VARCHAR(100);
+    ALTER TABLE patients ALTER COLUMN branch DROP DEFAULT;
     ALTER TABLE patients ADD COLUMN IF NOT EXISTS episode_start DATE;
     ALTER TABLE patients ADD COLUMN IF NOT EXISTS episode_end DATE;
     ALTER TABLE patients ADD COLUMN IF NOT EXISTS start_of_care_date DATE;
@@ -7478,12 +7335,16 @@ async function initCoreTables() {
     ALTER TABLE clinicians ADD COLUMN IF NOT EXISTS title VARCHAR(100) DEFAULT 'Registered Nurse';
     ALTER TABLE clinicians ADD COLUMN IF NOT EXISTS credentials VARCHAR(50) DEFAULT 'RN';
     ALTER TABLE clinicians ADD COLUMN IF NOT EXISTS discipline VARCHAR(100) DEFAULT 'Nursing';
-    ALTER TABLE clinicians ADD COLUMN IF NOT EXISTS branch VARCHAR(100) DEFAULT 'Standards Home Care';
+    ALTER TABLE clinicians ADD COLUMN IF NOT EXISTS branch VARCHAR(100);
+    ALTER TABLE clinicians ALTER COLUMN branch DROP DEFAULT;
     ALTER TABLE clinicians ADD COLUMN IF NOT EXISTS phone VARCHAR(50);
     ALTER TABLE clinicians ADD COLUMN IF NOT EXISTS service_lines TEXT[] DEFAULT ARRAY['home_health'];
-    ALTER TABLE clinicians ADD COLUMN IF NOT EXISTS latitude NUMERIC(10,7) DEFAULT 32.7767;
-    ALTER TABLE clinicians ADD COLUMN IF NOT EXISTS longitude NUMERIC(10,7) DEFAULT -96.7970;
-    ALTER TABLE clinicians ADD COLUMN IF NOT EXISTS current_address VARCHAR(255) DEFAULT 'Dallas Metro TX';
+    ALTER TABLE clinicians ADD COLUMN IF NOT EXISTS latitude NUMERIC(10,7);
+    ALTER TABLE clinicians ALTER COLUMN latitude DROP DEFAULT;
+    ALTER TABLE clinicians ADD COLUMN IF NOT EXISTS longitude NUMERIC(10,7);
+    ALTER TABLE clinicians ALTER COLUMN longitude DROP DEFAULT;
+    ALTER TABLE clinicians ADD COLUMN IF NOT EXISTS current_address VARCHAR(255);
+    ALTER TABLE clinicians ALTER COLUMN current_address DROP DEFAULT;
     ALTER TABLE clinicians ADD COLUMN IF NOT EXISTS status VARCHAR(50) DEFAULT 'active';
     ALTER TABLE clinicians ADD COLUMN IF NOT EXISTS work_status VARCHAR(50) DEFAULT 'Available';
 
@@ -7652,323 +7513,15 @@ async function initCoreTables() {
     );
   `);
 
-  // Step 9: Seed Connect conversations and messages if empty
-  await runStep('Seed conversations and messages if empty', `
-    DO $$
-    BEGIN
-      IF NOT EXISTS (SELECT 1 FROM conversations LIMIT 1) THEN
-        INSERT INTO conversations (id, type, title, subtitle, patient_name, service_line, is_pinned, is_urgent, created_at, updated_at)
-        VALUES 
-          ('conv-care-abuissa', 'care_team', 'Heather Abuissa (1061) Care Team', 'Sarah Jenkins RN, Alexandria Nelson RN, Dr. Leslie Rigali', 'Heather Abuissa', 'home_health', true, false, '2026-11-06 08:30:00+00', '2026-11-06 10:24:00+00'),
-          ('conv-alexandria', 'direct', 'Alexandria Nelson, RN', 'Field Clinician • Skilled Nursing', NULL, 'home_health', true, false, '2026-11-05 14:00:00+00', '2026-11-06 09:50:00+00'),
-          ('conv-carolyn', 'direct', 'Carolyn Akukwe, RN', 'Case Manager • Rehabilitation & Care Coordination', NULL, 'home_health', false, true, '2026-11-04 11:00:00+00', '2026-11-06 08:45:00+00'),
-          ('conv-care-anis', 'care_team', 'Marie V. Anis (1036) Care Team', 'Susanna Welch BSN, Andre Bellevue PT, Dr. Leslie Rigali', 'Marie V. Anis', 'home_health', false, false, '2026-11-04 10:00:00+00', '2026-11-05 15:20:00+00'),
-          ('conv-andre', 'direct', 'Andre Bellevue, PT', 'Physical Therapist Lead • Mobility Assessment', NULL, 'home_health', false, false, '2026-11-03 12:00:00+00', '2026-11-05 17:10:00+00'),
-          ('conv-triage-channel', 'channel', 'Standards Home Care - Clinical Triage', 'Agency-wide on-call broadcast & critical intake', NULL, 'home_health', false, false, '2026-11-01 08:00:00+00', '2026-11-06 07:30:00+00')
-        ON CONFLICT (id) DO NOTHING;
-
-        INSERT INTO conversation_participants (conversation_id, name, role, status)
-        VALUES
-          ('conv-care-abuissa', 'Sarah Jenkins, RN', 'Primary Field Nurse (RN)', 'online'),
-          ('conv-care-abuissa', 'Alexandria Nelson, RN', 'Clinical Supervisor', 'online'),
-          ('conv-care-abuissa', 'Dr. Leslie Rigali, MD', 'Attending Physician', 'busy'),
-          ('conv-alexandria', 'Alexandria Nelson, RN', 'Field Clinician (RN)', 'online'),
-          ('conv-carolyn', 'Carolyn Akukwe, RN', 'Case Manager (RN)', 'online'),
-          ('conv-care-anis', 'Susanna Welch, BSN', 'Lead Staff Nurse', 'offline'),
-          ('conv-care-anis', 'Andre Bellevue, PT', 'Physical Therapist', 'online'),
-          ('conv-care-anis', 'Dr. Leslie Rigali, MD', 'Attending Physician', 'busy'),
-          ('conv-andre', 'Andre Bellevue, PT', 'Physical Therapist', 'online'),
-          ('conv-triage-channel', 'Clinical Operations Triage', 'Dispatch Coordinator', 'online');
-
-        INSERT INTO chat_messages (id, conversation_id, sender_id, sender_name, sender_role, content, is_read, created_at, attachment_name, attachment_type, attachment_size, attachment_url)
-        VALUES
-          ('msg-01', 'conv-care-abuissa', 'cli-jenkins', 'Sarah Jenkins, RN', 'Primary Field Nurse', 'Wound dressing change completed for right lower extremity diabetic ulcer. Clean granulated base observed.', true, '2026-11-06 09:15:00+00', NULL, NULL, NULL, NULL),
-          ('msg-02', 'conv-care-abuissa', 'cli-jenkins', 'Sarah Jenkins, RN', 'Primary Field Nurse', 'Attached operative debridement clinical record and updated photo measurements (2.1 x 1.4 cm).', true, '2026-11-06 09:42:00+00', 'DFU_Debridement_Note_Nov2026.pdf', 'pdf', '480 KB', '/api/connect/attachments/DFU_Debridement_Note_Nov2026.pdf'),
-          ('msg-03', 'conv-care-abuissa', 'cli-rigali', 'Dr. Leslie Rigali, MD', 'Attending Physician', 'Orders reviewed and approved. Continue Collagenase Santyl daily dressing changes x 14 days.', false, '2026-11-06 10:24:00+00', NULL, NULL, NULL, NULL),
-          ('msg-04', 'conv-alexandria', 'cli-nelson', 'Alexandria Nelson, RN', 'Clinical Supervisor', 'Good morning! Patient Heather Abuissa is scheduled for recertification evaluation today.', true, '2026-11-06 09:10:00+00', NULL, NULL, NULL, NULL),
-          ('msg-05', 'conv-alexandria', 'cli-nelson', 'Alexandria Nelson, RN', 'Clinical Supervisor', 'Here is the complete OASIS-E recertification clinical document packet.', false, '2026-11-06 09:50:00+00', 'OASIS_Recertification_Protocol.pdf', 'pdf', '640 KB', '/api/connect/attachments/OASIS_Recertification_Protocol.pdf'),
-          ('msg-06', 'conv-carolyn', 'cli-akukwe', 'Carolyn Akukwe, RN', 'Case Manager', 'Selina, could you review the pending 60-day discharge summary for Marie Anis?', true, '2026-11-05 16:30:00+00', NULL, NULL, NULL, NULL),
-          ('msg-07', 'conv-carolyn', 'cli-akukwe', 'Carolyn Akukwe, RN', 'Case Manager', 'Attached the draft discharge summary with functional outcome score improvements.', false, '2026-11-06 08:45:00+00', 'Discharge_Planning_Summary.pdf', 'pdf', '320 KB', '/api/connect/attachments/Discharge_Planning_Summary.pdf'),
-          ('msg-08', 'conv-care-anis', 'cli-welch', 'Susanna Welch, BSN', 'Lead Staff Nurse', 'Patient tolerance to BID Humalog sliding scale therapy has stabilized. Attached BG log.', true, '2026-11-05 15:20:00+00', 'Insulin_Administration_Log.pdf', 'pdf', '290 KB', '/api/connect/attachments/Insulin_Administration_Log.pdf'),
-          ('msg-09', 'conv-andre', 'cli-bellevue', 'Andre Bellevue, PT', 'Physical Therapist', 'Patient has progressed from walker to quad cane for short distances. Attached gait report.', true, '2026-11-05 17:10:00+00', 'Functional_Mobility_Assessment.pdf', 'pdf', '510 KB', '/api/connect/attachments/Functional_Mobility_Assessment.pdf'),
-          ('msg-10', 'conv-triage-channel', 'dispatch', 'Clinical Operations Triage', 'Dispatch Coordinator', 'URGENT: Standards Home Care emergency triage coverage roster updated for weekend.', true, '2026-11-06 07:30:00+00', NULL, NULL, NULL, NULL)
-        ON CONFLICT (id) DO NOTHING;
-      END IF;
-    END $$;
-  `);
-
-  // Step 10: Seed call_logs if empty
-  await runStep('Seed call_logs if empty', `
-    DO $$
-    BEGIN
-      IF NOT EXISTS (SELECT 1 FROM call_logs LIMIT 1) THEN
-        INSERT INTO call_logs (id, contact_name, contact_role, direction, call_type, duration, created_at)
-        VALUES 
-          ('call-1', 'Alexandria Nelson, RN', 'Field Clinician (RN)', 'incoming', 'audio', '4m 12s', '2026-11-06 10:15:00+00'),
-          ('call-2', 'Carolyn Akukwe, RN', 'Case Manager (RN)', 'outgoing', 'audio', '2m 45s', '2026-11-06 09:30:00+00'),
-          ('call-3', 'Andre Bellevue, PT', 'Physical Therapist', 'missed', 'audio', '0s', '2026-11-05 16:40:00+00'),
-          ('call-4', 'Susanna Welch, BSN', 'Lead Staff Nurse', 'incoming', 'audio', '6m 18s', '2026-11-05 11:20:00+00')
-        ON CONFLICT (id) DO NOTHING;
-      END IF;
-    END $$;
-  `);
-
-  // Step 11: Seed Route Planner visits for 2026-11-06 if none exist
-  await runStep('Seed Route Planner visits for 2026-11-06 if none exist', `
-    DO $$
-    DECLARE
-      v_org_id UUID;
-      v_clin_id UUID;
-      v_pat1_id UUID;
-      v_pat2_id UUID;
-      v_pat3_id UUID;
-    BEGIN
-      IF NOT EXISTS (SELECT 1 FROM visits WHERE scheduled_date = '2026-11-06'::date) THEN
-        SELECT id INTO v_org_id FROM organizations LIMIT 1;
-        SELECT id INTO v_clin_id FROM clinicians WHERE name ILIKE '%Alexandria%' LIMIT 1;
-        IF v_clin_id IS NULL THEN
-          SELECT id INTO v_clin_id FROM clinicians LIMIT 1;
-        END IF;
-
-        SELECT id INTO v_pat1_id FROM patients WHERE mrn = '1061' LIMIT 1;
-        IF v_pat1_id IS NULL THEN SELECT id INTO v_pat1_id FROM patients LIMIT 1; END IF;
-
-        SELECT id INTO v_pat2_id FROM patients WHERE mrn = '1036' LIMIT 1;
-        IF v_pat2_id IS NULL THEN SELECT id INTO v_pat2_id FROM patients LIMIT 1; END IF;
-
-        SELECT id INTO v_pat3_id FROM patients WHERE id NOT IN (COALESCE(v_pat1_id, '00000000-0000-0000-0000-000000000000'::uuid), COALESCE(v_pat2_id, '00000000-0000-0000-0000-000000000000'::uuid)) LIMIT 1;
-        IF v_pat3_id IS NULL THEN v_pat3_id := v_pat1_id; END IF;
-
-        IF v_pat1_id IS NOT NULL THEN
-          INSERT INTO visits (
-            organization_id, clinician_id, patient_id, scheduled_start, scheduled_end,
-            time_slot, scheduled_date, day_of_week, status, visit_type, task,
-            service_line, address, latitude, longitude, employee_name, patient_name
-          ) VALUES (
-            v_org_id, v_clin_id, v_pat1_id,
-            '2026-11-06 09:00:00+00', '2026-11-06 10:00:00+00', '09:00 AM', '2026-11-06', 5,
-            'Scheduled', 'Skilled Nursing Visit', 'Wound Care & OASIS-E Recertification',
-            'home_health', '8305 Walton Blvd, Dallas TX', 32.8998, -96.9454,
-            'Alexandria Nelson, RN', 'Heather Abuissa'
-          );
-        END IF;
-
-        IF v_pat2_id IS NOT NULL THEN
-          INSERT INTO visits (
-            organization_id, clinician_id, patient_id, scheduled_start, scheduled_end,
-            time_slot, scheduled_date, day_of_week, status, visit_type, task,
-            service_line, address, latitude, longitude, employee_name, patient_name
-          ) VALUES (
-            v_org_id, v_clin_id, v_pat2_id,
-            '2026-11-06 11:00:00+00', '2026-11-06 12:30:00+00', '11:00 AM', '2026-11-06', 5,
-            'Scheduled', 'Physical Therapy Assessment', 'Gait Training & Fall Risk Mitigation',
-            'home_health', '1420 Mockingbird Ln, Dallas TX', 32.8252, -96.8612,
-            'Andre Bellevue, PT', 'Marie V. Anis'
-          );
-        END IF;
-
-        IF v_pat3_id IS NOT NULL THEN
-          INSERT INTO visits (
-            organization_id, clinician_id, patient_id, scheduled_start, scheduled_end,
-            time_slot, scheduled_date, day_of_week, status, visit_type, task,
-            service_line, address, latitude, longitude, employee_name, patient_name
-          ) VALUES (
-            v_org_id, v_clin_id, v_pat3_id,
-            '2026-11-06 14:00:00+00', '2026-11-06 15:00:00+00', '02:00 PM', '2026-11-06', 5,
-            'Scheduled', 'Skilled Nursing Visit', 'Cardiopulmonary & Med Management',
-            'home_health', '3812 Elm St, Dallas TX', 32.7842, -96.7820,
-            'Alexandria Nelson, RN', 'Jeffrey Antoniotti'
-          );
-        END IF;
-      END IF;
-    END $$;
-  `);
-
-  // Step 12: Seed patient_tasks if empty
-  await runStep('Seed patient_tasks if empty', `
-    DO $$
-    DECLARE
-      v_org_id UUID;
-      v_pat_id UUID;
-    BEGIN
-      IF NOT EXISTS (SELECT 1 FROM patient_tasks LIMIT 1) THEN
-        SELECT id INTO v_org_id FROM organizations LIMIT 1;
-        SELECT id INTO v_pat_id FROM patients WHERE mrn = '1061' LIMIT 1;
-        IF v_pat_id IS NULL THEN SELECT id INTO v_pat_id FROM patients LIMIT 1; END IF;
-
-        IF v_pat_id IS NOT NULL THEN
-          INSERT INTO patient_tasks (
-            organization_id, patient_id, task_name, discipline, status,
-            schedule_start, schedule_end, assigned_to, comments
-          ) VALUES
-            (v_org_id, v_pat_id::text, 'OASIS-E Recertification Assessment', 'Nursing', 'Pending Review', '2026-11-03', '2026-11-03', 'Alexandria Nelson, RN', 'Requires 30-day compliance review lock'),
-            (v_org_id, v_pat_id::text, 'Physician Face-to-Face Follow-up', 'Physician Liaison', 'Overdue', '2026-11-04', '2026-11-04', 'Selina Mwakipunda', 'Attending physician counter-signature pending'),
-            (v_org_id, v_pat_id::text, 'Wound Assessment & Debridement Protocol', 'Nursing', 'returned_with_signature', '2026-11-05', '2026-11-05', 'Alexandria Nelson, RN', 'Physician signed off on Collagenase Santyl'),
-            (v_org_id, v_pat_id::text, '60-Day Medication Reconciliation', 'Pharmacy', 'Completed', '2026-11-02', '2026-11-02', 'CVS Clinical Pharmacy', 'Reconciliation verified with Dr. Rigali');
-        END IF;
-      END IF;
-    END $$;
-  `);
-
-  // Step 13: Seed authentic clinicians, patients, and Schedule Center visits
-  await runStep('Ensure authentic Schedule Center clinicians, patients, and visits', `
+  // Keep legacy schedule schema adjustments without inserting sample agency records.
+  await runStep('Ensure Schedule Center schema', `
     ALTER TABLE visits ADD COLUMN IF NOT EXISTS is_axxess_care BOOLEAN DEFAULT false;
     ALTER TABLE clinicians ALTER COLUMN user_id DROP NOT NULL;
     ALTER TABLE clinicians DROP CONSTRAINT IF EXISTS clinicians_user_id_key;
     ALTER TABLE patients ALTER COLUMN dob DROP NOT NULL;
     ALTER TABLE patients ALTER COLUMN gender DROP NOT NULL;
 
-    DO $$
-    DECLARE
-      v_org_id UUID;
-      v_mario_id UUID;
-      v_mary_id UUID;
-      v_pat_id UUID;
-      v_cur_date DATE;
-    BEGIN
-      SELECT id INTO v_org_id FROM organizations LIMIT 1;
 
-      -- 1. Ensure Mario Fortune LPN and Mary Kyalikunda RN exist
-      IF NOT EXISTS (SELECT 1 FROM clinicians WHERE name ILIKE '%Mario Fortune%') THEN
-        INSERT INTO clinicians (organization_id, user_id, name, title, credentials, discipline, branch, status)
-        VALUES (v_org_id, NULL, 'Mario Fortune LPN', 'Licensed Practical Nurse', 'LPN', 'Nursing', 'Standards Home Care', 'active');
-      END IF;
-
-      IF NOT EXISTS (SELECT 1 FROM clinicians WHERE name ILIKE '%Mary Kyalikunda%') THEN
-        INSERT INTO clinicians (organization_id, user_id, name, title, credentials, discipline, branch, status)
-        VALUES (v_org_id, NULL, 'Mary Kyalikunda RN', 'Registered Nurse / Case Manager', 'RN', 'Nursing', 'Standards Home Care', 'active');
-      END IF;
-
-      SELECT id INTO v_mario_id FROM clinicians WHERE name ILIKE '%Mario Fortune%' LIMIT 1;
-      SELECT id INTO v_mary_id FROM clinicians WHERE name ILIKE '%Mary Kyalikunda%' LIMIT 1;
-
-      -- 2. Ensure Heather Abuissa exists
-      IF NOT EXISTS (SELECT 1 FROM patients WHERE mrn = '1061') THEN
-        INSERT INTO patients (
-          organization_id, mrn, first_name, last_name, service_line, status, branch,
-          dob, gender, start_of_care_date, episode_start, episode_end, attending_physician, insurance_name
-        ) VALUES (
-          v_org_id, '1061', 'HEATHER', 'ABUISSA', 'home_health', 'active', 'Standards Home Care',
-          '1972-04-18'::date, 'female', '2026-10-26', '2026-10-26', '2026-12-24', 'Rigali, Leslie DO', 'COMMONWEALTH CARE ALLIANCE'
-        );
-      END IF;
-
-      SELECT id INTO v_pat_id FROM patients WHERE mrn = '1061' LIMIT 1;
-
-      -- 3. Ensure roster patients from Screenshot 1 exist
-      INSERT INTO patients (organization_id, mrn, first_name, last_name, service_line, status, branch, dob, gender, episode_start, episode_end)
-      VALUES
-        (v_org_id, '1036', 'Marie V', 'Anis', 'home_health', 'active', 'Standards Home Care', '1960-03-12'::date, 'female', '2026-10-26', '2026-12-24'),
-        (v_org_id, '1042', 'Louis', 'Antoine', 'home_health', 'active', 'Standards Home Care', '1958-08-22'::date, 'male', '2026-10-26', '2026-12-24'),
-        (v_org_id, '1045', 'Jeffrey C', 'Antoniotti', 'home_health', 'active', 'Standards Home Care', '1965-11-04'::date, 'male', '2026-10-26', '2026-12-24'),
-        (v_org_id, '1050', 'Jocelene', 'Auguste', 'home_health', 'active', 'Standards Home Care', '1970-01-19'::date, 'female', '2026-10-26', '2026-12-24'),
-        (v_org_id, '1053', 'Isatou', 'Bah', 'home_health', 'active', 'Standards Home Care', '1982-06-15'::date, 'female', '2026-10-26', '2026-12-24'),
-        (v_org_id, '1055', 'James', 'Balian', 'home_health', 'active', 'Standards Home Care', '1954-09-30'::date, 'male', '2026-10-26', '2026-12-24'),
-        (v_org_id, '1058', 'Helen', 'Beattie', 'home_health', 'active', 'Standards Home Care', '1949-12-05'::date, 'female', '2026-10-26', '2026-12-24'),
-        (v_org_id, '1062', 'Sixta', 'Cabral', 'home_health', 'active', 'Standards Home Care', '1963-07-25'::date, 'female', '2026-10-26', '2026-12-24'),
-        (v_org_id, '1065', 'Cedenieze', 'Damitie', 'home_health', 'active', 'Standards Home Care', '1975-02-14'::date, 'female', '2026-10-26', '2026-12-24'),
-        (v_org_id, '1068', 'Janey', 'David', 'home_health', 'active', 'Standards Home Care', '1968-05-18'::date, 'female', '2026-10-26', '2026-12-24'),
-        (v_org_id, '1070', 'James', 'Davis', 'home_health', 'active', 'Standards Home Care', '1951-10-10'::date, 'male', '2026-10-26', '2026-12-24'),
-        (v_org_id, '1072', 'Javens J', 'Deceus', 'home_health', 'active', 'Standards Home Care', '1980-04-03'::date, 'male', '2026-10-26', '2026-12-24'),
-        (v_org_id, '1074', 'Tyler J', 'Deceus', 'home_health', 'active', 'Standards Home Care', '1995-12-28'::date, 'male', '2026-10-26', '2026-12-24'),
-        (v_org_id, '1078', 'Denise', 'Deguerre', 'home_health', 'active', 'Standards Home Care', '1962-08-09'::date, 'female', '2026-10-26', '2026-12-24'),
-        (v_org_id, '1081', 'Kenneth S', 'Demers', 'home_health', 'active', 'Standards Home Care', '1956-03-21'::date, 'male', '2026-10-26', '2026-12-24'),
-        (v_org_id, '1085', 'Maria', 'Depina', 'home_health', 'active', 'Standards Home Care', '1971-11-17'::date, 'female', '2026-10-26', '2026-12-24'),
-        (v_org_id, '1088', 'Adam', 'Diamond', 'home_health', 'active', 'Standards Home Care', '1977-09-02'::date, 'male', '2026-10-26', '2026-12-24')
-      ON CONFLICT DO NOTHING;
-
-      -- 4. Seed authentic schedule visits for Heather Abuissa if fewer than 15 visits exist
-      IF (SELECT COUNT(*) FROM visits WHERE patient_id = v_pat_id) < 15 THEN
-        -- Multiple on 2026-12-20
-        INSERT INTO visits (organization_id, clinician_id, patient_id, scheduled_start, scheduled_end, scheduled_date, time_slot, status, visit_type, task, service_line, employee_name, patient_name)
-        VALUES
-          (v_org_id, v_mary_id, v_pat_id, '2026-12-20 09:00:00', '2026-12-20 10:30:00', '2026-12-20', '09:00 AM', 'Not Yet Due', 'OASIS-E2 Recertification', 'OASIS-E2 Recertification', 'home_health', 'Mary Kyalikunda RN', 'Heather Abuissa'),
-          (v_org_id, v_mary_id, v_pat_id, '2026-12-20 11:00:00', '2026-12-20 11:30:00', '2026-12-20', '11:00 AM', 'Not Yet Due', 'Physician Order', 'Physician Order', 'home_health', 'Mary Kyalikunda RN', 'Heather Abuissa'),
-          (v_org_id, v_mario_id, v_pat_id, '2026-12-20 13:00:00', '2026-12-20 14:00:00', '2026-12-20', '01:00 PM', 'Not Yet Due', 'LPN - Oral Med. Management', 'LPN - Oral Med. Management', 'home_health', 'Mario Fortune LPN', 'Heather Abuissa'),
-          (v_org_id, v_mary_id, v_pat_id, '2026-12-20 15:00:00', '2026-12-20 15:30:00', '2026-12-20', '03:00 PM', 'Not Yet Due', 'VERBAL ORDER', 'VERBAL ORDER', 'home_health', 'Mary Kyalikunda RN', 'Heather Abuissa');
-
-        -- Daily Oral Med Management for Dec 21 - 24
-        INSERT INTO visits (organization_id, clinician_id, patient_id, scheduled_start, scheduled_end, scheduled_date, time_slot, status, visit_type, task, service_line, employee_name, patient_name)
-        VALUES
-          (v_org_id, v_mario_id, v_pat_id, '2026-12-24 10:00:00', '2026-12-24 11:00:00', '2026-12-24', '10:00 AM', 'Not Yet Due', 'LPN - Oral Med. Management', 'LPN - Oral Med. Management', 'home_health', 'Mario Fortune LPN', 'Heather Abuissa'),
-          (v_org_id, v_mario_id, v_pat_id, '2026-12-23 10:00:00', '2026-12-23 11:00:00', '2026-12-23', '10:00 AM', 'Not Yet Due', 'LPN - Oral Med. Management', 'LPN - Oral Med. Management', 'home_health', 'Mario Fortune LPN', 'Heather Abuissa'),
-          (v_org_id, v_mario_id, v_pat_id, '2026-12-22 10:00:00', '2026-12-22 11:00:00', '2026-12-22', '10:00 AM', 'Not Yet Due', 'LPN - Oral Med. Management', 'LPN - Oral Med. Management', 'home_health', 'Mario Fortune LPN', 'Heather Abuissa'),
-          (v_org_id, v_mario_id, v_pat_id, '2026-12-21 10:00:00', '2026-12-21 11:00:00', '2026-12-21', '10:00 AM', 'Not Yet Due', 'LPN - Oral Med. Management', 'LPN - Oral Med. Management', 'home_health', 'Mario Fortune LPN', 'Heather Abuissa'),
-          (v_org_id, v_mario_id, v_pat_id, '2026-12-19 10:00:00', '2026-12-19 11:00:00', '2026-12-19', '10:00 AM', 'Not Yet Due', 'LPN - Oral Med. Management', 'LPN - Oral Med. Management', 'home_health', 'Mario Fortune LPN', 'Heather Abuissa'),
-          (v_org_id, v_mario_id, v_pat_id, '2026-12-18 10:00:00', '2026-12-18 11:00:00', '2026-12-18', '10:00 AM', 'Not Yet Due', 'LPN - Oral Med. Management', 'LPN - Oral Med. Management', 'home_health', 'Mario Fortune LPN', 'Heather Abuissa'),
-          (v_org_id, v_mario_id, v_pat_id, '2026-12-17 10:00:00', '2026-12-17 11:00:00', '2026-12-17', '10:00 AM', 'Not Yet Due', 'LPN - Oral Med. Management', 'LPN - Oral Med. Management', 'home_health', 'Mario Fortune LPN', 'Heather Abuissa'),
-          (v_org_id, v_mario_id, v_pat_id, '2026-12-16 10:00:00', '2026-12-16 11:00:00', '2026-12-16', '10:00 AM', 'Not Yet Due', 'LPN - Oral Med. Management', 'LPN - Oral Med. Management', 'home_health', 'Mario Fortune LPN', 'Heather Abuissa'),
-          (v_org_id, v_mario_id, v_pat_id, '2026-12-15 10:00:00', '2026-12-15 11:00:00', '2026-12-15', '10:00 AM', 'Not Yet Due', 'LPN - Oral Med. Management', 'LPN - Oral Med. Management', 'home_health', 'Mario Fortune LPN', 'Heather Abuissa'),
-          (v_org_id, v_mary_id, v_pat_id, '2026-12-15 14:00:00', '2026-12-15 15:00:00', '2026-12-15', '02:00 PM', 'Not Yet Due', 'Skilled Nursing Assessment', 'Skilled Nursing Assessment', 'home_health', 'Mary Kyalikunda RN', 'Heather Abuissa');
-
-        -- October & November completed and scheduled visits
-        INSERT INTO visits (organization_id, clinician_id, patient_id, scheduled_start, scheduled_end, scheduled_date, time_slot, status, visit_type, task, service_line, employee_name, patient_name)
-        VALUES
-          (v_org_id, v_mary_id, v_pat_id, '2026-10-26 09:00:00', '2026-10-26 10:30:00', '2026-10-26', '09:00 AM', 'Completed', 'OASIS-E2 Start of Care', 'OASIS-E2 Start of Care', 'home_health', 'Mary Kyalikunda RN', 'Heather Abuissa'),
-          (v_org_id, v_mario_id, v_pat_id, '2026-10-26 13:00:00', '2026-10-26 14:00:00', '2026-10-26', '01:00 PM', 'Completed', 'LPN - Oral Med. Management', 'LPN - Oral Med. Management', 'home_health', 'Mario Fortune LPN', 'Heather Abuissa'),
-          (v_org_id, v_mario_id, v_pat_id, '2026-10-27 10:00:00', '2026-10-27 11:00:00', '2026-10-27', '10:00 AM', 'Completed', 'LPN - Oral Med. Management', 'LPN - Oral Med. Management', 'home_health', 'Mario Fortune LPN', 'Heather Abuissa'),
-          (v_org_id, v_mario_id, v_pat_id, '2026-10-28 10:00:00', '2026-10-28 11:00:00', '2026-10-28', '10:00 AM', 'Completed', 'LPN - Oral Med. Management', 'LPN - Oral Med. Management', 'home_health', 'Mario Fortune LPN', 'Heather Abuissa'),
-          (v_org_id, v_mario_id, v_pat_id, '2026-10-29 10:00:00', '2026-10-29 11:00:00', '2026-10-29', '10:00 AM', 'Completed', 'LPN - Oral Med. Management', 'LPN - Oral Med. Management', 'home_health', 'Mario Fortune LPN', 'Heather Abuissa'),
-          (v_org_id, v_mario_id, v_pat_id, '2026-10-30 10:00:00', '2026-10-30 11:00:00', '2026-10-30', '10:00 AM', 'Completed', 'LPN - Oral Med. Management', 'LPN - Oral Med. Management', 'home_health', 'Mario Fortune LPN', 'Heather Abuissa'),
-          (v_org_id, v_mario_id, v_pat_id, '2026-10-31 10:00:00', '2026-10-31 11:00:00', '2026-10-31', '10:00 AM', 'Completed', 'LPN - Oral Med. Management', 'LPN - Oral Med. Management', 'home_health', 'Mario Fortune LPN', 'Heather Abuissa'),
-          (v_org_id, v_mario_id, v_pat_id, '2026-11-01 10:00:00', '2026-11-01 11:00:00', '2026-11-01', '10:00 AM', 'Scheduled', 'LPN - Oral Med. Management', 'LPN - Oral Med. Management', 'home_health', 'Mario Fortune LPN', 'Heather Abuissa'),
-          (v_org_id, v_mario_id, v_pat_id, '2026-11-02 10:00:00', '2026-11-02 11:00:00', '2026-11-02', '10:00 AM', 'Completed', 'LPN - Oral Med. Management', 'LPN - Oral Med. Management', 'home_health', 'Mario Fortune LPN', 'Heather Abuissa'),
-          (v_org_id, v_mario_id, v_pat_id, '2026-11-03 10:00:00', '2026-11-03 11:00:00', '2026-11-03', '10:00 AM', 'Completed', 'LPN - Oral Med. Management', 'LPN - Oral Med. Management', 'home_health', 'Mario Fortune LPN', 'Heather Abuissa'),
-          (v_org_id, v_mario_id, v_pat_id, '2026-11-04 10:00:00', '2026-11-04 11:00:00', '2026-11-04', '10:00 AM', 'Completed', 'LPN - Oral Med. Management', 'LPN - Oral Med. Management', 'home_health', 'Mario Fortune LPN', 'Heather Abuissa'),
-          (v_org_id, v_mario_id, v_pat_id, '2026-11-05 10:00:00', '2026-11-05 11:00:00', '2026-11-05', '10:00 AM', 'Completed', 'LPN - Oral Med. Management', 'LPN - Oral Med. Management', 'home_health', 'Mario Fortune LPN', 'Heather Abuissa'),
-          (v_org_id, v_mario_id, v_pat_id, '2026-11-07 10:00:00', '2026-11-07 11:00:00', '2026-11-07', '10:00 AM', 'Completed', 'LPN - Oral Med. Management', 'LPN - Oral Med. Management', 'home_health', 'Mario Fortune LPN', 'Heather Abuissa');
-      END IF;
-
-      -- Seed authentic Schedule Deviation records across patients and clinicians
-      IF (SELECT COUNT(*) FROM visits WHERE is_deviation = true OR (visit_date IS NOT NULL AND scheduled_date IS NOT NULL AND visit_date <> scheduled_date) OR LOWER(status::text) LIKE '%missed%') < 10 THEN
-        INSERT INTO visits (
-          organization_id, clinician_id, patient_id, scheduled_date, visit_date, scheduled_start, scheduled_end,
-          status, task, visit_type, service_line, employee_name, patient_name, is_deviation, deviation_reason, branch
-        )
-        SELECT 
-          v_org_id,
-          CASE WHEN row_num % 2 = 0 THEN v_mario_id ELSE v_mary_id END,
-          p_sub.id,
-          dev_data.sched_date,
-          dev_data.v_date,
-          (dev_data.sched_date || ' 09:00:00')::timestamp,
-          (dev_data.sched_date || ' 10:30:00')::timestamp,
-          dev_data.v_status,
-          dev_data.v_task,
-          dev_data.v_task,
-          'home_health',
-          CASE WHEN row_num % 2 = 0 THEN 'Mario Fortune LPN' ELSE 'Mary Kyalikunda RN' END,
-          p_sub.first_name || ' ' || p_sub.last_name,
-          true,
-          dev_data.v_reason,
-          COALESCE(p_sub.branch, 'Standard Home Care')
-        FROM (
-          VALUES 
-            (1, '2026-10-26'::date, '2026-10-27'::date, 'Completed', 'OASIS-E2 Start of Care', 'Patient specialist appointment conflict - rescheduled 1 day'),
-            (2, '2026-10-28'::date, '2026-10-29'::date, 'Completed', 'LPN - Oral Med. Management', 'Clinician automotive breakdown / emergency reassignment'),
-            (3, '2026-10-31'::date, '2026-10-31'::date, 'Missed Visit', 'LPN - Oral Med. Management', 'Patient unavailable at residence'),
-            (4, '2026-11-02'::date, '2026-11-04'::date, 'Completed', 'Skilled Nursing Assessment', 'Inclement weather travel restriction'),
-            (5, '2026-11-05'::date, '2026-11-06'::date, 'Completed', 'LPN - Oral Med. Management', 'Family caregiver requested shift change'),
-            (6, '2026-11-08'::date, '2026-11-08'::date, 'Missed Visit (Complete)', 'LPN - Oral Med. Management', 'Patient refused visit'),
-            (7, '2026-11-11'::date, '2026-11-12'::date, 'Completed', 'Physical Therapy Assessment', 'Hospital discharge coordination delayed'),
-            (8, '2026-11-14'::date, '2026-11-15'::date, 'Completed', 'LPN - Oral Med. Management', 'Physician ordered frequency adjustment'),
-            (9, '2026-11-18'::date, '2026-11-18'::date, 'Missed Visit (Pending GA Review)', 'LPN - Oral Med. Management', 'Patient admitted to emergency room'),
-            (10, '2026-11-21'::date, '2026-11-22'::date, 'Completed', 'Skilled Nursing Assessment', 'Patient requested weekend visit time'),
-            (11, '2026-11-25'::date, '2026-11-26'::date, 'Completed', 'LPN - Oral Med. Management', 'Holiday schedule accommodation'),
-            (12, '2026-11-28'::date, '2026-11-28'::date, 'Missed Visit', 'LPN - Oral Med. Management', 'Patient out of town with family'),
-            (13, '2026-12-02'::date, '2026-12-03'::date, 'Completed', 'OASIS-E2 Recertification', 'Awaiting physician signed orders'),
-            (14, '2026-12-05'::date, '2026-12-06'::date, 'Completed', 'LPN - Oral Med. Management', 'Post-op appointment conflict'),
-            (15, '2026-12-09'::date, '2026-12-09'::date, 'Missed Visit', 'LPN - Oral Med. Management', 'Unreachable by phone or gate intercom'),
-            (16, '2026-12-14'::date, '2026-12-15'::date, 'Completed', 'Skilled Nursing Assessment', 'Transportation failure for primary clinician')
-        ) AS dev_data(row_num, sched_date, v_date, v_status, v_task, v_reason)
-        CROSS JOIN LATERAL (
-          SELECT id, mrn, first_name, last_name, branch 
-          FROM patients 
-          ORDER BY (CASE WHEN mrn = '1061' THEN 0 ELSE 1 END), mrn
-          OFFSET (dev_data.row_num - 1) % 15 LIMIT 1
-        ) p_sub;
-      END IF;
-    END $$;
   `);
 
   try {
@@ -7987,12 +7540,6 @@ async function initCoreTables() {
     await initSuperAdminDatabase();
   } catch (err) {
     console.error('Failed to init super admin db:', err);
-  }
-
-  try {
-    await seedScheduleCenterData();
-  } catch (err) {
-    console.error('Failed to seed schedule data:', err);
   }
 
   console.log('[initCoreTables] Core table initialization completed.');

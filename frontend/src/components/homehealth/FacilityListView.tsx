@@ -33,78 +33,7 @@ export interface FacilityListItem {
   email: string;
 }
 
-export const INITIAL_FACILITIES: FacilityListItem[] = [
-  {
-    id: 'fac-1',
-    facilityName: "Boston Children's Hospital",
-    facilityType: 'Long-term care hospital (LTCH)',
-    contactPerson: 'Kethlaine Michaud',
-    address: '300 Longwood Ave. , BOSTON ,MA 02115',
-    phone: '(857) 707-0949',
-    faxNumber: 'Not Available',
-    email: 'Not Available',
-  },
-  {
-    id: 'fac-2',
-    facilityName: 'Boston Medical Center',
-    facilityType: 'Short-stay acute hospital (IPPS)',
-    contactPerson: 'Bridgette Vento',
-    address: 'Not Available',
-    phone: '(617) 638-6824',
-    faxNumber: 'Not Available',
-    email: 'Not Available',
-  },
-  {
-    id: 'fac-3',
-    facilityName: 'Cambridge Health Alliance',
-    facilityType: 'Short-stay acute hospital (IPPS)',
-    contactPerson: 'Not Available',
-    address: '1493 Cambridge St. , SOMERVILLE ,MA 02145',
-    phone: '(617) 665-1068',
-    faxNumber: 'Not Available',
-    email: 'Not Available',
-  },
-  {
-    id: 'fac-4',
-    facilityName: "Children's Family Friends and Family Services",
-    facilityType: 'Justin resource institute',
-    contactPerson: 'Not Available',
-    address: '112 Market St. 2nd Floor , LYNN ,MA 01905',
-    phone: '(781) 592-5691',
-    faxNumber: 'Not Available',
-    email: 'Not Available',
-  },
-  {
-    id: 'fac-5',
-    facilityName: 'Community Case Management',
-    facilityType: 'CCM',
-    contactPerson: 'Demetra Kennedy',
-    address: 'Not Available',
-    phone: '(508) 421-5676',
-    faxNumber: 'Not Available',
-    email: 'Not Available',
-  },
-  {
-    id: 'fac-6',
-    facilityName: 'Maplewood Rehab and Nursing',
-    facilityType: 'Inpatient rehabilitation hospital or unit (IRF)',
-    contactPerson: 'Lauren',
-    address: '6 Morrill Pl. , AMESBURY ,MA 01913',
-    phone: '(978) 388-3500',
-    faxNumber: 'Not Available',
-    email: 'Not Available',
-  },
-  {
-    id: 'fac-7',
-    facilityName: 'Mass General Hospital',
-    facilityType: 'Long-term care hospital (LTCH)',
-    contactPerson: 'Not Available',
-    address: '100 Cambridge St. , JAMAICA PLAIN ,MA 02130',
-    phone: '(617) 724-7472',
-    faxNumber: 'Not Available',
-    email: 'Not Available',
-  },
-];
+export const INITIAL_FACILITIES: FacilityListItem[] = [];
 
 export const FacilityListView: React.FC<FacilityListViewProps> = ({
   onBack,

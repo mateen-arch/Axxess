@@ -121,8 +121,8 @@ export const HomeHealthDashboard: React.FC<HomeHealthDashboardProps> = ({
         const pat = patients.find(p => p.id === t.patientId);
         return {
           id: t.id,
-          patientName: pat ? `${pat.lastName}, ${pat.firstName}` : 'Heather Abuissa',
-          mrn: pat?.mrn || '1061',
+          patientName: pat ? `${pat.lastName}, ${pat.firstName}` : '',
+          mrn: pat?.mrn || '',
           activity: t.discipline,
           task: t.task,
           date: `${t.scheduleStart} ${t.scheduleEnd}`,

@@ -44,7 +44,7 @@ export const ScheduleDeviationReportView: React.FC<ScheduleDeviationReportViewPr
   brandTitle = 'CareOrbit Home Health'
 }) => {
   // Filter states
-  const [branches, setBranches] = useState<string[]>(['All', 'Standard Home Care']);
+  const [branches, setBranches] = useState<string[]>(['All']);
   const [selectedBranch, setSelectedBranch] = useState<string>('All');
   const [dateFrom, setDateFrom] = useState<string>('');
   const [dateTo, setDateTo] = useState<string>('');
@@ -308,7 +308,7 @@ export const ScheduleDeviationReportView: React.FC<ScheduleDeviationReportViewPr
               <span className="text-slate-900 dark:text-white font-extrabold">Schedule Deviation Report</span>
             </div>
             <div className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5">
-              Standard Home Care • Schedule Deviation & Variance Audits
+              Schedule Deviation & Variance Audits
             </div>
           </div>
         </div>

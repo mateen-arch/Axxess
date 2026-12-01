@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   ArrowLeft,
   Search,
@@ -13,6 +13,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { api } from '../../services/api';
 
 interface MissedVisitsListViewProps {
   onBack: () => void;
@@ -29,69 +30,38 @@ export interface MissedVisitItem {
   reason: string;
 }
 
-export const INITIAL_MISSED_VISITS: MissedVisitItem[] = [
-  {
-    id: 'mv-1',
-    branch: 'Standards Home Care',
-    patientName: 'Antoniotti, Jeffrey',
-    mrn: '1193',
-    task: 'Oral Med Preparation/Prefill Dispenser',
-    clinician: 'Jeffrey Antoniotti LPN',
-    visitDate: '11/04/2026',
-    reason: 'Patient not home for scheduled visit after multiple attempts',
-  },
-  {
-    id: 'mv-2',
-    branch: 'Standards Home Care',
-    patientName: 'Auguste, Jocelene',
-    mrn: '464',
-    task: 'SN Assessment / Wound Dressing',
-    clinician: 'Hilder Magessa RN',
-    visitDate: '11/03/2026',
-    reason: 'Patient hospitalized overnight for acute COPD exacerbation',
-  },
-  {
-    id: 'mv-3',
-    branch: 'Standards Home Care',
-    patientName: 'Bah, Isatou',
-    mrn: '1043',
-    task: 'PT Therapeutic Exercise',
-    clinician: 'Marcus Chen PT',
-    visitDate: '11/01/2026',
-    reason: 'Patient requested reschedule due to extreme joint pain and fatigue',
-  },
-  {
-    id: 'mv-4',
-    branch: 'Standards Home Care',
-    patientName: 'Ballan, James',
-    mrn: '404',
-    task: 'HHA ADL Assistance',
-    clinician: 'Abnia Jean HHA',
-    visitDate: '10/30/2026',
-    reason: 'Family caregiver took patient to outpatient specialist appointment',
-  },
-  {
-    id: 'mv-5',
-    branch: 'Standards Home Care',
-    patientName: 'Brown, Eleanor',
-    mrn: '1029',
-    task: 'OT Activities of Daily Living Training',
-    clinician: 'Elena Berezovskaya OT',
-    visitDate: '10/28/2026',
-    reason: 'Patient refused visit; requested morning reschedule',
-  },
-];
-
 export const MissedVisitsListView: React.FC<MissedVisitsListViewProps> = ({ onBack }) => {
   const { organization } = useHealthcare();
 
-  const [missedVisits, setMissedVisits] = useState<MissedVisitItem[]>(INITIAL_MISSED_VISITS);
-  const [startDate, setStartDate] = useState('2026-10-01');
-  const [endDate, setEndDate] = useState('2026-11-08');
+  const [missedVisits, setMissedVisits] = useState<MissedVisitItem[]>([]);
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const loadMissedVisits = useCallback(async () => {
+    try {
+      const rows = await api.getScheduleVisits();
+      const missed = (Array.isArray(rows) ? rows : []).filter((row: any) => String(row.status || '').toLowerCase().includes('missed'));
+      setMissedVisits(missed.map((row: any) => ({
+        id: String(row.id),
+        branch: row.branch || '',
+        patientName: row.patientName || '',
+        mrn: row.patientMrn || '',
+        task: row.visitType || '',
+        clinician: row.employeeName || '',
+        visitDate: row.date || '',
+        reason: row.deviationReason || row.notes || '',
+      })));
+    } catch (error) {
+      console.error('Failed to load missed visits', error);
+      setMissedVisits([]);
+    }
+  }, []);
+
+  useEffect(() => { void loadMissedVisits(); }, [loadMissedVisits]);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -99,19 +69,18 @@ export const MissedVisitsListView: React.FC<MissedVisitsListViewProps> = ({ onBa
   };
 
   const filteredVisits = useMemo(() => {
-    if (!searchQuery.trim()) return missedVisits;
     const q = searchQuery.toLowerCase();
     return missedVisits.filter(
-      (v) =>
+      (v) => (!startDate || v.visitDate >= startDate) && (!endDate || v.visitDate <= endDate) && (!q ||
         v.patientName.toLowerCase().includes(q) ||
         v.mrn.includes(q) ||
         v.task.toLowerCase().includes(q) ||
         v.clinician.toLowerCase().includes(q) ||
-        v.reason.toLowerCase().includes(q)
+        v.reason.toLowerCase().includes(q))
     );
-  }, [missedVisits, searchQuery]);
+  }, [missedVisits, searchQuery, startDate, endDate]);
 
-  const totalResults = 257; // Authentic screenshot total
+  const totalResults = filteredVisits.length;
   const totalPages = Math.ceil(totalResults / pageSize);
   const paginatedVisits = filteredVisits.slice(
     (currentPage - 1) * pageSize,
@@ -198,7 +167,7 @@ export const MissedVisitsListView: React.FC<MissedVisitsListViewProps> = ({ onBa
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
           <button
             type="button"
-            onClick={() => showToast('Missed visits refreshed.')}
+            onClick={() => void loadMissedVisits()}
             className="flex h-8 items-center gap-1.5 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-bold text-slate-700 shadow-2xs transition hover:border-pearl-300 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-200 cursor-pointer"
           >
             <RefreshCw size={13} />

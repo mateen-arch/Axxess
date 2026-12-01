@@ -74,7 +74,7 @@ export const ScheduleUnassignedVisitsView: React.FC<ScheduleUnassignedVisitsView
   const [patientsList, setPatientsList] = useState<PatientSummary[]>([]);
   const [selectedPatientId, setSelectedPatientId] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState('');
-  const [branchFilter, setBranchFilter] = useState('Standards Home Care');
+  const [branchFilter, setBranchFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'unassigned' | 'discrepancy'>('all');
   const [selectedDiscipline, setSelectedDiscipline] = useState<DisciplineType>('Nursing');
 
@@ -110,34 +110,21 @@ export const ScheduleUnassignedVisitsView: React.FC<ScheduleUnassignedVisitsView
       firstName: p.firstName || (p.name ? p.name.split(' ')[0] : 'Unknown'),
       lastName: p.lastName || (p.name ? p.name.split(' ').slice(1).join(' ') : 'Patient'),
       mrn: p.mrn,
-      branch: p.branch || 'Standards Home Care',
-      episodeStart: p.episodeStart ? new Date(p.episodeStart).toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' }) : '10/26/2026',
-      episodeEnd: p.episodeEnd ? new Date(p.episodeEnd).toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' }) : '12/24/2026'
+      branch: p.branch || '',
+      episodeStart: p.episodeStart ? new Date(p.episodeStart).toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' }) : '',
+      episodeEnd: p.episodeEnd ? new Date(p.episodeEnd).toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' }) : ''
     }));
-
-    // Ensure authentic patients from screenshot are prioritized
-    if (!list.some(p => p.lastName.toUpperCase() === 'ABUISSA')) {
-      list.unshift({
-        id: 'pat-1061',
-        firstName: 'HEATHER',
-        lastName: 'ABUISSA',
-        mrn: '1061',
-        branch: 'Standards Home Care',
-        episodeStart: '10/26/2026',
-        episodeEnd: '12/24/2026'
-      });
-    }
-
     setPatientsList(list);
-    if (!selectedPatientId && list.length > 0) {
-      setSelectedPatientId(list[0].id);
-    }
-  }, [globalPatients, selectedPatientId]);
+    setSelectedPatientId((current) => list.some((patient) => patient.id === current) ? current : (list[0]?.id || ''));
+  }, [globalPatients]);
 
   // 2. Fetch Selected Patient's Live Visits & Frequencies from Database
   const fetchPatientData = useCallback(async (patientId: string) => {
     if (!patientId) return;
     setIsLoading(true);
+    setPatientDetail(null);
+    setVisitsList([]);
+    setFrequenciesList([]);
     try {
       const [detailRes, freqRes] = await Promise.allSettled([
         api.getUnassignedPatientDetail(patientId),
@@ -147,13 +134,16 @@ export const ScheduleUnassignedVisitsView: React.FC<ScheduleUnassignedVisitsView
       if (detailRes.status === 'fulfilled' && detailRes.value) {
         setPatientDetail(detailRes.value);
         setVisitsList(detailRes.value.visits || []);
-      }
+      } else setPatientDetail(null);
 
       if (freqRes.status === 'fulfilled' && Array.isArray(freqRes.value)) {
         setFrequenciesList(freqRes.value);
-      }
+      } else setFrequenciesList([]);
     } catch (err) {
       console.error('Failed to load patient unassigned data:', err);
+      setPatientDetail(null);
+      setVisitsList([]);
+      setFrequenciesList([]);
     } finally {
       setIsLoading(false);
     }
@@ -190,50 +180,15 @@ export const ScheduleUnassignedVisitsView: React.FC<ScheduleUnassignedVisitsView
     if (patientDetail?.disciplineStats) {
       return patientDetail.disciplineStats;
     }
-    return {
-      Nursing: { ordered: 60, scheduled: 60, underOver: 0, code: 'SN-Extra' },
-      OT: { ordered: 8, scheduled: 8, underOver: 0, code: 'OT-Extra' },
-      PT: { ordered: 12, scheduled: 14, underOver: 2, code: 'PT-Extra' },
-      ST: { ordered: 4, scheduled: 4, underOver: 0, code: 'ST-Extra' },
-      HHA: { ordered: 18, scheduled: 16, underOver: -2, code: 'HHA-Extra' },
-      MSW: { ordered: 2, scheduled: 2, underOver: 0, code: 'MSW-Extra' }
-    };
+    return {};
   }, [patientDetail]);
-
-  // Discipline specific visits dictionary for authentic drilldowns
-  const disciplineSampleVisits: Record<string, any[]> = useMemo(() => ({
-    Nursing: [
-      { id: 'v-sn-1', scheduledDate: '2026-11-06', timeSlot: '09:00 AM', visitType: 'Wound Care & OASIS Recertification', employeeName: 'Alexandria Nelson, RN', status: 'Scheduled' },
-      { id: 'v-sn-2', scheduledDate: '2026-11-10', timeSlot: '11:00 AM', visitType: 'LPN - Oral Med. Management', employeeName: 'Mario Fortune, LPN', status: 'Scheduled' },
-      { id: 'v-sn-3', scheduledDate: '2026-11-13', timeSlot: '02:00 PM', visitType: 'Skilled Nursing Assessment', employeeName: 'Sarah Jenkins, RN', status: 'Scheduled' }
-    ],
-    PT: [
-      { id: 'v-pt-1', scheduledDate: '2026-11-04', timeSlot: '10:00 AM', visitType: 'PT Evaluation & Functional Mobility', employeeName: 'Andre Bellevue, PT', status: 'Scheduled' },
-      { id: 'v-pt-2', scheduledDate: '2026-11-11', timeSlot: '10:30 AM', visitType: 'Gait Training & Strengthening', employeeName: 'Andre Bellevue, PT', status: 'Scheduled' }
-    ],
-    OT: [
-      { id: 'v-ot-1', scheduledDate: '2026-11-05', timeSlot: '01:00 PM', visitType: 'OT Home Safety & ADL Assessment', employeeName: 'Olivia Chen, OTR/L', status: 'Scheduled' },
-      { id: 'v-ot-2', scheduledDate: '2026-11-12', timeSlot: '01:30 PM', visitType: 'Adaptive Equipment Training', employeeName: 'Olivia Chen, OTR/L', status: 'Scheduled' }
-    ],
-    ST: [
-      { id: 'v-st-1', scheduledDate: '2026-11-09', timeSlot: '11:30 AM', visitType: 'Swallow Study & Cognitive Rehab', employeeName: 'Marcus Vance, SLP', status: 'Scheduled' }
-    ],
-    HHA: [
-      { id: 'v-hha-1', scheduledDate: '2026-11-03', timeSlot: '08:30 AM', visitType: 'Personal Care & Hygiene Assistance', employeeName: 'Clara Oswald, HHA', status: 'Scheduled' },
-      { id: 'v-hha-2', scheduledDate: '2026-11-07', timeSlot: '08:30 AM', visitType: 'Vital Signs & Skin Check Support', employeeName: 'Clara Oswald, HHA', status: 'Scheduled' }
-    ],
-    MSW: [
-      { id: 'v-msw-1', scheduledDate: '2026-11-16', timeSlot: '02:30 PM', visitType: 'Community Resources & Long-Term Care Plan', employeeName: 'David Kowalski, MSW', status: 'Scheduled' }
-    ]
-  }), []);
 
   // Filtered Visits based on Selected Discipline Tab
   const activeDisciplineVisits = useMemo(() => {
     if (selectedDiscipline === 'All Disciplines') return visitsList;
     const directMatches = visitsList.filter(v => v.discipline?.toLowerCase().includes(selectedDiscipline.toLowerCase()));
-    if (directMatches.length > 0) return directMatches;
-    return disciplineSampleVisits[selectedDiscipline] || [];
-  }, [visitsList, selectedDiscipline, disciplineSampleVisits]);
+    return directMatches;
+  }, [visitsList, selectedDiscipline]);
 
   // Dynamic Discipline Bars for Chart
   const currentDisciplineBars = useMemo(() => {
@@ -268,14 +223,22 @@ export const ScheduleUnassignedVisitsView: React.FC<ScheduleUnassignedVisitsView
     ];
   }, [selectedDiscipline, disciplineStats]);
 
-  // Quick Scheduler Months: Oct 2026, Nov 2026, Dec 2026 (matching 10/26/2026 - 12/24/2026)
+  // Calendar range comes from the selected patient's actual episode dates.
   const episodeMonths = useMemo(() => {
-    return [
-      { year: 2026, month: 9, name: 'Oct 2026', startDay: 26, endDay: 31, daysInMonth: 31 },
-      { year: 2026, month: 10, name: 'Nov 2026', startDay: 1, endDay: 30, daysInMonth: 30 },
-      { year: 2026, month: 11, name: 'Dec 2026', startDay: 1, endDay: 24, daysInMonth: 31 },
-    ];
-  }, []);
+    const start = patientDetail?.episodeStart ? new Date(patientDetail.episodeStart) : null;
+    const end = patientDetail?.episodeEnd ? new Date(patientDetail.episodeEnd) : null;
+    if (!start || !end || Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || start > end) return [];
+    const months: { year: number; month: number; name: string; startDay: number; endDay: number; daysInMonth: number }[] = [];
+    const cursor = new Date(start.getFullYear(), start.getMonth(), 1);
+    while (cursor <= end) {
+      const year = cursor.getFullYear();
+      const month = cursor.getMonth();
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      months.push({ year, month, name: cursor.toLocaleDateString(undefined, { month: 'short', year: 'numeric' }), startDay: year === start.getFullYear() && month === start.getMonth() ? start.getDate() : 1, endDay: year === end.getFullYear() && month === end.getMonth() ? end.getDate() : daysInMonth, daysInMonth });
+      cursor.setMonth(cursor.getMonth() + 1);
+    }
+    return months;
+  }, [patientDetail?.episodeStart, patientDetail?.episodeEnd]);
 
   // Toggle Date Selection in Calendar
   const toggleDate = (dateStr: string) => {
@@ -422,7 +385,7 @@ export const ScheduleUnassignedVisitsView: React.FC<ScheduleUnassignedVisitsView
             </div>
             <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
               <span className="font-semibold text-slate-700 dark:text-slate-300">
-                {currentPatient ? `${currentPatient.lastName?.toUpperCase()}, ${currentPatient.firstName?.toUpperCase()} (${currentPatient.episodeStart} - ${currentPatient.episodeEnd})` : 'Heather Abuissa'}
+                {currentPatient ? `${currentPatient.lastName?.toUpperCase()}, ${currentPatient.firstName?.toUpperCase()}` : 'No patient selected'}
               </span>
               <span>•</span>
               <span className="truncate">{branchFilter}</span>
@@ -440,7 +403,6 @@ export const ScheduleUnassignedVisitsView: React.FC<ScheduleUnassignedVisitsView
               onChange={e => setBranchFilter(e.target.value)}
               className="h-8 px-2.5 rounded-xl text-xs font-semibold bg-pearl-100 dark:bg-charcoal-800 border border-pearl-200 dark:border-charcoal-700 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-rose-500"
             >
-              <option value="Standards Home Care">Standards Home Care</option>
               <option value="All Branches">All Branches</option>
             </select>
           </div>
@@ -640,7 +602,7 @@ export const ScheduleUnassignedVisitsView: React.FC<ScheduleUnassignedVisitsView
                   Frequency vs Scheduled Visits Analysis
                 </span>
                 <span className="text-[11px] text-slate-500">
-                  Episode Target: <strong className="text-slate-800 dark:text-slate-200">10/26/2026 - 12/24/2026</strong>
+                  Episode Target: <strong className="text-slate-800 dark:text-slate-200">{patientDetail?.episodeStart || '—'} - {patientDetail?.episodeEnd || '—'}</strong>
                 </span>
               </div>
 
@@ -782,7 +744,7 @@ export const ScheduleUnassignedVisitsView: React.FC<ScheduleUnassignedVisitsView
                   {/* Duration Group Header */}
                   <tr className="bg-pearl-50/70 dark:bg-charcoal-850/60 font-bold">
                     <td colSpan={7} className="py-2 px-3 text-[11px] text-slate-600 dark:text-slate-400 font-extrabold">
-                      Duration: <span className="text-slate-900 dark:text-white">{selectedDiscipline === 'All Disciplines' ? 'All Extra Visits' : `${selectedDiscipline} Extra Visits`}</span> (10/26/2026 - 12/24/2026)
+                      Duration: <span className="text-slate-900 dark:text-white">{selectedDiscipline === 'All Disciplines' ? 'All Extra Visits' : `${selectedDiscipline} Extra Visits`}</span> ({patientDetail?.episodeStart || '—'} - {patientDetail?.episodeEnd || '—'})
                     </td>
                   </tr>
 
@@ -793,9 +755,9 @@ export const ScheduleUnassignedVisitsView: React.FC<ScheduleUnassignedVisitsView
                   ).map((disc) => {
                     const stat = (disciplineStats as any)[disc] || { ordered: 0, scheduled: 0, underOver: 0 };
                     const isExpanded = expandedRows.has(`${disc.toLowerCase()}-extra`);
-                    const visitsForDisc = activeDisciplineVisits.length > 0 && selectedDiscipline === disc
-                      ? activeDisciplineVisits
-                      : disciplineSampleVisits[disc] || [];
+                    const visitsForDisc = selectedDiscipline === 'All Disciplines'
+                      ? visitsList.filter((visit) => visit.discipline?.toLowerCase().includes(String(disc).toLowerCase()))
+                      : activeDisciplineVisits;
 
                     return (
                       <React.Fragment key={disc}>
@@ -818,8 +780,8 @@ export const ScheduleUnassignedVisitsView: React.FC<ScheduleUnassignedVisitsView
                               <span className="inline-block w-2 h-2 rounded-full bg-emerald-500" title="In compliance" />
                             )}
                           </td>
-                          <td className="py-2 px-3 font-semibold">10/26/2026</td>
-                          <td className="py-2 px-3 font-semibold">12/24/2026</td>
+                          <td className="py-2 px-3 font-semibold">{patientDetail?.episodeStart || '—'}</td>
+                          <td className="py-2 px-3 font-semibold">{patientDetail?.episodeEnd || '—'}</td>
                           <td className="py-2 px-3">
                             <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-900/50">
                               {disc}
@@ -835,7 +797,7 @@ export const ScheduleUnassignedVisitsView: React.FC<ScheduleUnassignedVisitsView
                               <div className="rounded-xl border border-pearl-200 dark:border-charcoal-700 bg-white dark:bg-charcoal-900 p-2 overflow-x-auto">
                                 <div className="text-[11px] font-black text-slate-700 dark:text-slate-300 mb-2 px-2 flex items-center justify-between">
                                   <span>Detailed Scheduled & Unassigned {disc} Visits ({visitsForDisc.length})</span>
-                                  <span className="text-[10px] text-slate-400 font-semibold">Episode: 10/26/2026 - 12/24/2026</span>
+                                  <span className="text-[10px] text-slate-400 font-semibold">Episode: {patientDetail?.episodeStart || '—'} - {patientDetail?.episodeEnd || '—'}</span>
                                 </div>
 
                                 <table className="w-full text-xs">
@@ -927,10 +889,6 @@ export const ScheduleUnassignedVisitsView: React.FC<ScheduleUnassignedVisitsView
                         {clin.name} ({clin.credentials || 'RN'}) • {clin.discipline || 'Nursing'}
                       </option>
                     ))}
-                    <option value="cli-alexandria">Alexandria Nelson, RN • Clinical Supervisor</option>
-                    <option value="cli-andre">Andre Bellevue, PT • Physical Therapy Lead</option>
-                    <option value="cli-carolyn">Carolyn Akukwe, RN • Case Manager</option>
-                    <option value="cli-jenkins">Sarah Jenkins, RN • Skilled Field Nurse</option>
                   </select>
                 </div>
 
@@ -942,9 +900,9 @@ export const ScheduleUnassignedVisitsView: React.FC<ScheduleUnassignedVisitsView
                     <span>Effective Date</span>
                   </div>
                   <div className="grid grid-cols-3 p-2 font-bold text-slate-600 dark:text-slate-300">
-                    <span>Nursing</span>
-                    <span>No Freq.</span>
-                    <span>10/26/2026</span>
+                    <span>{frequenciesList[0]?.orderType || frequenciesList[0]?.task || '—'}</span>
+                    <span>{frequenciesList[0]?.frequency || 'No frequency recorded'}</span>
+                    <span>{frequenciesList[0]?.effectiveDate || '—'}</span>
                   </div>
                 </div>
               </div>
@@ -1149,12 +1107,7 @@ export const ScheduleUnassignedVisitsView: React.FC<ScheduleUnassignedVisitsView
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-pearl-100 dark:divide-charcoal-750">
-                    {(frequenciesList.length > 0 ? frequenciesList : [
-                      { id: 'ef-1', task: 'OASIS-E2 Start of Care', frequency: '1w1 (1 visit/week x 1 wk)', effectiveDate: '10/26/2026', status: 'Active' },
-                      { id: 'ef-2', task: 'Physician Order', frequency: '2w4, 1w2 (2 visits/week x 4 wks, 1 visit/wk x 2 wks)', effectiveDate: '10/26/2026', status: 'Active' },
-                      { id: 'ef-3', task: 'Skilled Nursing Assessment', frequency: '1w2 (1 visit for 2 weeks)', effectiveDate: '10/26/2026', status: 'Active' },
-                      { id: 'ef-4', task: 'Physical Therapy Evaluation', frequency: '1w1, 2w3 (1 eval wk 1, 2 visits/week x 3 wks)', effectiveDate: '10/28/2026', status: 'Active' }
-                    ]).map(freq => (
+                    {frequenciesList.map(freq => (
                       <tr key={freq.id} className="hover:bg-pearl-50 dark:hover:bg-charcoal-800 transition">
                         <td className="py-3 px-4 font-bold text-slate-900 dark:text-white">{freq.task}</td>
                         <td className="py-3 px-4">
@@ -1167,6 +1120,7 @@ export const ScheduleUnassignedVisitsView: React.FC<ScheduleUnassignedVisitsView
                         </td>
                       </tr>
                     ))}
+                    {frequenciesList.length === 0 && <tr><td colSpan={3} className="p-6 text-center text-slate-500">No episode frequencies are recorded for this patient.</td></tr>}
                   </tbody>
                 </table>
               </div>

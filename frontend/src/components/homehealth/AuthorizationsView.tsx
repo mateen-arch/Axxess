@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   ArrowLeft,
   Shield,
@@ -42,83 +42,7 @@ export interface AuthorizationRecord {
   notes?: string;
 }
 
-const INITIAL_AUTHORIZATIONS: AuthorizationRecord[] = [
-  {
-    id: 'auth-1',
-    authNumber: 'AUTH-2026-89412',
-    payer: 'MASSHEALTH STANDARD',
-    type: 'Initial Episode',
-    startDate: '10/26/2026',
-    endDate: '12/24/2026',
-    discipline: 'SN - Skilled Nursing',
-    authorizedUnits: 60,
-    usedUnits: 26,
-    unusedUnits: 34,
-    unit: 'Visits',
-    status: 'Approved',
-    notes: 'Approved for skilled nurse medication management and surgical wound assessment.'
-  },
-  {
-    id: 'auth-2',
-    authNumber: 'AUTH-2026-89413',
-    payer: 'MASSHEALTH STANDARD',
-    type: 'Initial Episode',
-    startDate: '10/26/2026',
-    endDate: '12/24/2026',
-    discipline: 'PT - Physical Therapy',
-    authorizedUnits: 8,
-    usedUnits: 1,
-    unusedUnits: 7,
-    unit: 'Visits',
-    status: 'Approved',
-    notes: 'Physical therapy evaluation and therapeutic exercise program.'
-  },
-  {
-    id: 'auth-3',
-    authNumber: 'AUTH-2026-89414',
-    payer: 'MASSHEALTH STANDARD',
-    type: 'Initial Episode',
-    startDate: '10/26/2026',
-    endDate: '12/24/2026',
-    discipline: 'OT - Occupational Therapy',
-    authorizedUnits: 4,
-    usedUnits: 0,
-    unusedUnits: 4,
-    unit: 'Visits',
-    status: 'In Review',
-    notes: 'Pending final clinical review for home safety and ADL retraining.'
-  },
-  {
-    id: 'auth-4',
-    authNumber: 'AUTH-2025-41092',
-    payer: 'COMMONWEALTH CARE ALLIANCE',
-    type: 'Prior Episode',
-    startDate: '08/08/2025',
-    endDate: '10/06/2025',
-    discipline: 'SN - Skilled Nursing',
-    authorizedUnits: 30,
-    usedUnits: 30,
-    unusedUnits: 0,
-    unit: 'Visits',
-    status: 'Archived',
-    notes: 'Prior episode services fully completed and reconciled.'
-  },
-  {
-    id: 'auth-5',
-    authNumber: 'AUTH-2026-92100',
-    payer: 'MEDICARE TRADITIONAL',
-    type: 'Subsequent Episode',
-    startDate: '12/25/2026',
-    endDate: '02/22/2027',
-    discipline: 'HHA - Home Health Aide',
-    authorizedUnits: 18,
-    usedUnits: 0,
-    unusedUnits: 18,
-    unit: 'Visits',
-    status: 'In Review',
-    notes: 'Personal care support submitted for upcoming recertification period.'
-  }
-];
+const INITIAL_AUTHORIZATIONS: AuthorizationRecord[] = [];
 
 export const AuthorizationsView: React.FC<AuthorizationsViewProps> = ({
   onBack,
@@ -127,19 +51,12 @@ export const AuthorizationsView: React.FC<AuthorizationsViewProps> = ({
   const { patients: globalPatients, setHomeHealthTab } = useHealthcare();
 
   // Patient selector state
-  const [selectedPatientId, setSelectedPatientId] = useState<string>('pat-1061');
-  const patient = globalPatients?.find(p => p.id === selectedPatientId) || {
-    id: 'pat-1061',
-    name: 'Heather Abuissa',
-    mrn: '1061',
-    dob: '05/14/1962',
-    branch: 'Standards Home Care',
-    insuranceName: 'COMMONWEALTH CARE ALLIANCE',
-    attendingPhysician: 'Rigali, Leslie DO',
-    episodeStart: '10/26/2026',
-    episodeEnd: '12/24/2026'
-  };
-  const patientName = (patient as any).name || ((patient as any).firstName ? `${(patient as any).firstName} ${(patient as any).lastName}` : 'Heather Abuissa');
+  const [selectedPatientId, setSelectedPatientId] = useState<string>('');
+  useEffect(() => {
+    setSelectedPatientId(globalPatients?.[0]?.id || '');
+  }, [globalPatients]);
+  const patient = globalPatients?.find(p => p.id === selectedPatientId) || ({} as any);
+  const patientName = patient.name || ((patient as any).firstName ? `${(patient as any).firstName} ${(patient as any).lastName}` : '');
 
   // Authorizations list state
   const [authList, setAuthList] = useState<AuthorizationRecord[]>(INITIAL_AUTHORIZATIONS);
@@ -157,15 +74,15 @@ export const AuthorizationsView: React.FC<AuthorizationsViewProps> = ({
   // Form State
   const [formData, setFormData] = useState<Omit<AuthorizationRecord, 'id' | 'unusedUnits'>>({
     authNumber: '',
-    payer: 'MASSHEALTH STANDARD',
-    type: 'Initial Episode',
-    startDate: '10/26/2026',
-    endDate: '12/24/2026',
-    discipline: 'SN - Skilled Nursing',
-    authorizedUnits: 20,
+    payer: '',
+    type: '',
+    startDate: '',
+    endDate: '',
+    discipline: '',
+    authorizedUnits: 0,
     usedUnits: 0,
     unit: 'Visits',
-    status: 'Approved',
+    status: 'In Review',
     notes: ''
   });
 
@@ -179,10 +96,10 @@ export const AuthorizationsView: React.FC<AuthorizationsViewProps> = ({
     setEditingAuthId(null);
     setFormData({
       authNumber: `AUTH-2026-${Math.floor(10000 + Math.random() * 90000)}`,
-      payer: patient.insuranceName || 'MASSHEALTH STANDARD',
+      payer: patient.insuranceName || '',
       type: 'Initial Episode',
-      startDate: patient.episodeStart || '10/26/2026',
-      endDate: patient.episodeEnd || '12/24/2026',
+      startDate: patient.episodeStart || '',
+      endDate: patient.episodeEnd || '',
       discipline: 'SN - Skilled Nursing',
       authorizedUnits: 20,
       usedUnits: 0,
@@ -381,7 +298,7 @@ export const AuthorizationsView: React.FC<AuthorizationsViewProps> = ({
             </div>
           </div>
           <div className="mt-2 text-[10px] text-slate-500 italic">
-            Patient: {patientName} (MRN: {patient.mrn}) • Payer: {patient.insuranceName || 'COMMONWEALTH CARE ALLIANCE'} • Episode: {patient.episodeStart || '10/26/2026'} - {patient.episodeEnd || '12/24/2026'}
+            Patient: {patientName} (MRN: {patient.mrn || ''}) • Payer: {patient.insuranceName || ''} • Episode: {patient.episodeStart || ''} - {patient.episodeEnd || ''}
           </div>
         </div>
         {/* Patient Banner & Summary Stats */}
@@ -400,11 +317,11 @@ export const AuthorizationsView: React.FC<AuthorizationsViewProps> = ({
                 </span>
               </div>
               <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 flex items-center gap-2">
-                <span>{patient.branch || 'Standards Home Care'}</span>
+                <span>{patient.branch || ''}</span>
                 <span>•</span>
-                <span>Payer: <strong className="text-slate-700 dark:text-slate-300">{patient.insuranceName || 'COMMONWEALTH CARE ALLIANCE'}</strong></span>
+                <span>Payer: <strong className="text-slate-700 dark:text-slate-300">{patient.insuranceName || ''}</strong></span>
                 <span>•</span>
-                <span>Episode: {patient.episodeStart || '10/26/2026'} - {patient.episodeEnd || '12/24/2026'}</span>
+                <span>Episode: {patient.episodeStart || ''} - {patient.episodeEnd || ''}</span>
               </div>
             </div>
           </div>

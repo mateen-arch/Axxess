@@ -31,63 +31,7 @@ export interface ImmunizationLogItem {
   administeredBy: string;
 }
 
-export const INITIAL_IMMUNIZATIONS: ImmunizationLogItem[] = [
-  {
-    id: 'im-1',
-    patientName: 'ABUISSA, HEATHER',
-    mrn: '1061',
-    vaccineName: 'Influenza (Fluvirin 0.5 mL)',
-    status: 'Administered',
-    lotNumber: 'FL88201',
-    administeredDate: '10/14/2026',
-    reasonIfDeclined: 'None',
-    administeredBy: 'Hilder Magessa RN',
-  },
-  {
-    id: 'im-2',
-    patientName: 'ANIS, MARIE',
-    mrn: '1036',
-    vaccineName: 'Pneumococcal (Pneumovax 23)',
-    status: 'Administered',
-    lotNumber: 'PN49021',
-    administeredDate: '09/20/2026',
-    reasonIfDeclined: 'None',
-    administeredBy: 'Afia Osei Assibey RN',
-  },
-  {
-    id: 'im-3',
-    patientName: 'ANTOINE, LOUIS',
-    mrn: '1002',
-    vaccineName: 'COVID-19 (Pfizer-BioNTech Bivalent)',
-    status: 'Administered',
-    lotNumber: 'CV93018',
-    administeredDate: '10/05/2026',
-    reasonIfDeclined: 'None',
-    administeredBy: 'Hilder Magessa RN',
-  },
-  {
-    id: 'im-4',
-    patientName: 'AUGUSTE, JOCELENE',
-    mrn: '464',
-    vaccineName: 'Shingles (Shingrix Dose 1)',
-    status: 'Declined',
-    lotNumber: 'N/A',
-    administeredDate: '10/18/2026',
-    reasonIfDeclined: 'Patient declined due to prior severe injection site reaction',
-    administeredBy: 'Agness Chirwa LPN',
-  },
-  {
-    id: 'im-5',
-    patientName: 'BAH, ISATOU',
-    mrn: '1043',
-    vaccineName: 'Influenza (Fluzone Quadrivalent)',
-    status: 'Administered',
-    lotNumber: 'FZ55102',
-    administeredDate: '10/22/2026',
-    reasonIfDeclined: 'None',
-    administeredBy: 'Hilder Magessa RN',
-  },
-];
+export const INITIAL_IMMUNIZATIONS: ImmunizationLogItem[] = [];
 
 export const ImmunizationLogsListView: React.FC<ImmunizationLogsListViewProps> = ({
   onBack,

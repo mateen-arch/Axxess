@@ -111,7 +111,7 @@ export const ScheduleReportView: React.FC<ScheduleReportViewProps> = ({
   brandTitle = 'CareOrbit Home Health'
 }) => {
   // Metadata state
-  const [branches, setBranches] = useState<string[]>(['All', 'Standards Home Care']);
+  const [branches, setBranches] = useState<string[]>(['All']);
   const [patients, setPatients] = useState<PatientOption[]>([]);
   const [clinicians, setClinicians] = useState<ClinicianOption[]>([]);
   const [availableTasks, setAvailableTasks] = useState<string[]>([]);
@@ -560,7 +560,7 @@ export const ScheduleReportView: React.FC<ScheduleReportViewProps> = ({
               <span className="text-slate-900 dark:text-white font-extrabold">Schedule Report</span>
             </div>
             <div className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5">
-              Standards Home Care • Schedule Report & Visit Logs
+              Schedule Report & Visit Logs
             </div>
           </div>
         </div>
@@ -689,7 +689,7 @@ export const ScheduleReportView: React.FC<ScheduleReportViewProps> = ({
                         }`}
                       >
                         <div className="font-semibold">{p.name}</div>
-                        <div className="text-[10px] text-slate-400">MRN: {p.mrn} • {p.branch || 'Standards Home Care'}</div>
+                        <div className="text-[10px] text-slate-400">MRN: {p.mrn}{p.branch ? ` • ${p.branch}` : ''}</div>
                       </button>
                     ))}
                   </div>

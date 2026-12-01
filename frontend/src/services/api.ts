@@ -194,6 +194,24 @@ export const api = {
     return res.json();
   },
 
+  async lookupPhysicianNpi(npi: string) {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/physicians/npi/${encodeURIComponent(npi)}`);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'NPI Registry lookup failed');
+    return data;
+  },
+
+  async createRecipient(data: { name: string; title: string; credentials: string; discipline: string }) {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/recipients`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    const result = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(result.error || 'Failed to add recipient');
+    return result;
+  },
+
   // Insurance Payers
 
   async getInsurancePayers() {
@@ -1229,6 +1247,17 @@ export const api = {
     const res = await authorizedFetch(`${API_BASE_URL}/api/reports/center/reports?${query.toString()}`);
     const json = await res.json();
     if (!res.ok) throw new Error(json.error || 'Failed to fetch report center reports');
+    return json;
+  },
+
+  async createReportCenterEntry(data: { name: string; categoryName: string; description: string; file: { name: string; type: string; base64: string } }) {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/reports/center/reports`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(json.error || 'Failed to add report');
     return json;
   },
 

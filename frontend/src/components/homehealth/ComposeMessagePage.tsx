@@ -13,6 +13,7 @@ import {
   List,
   ListOrdered,
   Mail,
+  Plus,
   Paperclip,
   Search,
   Send,
@@ -25,6 +26,7 @@ import {
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
 import type { PriorityLevel } from '../../types';
+import { api } from '../../services/api';
 
 interface ComposeMessagePageProps {
   onBack: () => void;
@@ -47,7 +49,7 @@ export interface MessageAttachment {
 }
 
 export const ComposeMessagePage: React.FC<ComposeMessagePageProps> = ({ onBack, onMessageSent }) => {
-  const { organization, patients, clinicians, addMessage } = useHealthcare();
+  const { organization, patients, clinicians, addMessage, refreshDashboardData } = useHealthcare();
 
   // Populate recipients dynamically from actual clinicians with standardized roles (no dummy hardcoded data)
   const recipientsList: RecipientItem[] = useMemo(() => {
@@ -92,6 +94,10 @@ export const ComposeMessagePage: React.FC<ComposeMessagePageProps> = ({ onBack, 
   const [showErrors, setShowErrors] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [isAddRecipientOpen, setIsAddRecipientOpen] = useState(false);
+  const [isAddingRecipient, setIsAddingRecipient] = useState(false);
+  const [recipientError, setRecipientError] = useState('');
+  const [newRecipient, setNewRecipient] = useState({ name: '', title: '', credentials: '', discipline: 'Nursing' });
 
   // Filtered recipients
   const filteredRecipients = useMemo(() => {
@@ -131,6 +137,27 @@ export const ComposeMessagePage: React.FC<ComposeMessagePageProps> = ({ onBack, 
     if (next.has(id)) next.delete(id);
     else next.add(id);
     setSelectedRecipientIds(next);
+  };
+
+  const handleAddRecipient = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setRecipientError('');
+    if (!newRecipient.name.trim()) {
+      setRecipientError('Enter the recipient’s name.');
+      return;
+    }
+    try {
+      setIsAddingRecipient(true);
+      const created = await api.createRecipient(newRecipient);
+      await refreshDashboardData();
+      setSelectedRecipientIds((previous) => new Set(previous).add(String(created.id)));
+      setNewRecipient({ name: '', title: '', credentials: '', discipline: 'Nursing' });
+      setIsAddRecipientOpen(false);
+    } catch (error: any) {
+      setRecipientError(error?.message || 'Could not add recipient.');
+    } finally {
+      setIsAddingRecipient(false);
+    }
   };
 
   const selectedRecipientNames = useMemo(() => {
@@ -336,9 +363,14 @@ export const ComposeMessagePage: React.FC<ComposeMessagePageProps> = ({ onBack, 
                   Recipient List
                 </h2>
               </div>
-              <span className="rounded-full bg-rose-50 px-2.5 py-0.5 text-[11px] font-black text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">
-                {selectedRecipientIds.size} of {recipientsList.length}
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="rounded-full bg-rose-50 px-2.5 py-0.5 text-[11px] font-black text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">
+                  {selectedRecipientIds.size} of {recipientsList.length}
+                </span>
+                <button type="button" onClick={() => { setRecipientError(''); setIsAddRecipientOpen(true); }} className="inline-flex h-8 items-center gap-1 rounded-lg bg-rose-600 px-2.5 text-[11px] font-bold text-white hover:bg-rose-700" aria-label="Add recipient">
+                  <Plus size={13} /> Add
+                </button>
+              </div>
             </div>
 
             {/* Search Input */}
@@ -792,6 +824,25 @@ export const ComposeMessagePage: React.FC<ComposeMessagePageProps> = ({ onBack, 
           </form>
         </main>
       </div>
+      {isAddRecipientOpen && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/40 p-4">
+          <form onSubmit={handleAddRecipient} className="w-full max-w-md space-y-4 rounded-2xl border border-pearl-200 bg-white p-5 shadow-xl dark:border-charcoal-700 dark:bg-charcoal-850" role="dialog" aria-modal="true" aria-labelledby="add-recipient-title">
+            <div className="flex items-center justify-between">
+              <h2 id="add-recipient-title" className="text-base font-black">Add message recipient</h2>
+              <button type="button" onClick={() => setIsAddRecipientOpen(false)} aria-label="Close" className="rounded-lg p-1 text-slate-500 hover:bg-pearl-100"><X size={17} /></button>
+            </div>
+            <p className="text-xs text-slate-500">This person will be added to this agency’s clinician directory.</p>
+            <label className="block text-xs font-semibold">Full name<input autoFocus value={newRecipient.name} onChange={(e) => setNewRecipient({ ...newRecipient, name: e.target.value })} className="mt-1 h-10 w-full rounded-lg border border-pearl-200 bg-white px-3 dark:border-charcoal-700 dark:bg-charcoal-800" required /></label>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="text-xs font-semibold">Title<input value={newRecipient.title} onChange={(e) => setNewRecipient({ ...newRecipient, title: e.target.value })} placeholder="Registered Nurse" className="mt-1 h-10 w-full rounded-lg border border-pearl-200 bg-white px-3 dark:border-charcoal-700 dark:bg-charcoal-800" /></label>
+              <label className="text-xs font-semibold">Credentials<input value={newRecipient.credentials} onChange={(e) => setNewRecipient({ ...newRecipient, credentials: e.target.value })} placeholder="RN" className="mt-1 h-10 w-full rounded-lg border border-pearl-200 bg-white px-3 dark:border-charcoal-700 dark:bg-charcoal-800" /></label>
+            </div>
+            <label className="block text-xs font-semibold">Discipline<select value={newRecipient.discipline} onChange={(e) => setNewRecipient({ ...newRecipient, discipline: e.target.value })} className="mt-1 h-10 w-full rounded-lg border border-pearl-200 bg-white px-3 dark:border-charcoal-700 dark:bg-charcoal-800"><option>Nursing</option><option>Physical Therapy</option><option>Occupational Therapy</option><option>Speech Therapy</option><option>Home Health Aide</option><option>Social Work</option><option>Other</option></select></label>
+            {recipientError && <p role="alert" className="text-xs font-semibold text-rose-600">{recipientError}</p>}
+            <div className="flex justify-end gap-2 pt-1"><button type="button" onClick={() => setIsAddRecipientOpen(false)} className="h-9 rounded-lg border border-pearl-200 px-3 text-xs font-bold">Cancel</button><button type="submit" disabled={isAddingRecipient} className="h-9 rounded-lg bg-rose-600 px-4 text-xs font-bold text-white disabled:opacity-60">{isAddingRecipient ? 'Adding…' : 'Add recipient'}</button></div>
+          </form>
+        </div>
+      )}
     </div>
   );
 };

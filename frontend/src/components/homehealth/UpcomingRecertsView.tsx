@@ -172,7 +172,6 @@ export const UpcomingRecertsView: React.FC<UpcomingRecertsViewProps> = ({ onBack
                   className="bg-transparent text-xs font-semibold text-slate-700 focus:outline-none dark:text-slate-200 cursor-pointer"
                 >
                   <option value="All">All</option>
-                  <option value="Standards Home Care">Standards Home Care</option>
                 </select>
               </div>
 

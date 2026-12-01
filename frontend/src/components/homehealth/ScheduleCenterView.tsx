@@ -61,68 +61,7 @@ interface AuthorizationRecord {
   isArchived: boolean;
 }
 
-const INITIAL_AUTHORIZATIONS: AuthorizationRecord[] = [
-  {
-    id: 'auth-1',
-    authNumber: 'AUTH-2026-89412',
-    payer: 'MASSHEALTH STANDARD',
-    type: 'Initial Episode',
-    startDate: '10/26/2026',
-    endDate: '12/24/2026',
-    discipline: 'SN - Skilled Nursing',
-    authorizedUnits: 60,
-    usedUnits: 26,
-    unusedUnits: 34,
-    unit: 'Visits',
-    status: 'Approved',
-    isArchived: false,
-  },
-  {
-    id: 'auth-2',
-    authNumber: 'AUTH-2026-89413',
-    payer: 'MASSHEALTH STANDARD',
-    type: 'Initial Episode',
-    startDate: '10/26/2026',
-    endDate: '12/24/2026',
-    discipline: 'PT - Physical Therapy',
-    authorizedUnits: 8,
-    usedUnits: 1,
-    unusedUnits: 7,
-    unit: 'Visits',
-    status: 'Approved',
-    isArchived: false,
-  },
-  {
-    id: 'auth-3',
-    authNumber: 'AUTH-2026-89414',
-    payer: 'MASSHEALTH STANDARD',
-    type: 'Initial Episode',
-    startDate: '10/26/2026',
-    endDate: '12/24/2026',
-    discipline: 'OT - Occupational Therapy',
-    authorizedUnits: 4,
-    usedUnits: 0,
-    unusedUnits: 4,
-    unit: 'Visits',
-    status: 'In Review',
-    isArchived: false,
-  },
-  {
-    id: 'auth-4',
-    authNumber: 'AUTH-2025-41092',
-    payer: 'COMMONWEALTH CARE ALLIANCE',
-    type: 'Prior Episode',
-    startDate: '08/08/2025',
-    endDate: '10/06/2025',
-    discipline: 'SN - Skilled Nursing',
-    authorizedUnits: 30,
-    usedUnits: 30,
-    unusedUnits: 0,
-    unit: 'Visits',
-    status: 'Archived',
-    isArchived: true,
-  },
-];
+const INITIAL_AUTHORIZATIONS: AuthorizationRecord[] = [];
 
 interface PatientListItem {
   id: string;
@@ -168,12 +107,14 @@ export const ScheduleCenterView: React.FC<ScheduleCenterViewProps> = ({
 }) => {
   const { patients: globalPatients, setHomeHealthTab: contextSetHomeHealthTab } = useHealthcare();
   const setHomeHealthTab = propSetHomeHealthTab || contextSetHomeHealthTab;
+  const patientPayers = Array.from(new Set((globalPatients || []).map((patient: any) => patient.insuranceName).filter(Boolean)));
 
   // State Management
   const [loading, setLoading] = useState<boolean>(true);
   const [patients, setPatients] = useState<PatientListItem[]>([]);
-  const [selectedPatientId, setSelectedPatientId] = useState<string>('pat-1061');
+  const [selectedPatientId, setSelectedPatientId] = useState<string>('');
   const [patientDetail, setPatientDetail] = useState<any>(null);
+  const [episodeList, setEpisodeList] = useState<any[]>([]);
   const [visits, setVisits] = useState<VisitItem[]>([]);
   const [calendarDays, setCalendarDays] = useState<Record<string, CalendarDayInfo>>({});
   const [clinicians, setClinicians] = useState<any[]>([]);
@@ -203,7 +144,7 @@ export const ScheduleCenterView: React.FC<ScheduleCenterViewProps> = ({
   const [schedulerDisciplineTab, setSchedulerDisciplineTab] = useState<string>('Nursing');
   const [trayVisitType, setTrayVisitType] = useState<string>('');
   const [trayUser, setTrayUser] = useState<string>('');
-  const [trayDate, setTrayDate] = useState<string>('2026-11-06');
+  const [trayDate, setTrayDate] = useState<string>(new Date().toISOString().slice(0, 10));
   const [activeEpisodeView, setActiveEpisodeView] = useState<'current' | 'prev'>('current');
 
   // Modals
@@ -224,20 +165,20 @@ export const ScheduleCenterView: React.FC<ScheduleCenterViewProps> = ({
   const [isQuickEmployeeSchedulerModalOpen, setIsQuickEmployeeSchedulerModalOpen] = useState<boolean>(false);
 
   // Authorizations Rich State
-  const [authList, setAuthList] = useState<AuthorizationRecord[]>(INITIAL_AUTHORIZATIONS);
+  const [authList, setAuthList] = useState<AuthorizationRecord[]>([]);
   const [showArchivedAuths, setShowArchivedAuths] = useState<boolean>(false);
   const [authSearchText, setAuthSearchText] = useState<string>('');
   const [isAddAuthModalOpen, setIsAddAuthModalOpen] = useState<boolean>(false);
   const [editingAuth, setEditingAuth] = useState<AuthorizationRecord | null>(null);
   const [viewingAuth, setViewingAuth] = useState<AuthorizationRecord | null>(null);
   const [authForm, setAuthForm] = useState({
-    authNumber: 'AUTH-2026-90415',
-    payer: 'MASSHEALTH STANDARD',
-    type: 'Initial Episode',
-    startDate: '10/26/2026',
-    endDate: '12/24/2026',
-    discipline: 'SN - Skilled Nursing',
-    authorizedUnits: 30,
+    authNumber: '',
+    payer: '',
+    type: '',
+    startDate: '',
+    endDate: '',
+    discipline: '',
+    authorizedUnits: 0,
     unit: 'Visits',
     status: 'Approved' as 'Approved' | 'In Review' | 'Archived',
   });
@@ -246,20 +187,20 @@ export const ScheduleCenterView: React.FC<ScheduleCenterViewProps> = ({
   const [selectedVisitForModal, setSelectedVisitForModal] = useState<VisitItem | null>(null);
   const [reassignFromUser, setReassignFromUser] = useState<string>('');
   const [reassignToUser, setReassignToUser] = useState<string>('');
-  const [reassignDateFrom, setReassignDateFrom] = useState<string>('10/26/2026');
-  const [reassignDateTo, setReassignDateTo] = useState<string>('12/24/2026');
+  const [reassignDateFrom, setReassignDateFrom] = useState<string>('');
+  const [reassignDateTo, setReassignDateTo] = useState<string>('');
 
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // New Episode Form State (matching Screenshot 3)
   const [episodeForm, setEpisodeForm] = useState({
-    startOfCareDate: '10/26/2026',
-    episodeStartDate: '12/25/2026',
-    episodeEndDate: '02/22/2027',
-    caseManager: 'Mary Kyalikunda RN',
-    primaryPhysician: 'Rigali, Leslie DO',
-    primaryInsurance: 'COMMONWEALTH CARE ALLIANCE',
+    startOfCareDate: '',
+    episodeStartDate: '',
+    episodeEndDate: '',
+    caseManager: '',
+    primaryPhysician: '',
+    primaryInsurance: '',
     secondaryInsurance: '',
     visitAuthRequired: 'No',
     comments: '',
@@ -270,69 +211,23 @@ export const ScheduleCenterView: React.FC<ScheduleCenterViewProps> = ({
     setTimeout(() => setToastMessage(null), 4000);
   };
 
-  // 1. Initialize Patient Roster from global patients & authentic screenshot roster
+  // 1. Initialize patient roster from this agency's backend-loaded patients
   useEffect(() => {
     const list: PatientListItem[] = (globalPatients || []).map((p: any) => ({
       id: p.id,
       mrn: p.mrn,
-      firstName: p.firstName || (p.name ? p.name.split(' ')[0] : 'Heather'),
-      lastName: p.lastName || (p.name ? p.name.split(' ').slice(1).join(' ') : 'Abuissa'),
-      branch: p.branch || 'Standards Home Care',
-      status: p.status || 'Active Patients',
-      episodeStart: p.episodeStart || '10/26/2026',
-      episodeEnd: p.episodeEnd || '12/24/2026',
-      attendingPhysician: p.attendingPhysician || 'Rigali, Leslie DO',
-      insuranceName: p.insuranceName || 'COMMONWEALTH CARE ALLIANCE',
+      firstName: p.firstName || p.name?.split(' ')[0] || '',
+      lastName: p.lastName || p.name?.split(' ').slice(1).join(' ') || '',
+      branch: p.branch || '',
+      status: p.status || '',
+      episodeStart: p.episodeStart || undefined,
+      episodeEnd: p.episodeEnd || undefined,
+      attendingPhysician: p.attendingPhysician || '',
+      insuranceName: p.insuranceName || '',
     }));
-
-    const defaultRoster = [
-      { id: 'pat-1061', mrn: '1061', firstName: 'Heather', lastName: 'Abuissa' },
-      { id: 'pat-1036', mrn: '1036', firstName: 'Marie V', lastName: 'Anis' },
-      { id: 'pat-1042', mrn: '1042', firstName: 'Louis', lastName: 'Antoine' },
-      { id: 'pat-1045', mrn: '1045', firstName: 'Jeffrey C', lastName: 'Antoniotti' },
-      { id: 'pat-1050', mrn: '1050', firstName: 'Jocelene', lastName: 'Auguste' },
-      { id: 'pat-1053', mrn: '1053', firstName: 'Isatou', lastName: 'Bah' },
-      { id: 'pat-1055', mrn: '1055', firstName: 'James', lastName: 'Balian' },
-      { id: 'pat-1058', mrn: '1058', firstName: 'Helen', lastName: 'Beattie' },
-      { id: 'pat-1062', mrn: '1062', firstName: 'Sixta', lastName: 'Cabral' },
-      { id: 'pat-1065', mrn: '1065', firstName: 'Cedenieze', lastName: 'Damitie' },
-      { id: 'pat-1068', mrn: '1068', firstName: 'Janey', lastName: 'David' },
-      { id: 'pat-1070', mrn: '1070', firstName: 'James', lastName: 'Davis' },
-      { id: 'pat-1072', mrn: '1072', firstName: 'Javens J', lastName: 'Deceus' },
-      { id: 'pat-1074', mrn: '1074', firstName: 'Tyler J', lastName: 'Deceus' },
-      { id: 'pat-1078', mrn: '1078', firstName: 'Denise', lastName: 'Deguerre' },
-      { id: 'pat-1081', mrn: '1081', firstName: 'Kenneth S', lastName: 'Demers' },
-      { id: 'pat-1085', mrn: '1085', firstName: 'Maria', lastName: 'Depina' },
-      { id: 'pat-1088', mrn: '1088', firstName: 'Adam', lastName: 'Diamond' },
-    ];
-
-    defaultRoster.forEach(def => {
-      if (!list.some(p => p.mrn === def.mrn || p.lastName.toLowerCase() === def.lastName.toLowerCase())) {
-        list.push({
-          id: def.id,
-          mrn: def.mrn,
-          firstName: def.firstName,
-          lastName: def.lastName,
-          branch: 'Standards Home Care',
-          status: 'Active Patients',
-          episodeStart: '10/26/2026',
-          episodeEnd: '12/24/2026',
-          attendingPhysician: 'Rigali, Leslie DO',
-          insuranceName: 'COMMONWEALTH CARE ALLIANCE'
-        });
-      }
-    });
-
-    list.sort((a, b) => {
-      if (a.mrn === '1061' || a.lastName.toLowerCase() === 'abuissa') return -1;
-      if (b.mrn === '1061' || b.lastName.toLowerCase() === 'abuissa') return 1;
-      return a.lastName.localeCompare(b.lastName);
-    });
-
+    list.sort((a, b) => a.lastName.localeCompare(b.lastName));
     setPatients(list);
-    if (!selectedPatientId && list.length > 0) {
-      setSelectedPatientId(list[0].id);
-    }
+    setSelectedPatientId((current) => list.some((patient) => patient.id === current) ? current : (list[0]?.id || ''));
   }, [globalPatients]);
 
   // Sync with initial tab if accessed directly from sidebar collapsible
@@ -349,104 +244,13 @@ export const ScheduleCenterView: React.FC<ScheduleCenterViewProps> = ({
     }
   }, [initialTab]);
 
-  const generateFallbackScheduleData = (patId: string) => {
-    const list: VisitItem[] = [];
-    const daysMap: Record<string, CalendarDayInfo> = {};
-
-    const start = new Date(2026, 9, 26);
-    const end = new Date(2026, 11, 24);
-
-    let cur = new Date(start);
-    while (cur <= end) {
-      const y = cur.getFullYear();
-      const m = String(cur.getMonth() + 1).padStart(2, '0');
-      const d = String(cur.getDate()).padStart(2, '0');
-      const dateKey = `${y}-${m}-${d}`;
-      const scheduledDateStr = `${m}/${d}/${y}`;
-
-      const isRecert = (m === '12' && d === '20');
-      const isCompleted = cur < new Date(2026, 10, 1);
-
-      const task = isRecert
-        ? 'OASIS-E2 Recertification'
-        : 'LPN - Oral Med. Management';
-      const assignedTo = isRecert ? 'Mary Kyalikunda RN' : 'Mario Fortune LPN';
-      const status = isCompleted ? 'Completed' : 'Not Yet Due';
-
-      list.unshift({
-        id: `vis-${dateKey}`,
-        patientId: patId,
-        assignedTo,
-        task,
-        scheduledDate: scheduledDateStr,
-        rawDate: dateKey,
-        timeSlot: '09:00 AM - 10:00 AM',
-        status,
-        discipline: 'Nursing',
-        isAlert: isRecert
-      });
-
-      if (isRecert) {
-        list.unshift({
-          id: `vis-${dateKey}-po`,
-          patientId: patId,
-          assignedTo: 'Mary Kyalikunda RN',
-          task: 'Physician Order',
-          scheduledDate: scheduledDateStr,
-          rawDate: dateKey,
-          timeSlot: '10:00 AM - 10:30 AM',
-          status: 'Not Yet Due',
-          discipline: 'Nursing',
-          isAlert: true
-        });
-        list.unshift({
-          id: `vis-${dateKey}-vo`,
-          patientId: patId,
-          assignedTo: 'Mary Kyalikunda RN',
-          task: 'VERBAL ORDER',
-          scheduledDate: scheduledDateStr,
-          rawDate: dateKey,
-          timeSlot: '10:30 AM - 11:00 AM',
-          status: 'Not Yet Due',
-          discipline: 'Nursing',
-          isAlert: true
-        });
-      }
-
-      daysMap[dateKey] = {
-        date: dateKey,
-        status: isCompleted ? 'completed' : isRecert ? 'multiple' : 'scheduled',
-        count: isRecert ? 3 : 1,
-        tooltip: `${task} - ${assignedTo}`,
-        visits: [
-          {
-            task,
-            employeeName: assignedTo,
-            timeSlot: '09:00 AM',
-            status
-          }
-        ]
-      };
-
-      cur.setDate(cur.getDate() + 1);
-    }
-
-    return { visits: list, calendarDays: daysMap };
-  };
-
   // 2. Fetch Schedule Center Data from Database
   const fetchScheduleCenterData = async (patientId: string) => {
     // Immediately sync patientDetail from current roster
     const matchedRosterPatient = patients.find(p => p.id === patientId || p.mrn === patientId);
     if (matchedRosterPatient) {
       setPatientDetail(matchedRosterPatient);
-      setEpisodeForm(prev => ({
-        ...prev,
-        startOfCareDate: matchedRosterPatient.episodeStart || '10/26/2026',
-        caseManager: 'Mary Kyalikunda RN',
-        primaryPhysician: matchedRosterPatient.attendingPhysician || 'Rigali, Leslie DO',
-        primaryInsurance: matchedRosterPatient.insuranceName || 'COMMONWEALTH CARE ALLIANCE'
-      }));
+      setEpisodeForm(prev => ({ ...prev, startOfCareDate: matchedRosterPatient.episodeStart || '', primaryPhysician: matchedRosterPatient.attendingPhysician || '', primaryInsurance: matchedRosterPatient.insuranceName || '' }));
     }
 
     try {
@@ -458,17 +262,9 @@ export const ScheduleCenterView: React.FC<ScheduleCenterViewProps> = ({
         if (data.patient && (data.patient.id === patientId || data.patient.mrn === matchedRosterPatient?.mrn || !matchedRosterPatient)) {
           setPatientDetail(data.patient);
         }
-        let resolvedVisits = data.visits || [];
-        let resolvedCalendar = data.calendarDays || {};
-
-        if (!resolvedVisits || resolvedVisits.length === 0) {
-          const fallback = generateFallbackScheduleData(patientId);
-          resolvedVisits = fallback.visits;
-          resolvedCalendar = fallback.calendarDays;
-        }
-
-        setVisits(resolvedVisits);
-        setCalendarDays(resolvedCalendar);
+        setVisits(Array.isArray(data.visits) ? data.visits : []);
+        setEpisodeList(Array.isArray(data.episodes) ? data.episodes : []);
+        setCalendarDays(data.calendarDays || {});
         setClinicians(data.clinicians || []);
         setAuthorizations(data.authorizations ? [data.authorizations] : []);
         setLupaRisk(data.lupaRisk);
@@ -476,22 +272,30 @@ export const ScheduleCenterView: React.FC<ScheduleCenterViewProps> = ({
         if (data.patient && (data.patient.id === patientId || data.patient.mrn === matchedRosterPatient?.mrn || !matchedRosterPatient)) {
           setEpisodeForm(prev => ({
             ...prev,
-            startOfCareDate: data.patient.startOfCareDate || '10/26/2026',
-            caseManager: data.patient.caseManager || 'Mary Kyalikunda RN',
-            primaryPhysician: data.patient.attendingPhysician || 'Rigali, Leslie DO',
-            primaryInsurance: data.patient.primaryInsurance || 'COMMONWEALTH CARE ALLIANCE'
+            startOfCareDate: data.patient.startOfCareDate || '',
+            caseManager: data.patient.caseManager || '',
+            primaryPhysician: data.patient.attendingPhysician || '',
+            primaryInsurance: data.patient.primaryInsurance || ''
           }));
         }
       } else {
-        const fallback = generateFallbackScheduleData(patientId);
-        setVisits(fallback.visits);
-        setCalendarDays(fallback.calendarDays);
+        setPatientDetail(null);
+        setVisits([]);
+        setEpisodeList([]);
+        setCalendarDays({});
+        setClinicians([]);
+        setAuthorizations([]);
+        setLupaRisk(null);
       }
     } catch (err) {
-      console.warn('Backend Schedule Center query returned fallback:', err);
-      const fallback = generateFallbackScheduleData(patientId);
-      setVisits(fallback.visits);
-      setCalendarDays(fallback.calendarDays);
+      console.error('Failed to load Schedule Center data:', err);
+      setPatientDetail(null);
+      setVisits([]);
+      setEpisodeList([]);
+      setCalendarDays({});
+      setClinicians([]);
+      setAuthorizations([]);
+      setLupaRisk(null);
     } finally {
       setLoading(false);
     }
@@ -672,7 +476,7 @@ export const ScheduleCenterView: React.FC<ScheduleCenterViewProps> = ({
         }
       }
 
-      // Disabled if outside active episode (10/26/2026 - 12/24/2026)
+      // Keep assignments within the selected episode dates.
       const isOutsideEpisode =
         (year === 2026 && month === 9 && d < 26) ||
         (year === 2026 && month === 11 && d > 24) ||
@@ -739,7 +543,7 @@ export const ScheduleCenterView: React.FC<ScheduleCenterViewProps> = ({
 
   const currentPatientName = patientDetail
     ? `${patientDetail.lastName?.toUpperCase()}, ${patientDetail.firstName?.toUpperCase()}`
-    : 'ABUISSA, HEATHER';
+    : '';
 
   return (
     <div className="flex flex-col h-full w-full space-y-4 animate-fadeIn text-slate-900 dark:text-slate-100 font-sans text-xs select-none">
@@ -763,7 +567,7 @@ export const ScheduleCenterView: React.FC<ScheduleCenterViewProps> = ({
               <span>Schedule Center</span>
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              <span className="font-semibold text-slate-700 dark:text-slate-300">{currentPatientName} • 10/26/2026 - 12/24/2026</span> • {patientDetail?.branch || 'Standards Home Care'}
+              <span className="font-semibold text-slate-700 dark:text-slate-300">{currentPatientName}{patientDetail?.episodeStart || patientDetail?.episodeEnd ? ` • ${patientDetail?.episodeStart || '—'} - ${patientDetail?.episodeEnd || '—'}` : ''}</span>{patientDetail?.branch ? ` • ${patientDetail.branch}` : ''}
             </p>
           </div>
         </div>
@@ -828,7 +632,7 @@ export const ScheduleCenterView: React.FC<ScheduleCenterViewProps> = ({
                 className="flex-1 py-1 px-2 rounded border border-pearl-200 dark:border-charcoal-700 bg-white dark:bg-charcoal-900 text-xs font-semibold"
               >
                 <option value="All">All</option>
-                <option value="Standards Home Care">Standards Home Care</option>
+                {Array.from(new Set(patients.map((patient) => patient.branch).filter(Boolean))).map((branch) => <option key={branch} value={branch}>{branch}</option>)}
               </select>
             </div>
 
@@ -958,7 +762,7 @@ export const ScheduleCenterView: React.FC<ScheduleCenterViewProps> = ({
               </div>
             </div>
             <div className="mt-2 text-[10px] text-slate-500 italic">
-              Patient: {currentPatientName} • Episode: {patientDetail?.episodeStart || '10/26/2026'} - {patientDetail?.episodeEnd || '12/24/2026'} • Payer: {patientDetail?.insuranceName || 'COMMONWEALTH CARE ALLIANCE'}
+              Patient: {currentPatientName} • Episode: {patientDetail?.episodeStart || '—'} - {patientDetail?.episodeEnd || '—'} • Payer: {patientDetail?.insuranceName || '—'}
             </div>
           </div>
           {/* Patient Banner: Episode Selector & LUPA Risk */}
@@ -969,17 +773,11 @@ export const ScheduleCenterView: React.FC<ScheduleCenterViewProps> = ({
                 onClick={() => {
                   const next = activeEpisodeView === 'current' ? 'prev' : 'current';
                   setActiveEpisodeView(next);
-                  if (next === 'prev') {
-                    setPatientDetail((prev: any) => prev ? { ...prev, episodeStart: '08/27/2026', episodeEnd: '10/25/2026' } : null);
-                    showToast('Loaded Previous Episode (08/27/2026 - 10/25/2026)');
-                  } else {
-                    setPatientDetail((prev: any) => prev ? { ...prev, episodeStart: '10/26/2026', episodeEnd: '12/24/2026' } : null);
-                    showToast('Loaded Current Episode (10/26/2026 - 12/24/2026)');
-                  }
                 }}
+                disabled={episodeList.length < 2}
                 className="px-2.5 py-1 rounded border border-pearl-300 dark:border-charcoal-700 bg-pearl-100 dark:bg-charcoal-750 hover:bg-pearl-200 font-bold text-xs text-slate-800 dark:text-slate-200 transition cursor-pointer"
               >
-                {activeEpisodeView === 'current' ? '« Previous Episode' : 'Next Episode »'}
+                {activeEpisodeView === 'current' ? '« Previous Episode' : 'Current Episode »'}
               </button>
             </div>
 
@@ -1002,20 +800,10 @@ export const ScheduleCenterView: React.FC<ScheduleCenterViewProps> = ({
                   onChange={(e) => {
                     const next = e.target.value as 'current' | 'prev';
                     setActiveEpisodeView(next);
-                    if (next === 'prev') {
-                      setPatientDetail((prev: any) => prev ? { ...prev, episodeStart: '08/27/2026', episodeEnd: '10/25/2026' } : null);
-                    } else {
-                      setPatientDetail((prev: any) => prev ? { ...prev, episodeStart: '10/26/2026', episodeEnd: '12/24/2026' } : null);
-                    }
                   }}
                   className="py-1.5 px-3 rounded-xl border border-pearl-200 dark:border-charcoal-700 bg-white dark:bg-charcoal-900 font-extrabold text-xs text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-rose-500 outline-none"
                 >
-                  <option value="current">
-                    {currentPatientName} 10/26/2026 - 12/24/2026
-                  </option>
-                  <option value="prev">
-                    {currentPatientName} 08/27/2026 - 10/25/2026
-                  </option>
+                  {episodeList.map((episode, index) => <option key={episode.id || index} value={index === 0 ? 'current' : 'prev'}>{currentPatientName} {episode.episodeStartDate || '—'} - {episode.episodeEndDate || '—'}</option>)}
                 </select>
               </div>
 
@@ -1330,10 +1118,7 @@ export const ScheduleCenterView: React.FC<ScheduleCenterViewProps> = ({
                       className="w-full mt-0.5 py-1.5 px-3 rounded-xl border border-pearl-200 dark:border-charcoal-600 bg-white dark:bg-charcoal-900 text-xs font-semibold focus:ring-2 focus:ring-rose-500 outline-none"
                     >
                       <option value="">-- Select User --</option>
-                      <option value="Mario Fortune LPN">Mario Fortune LPN</option>
-                      <option value="Mary Kyalikunda RN">Mary Kyalikunda RN</option>
-                      <option value="Alexandria Nelson, RN">Alexandria Nelson, RN</option>
-                      <option value="Sarah Jenkins, RN">Sarah Jenkins, RN</option>
+                      {clinicians.map((clinician: any) => <option key={clinician.id} value={clinician.name}>{clinician.name}</option>)}
                     </select>
                   </div>
 
@@ -1554,7 +1339,7 @@ export const ScheduleCenterView: React.FC<ScheduleCenterViewProps> = ({
                 <div>
                   <div className="border-b border-slate-800 pb-1 mb-1 h-8"></div>
                   <div className="font-bold text-slate-800">Clinical Supervisor / Director Approval</div>
-                  <div className="text-[11px] text-slate-500">Date: ____________________ Alexandria Nelson, RN</div>
+                  <div className="text-[11px] text-slate-500">Date: ____________________ {clinicians.find((clinician: any) => clinician.name === trayUser)?.name || ''}</div>
                 </div>
               </div>
             </div>
@@ -1606,7 +1391,7 @@ export const ScheduleCenterView: React.FC<ScheduleCenterViewProps> = ({
 
               {/* Tip Text */}
               <div className="text-xs font-bold text-slate-500 italic">
-                Tip: Last Episode end date is :- {patientDetail?.episodeEnd || '12/24/2026'}
+                Tip: Last Episode end date is :- {episodeList.at(-1)?.episodeEndDate || patientDetail?.episodeEnd || '—'}
               </div>
 
               {/* Card 2: Details */}
@@ -1653,9 +1438,7 @@ export const ScheduleCenterView: React.FC<ScheduleCenterViewProps> = ({
                         onChange={(e) => setEpisodeForm({ ...episodeForm, caseManager: e.target.value })}
                         className="w-full mt-1 py-1 px-2.5 rounded border border-pearl-300 dark:border-charcoal-700 bg-white dark:bg-charcoal-900 text-xs font-semibold"
                       >
-                        <option value="Mary Kyalikunda RN">Mary Kyalikunda RN</option>
-                        <option value="Alexandria Nelson, RN">Alexandria Nelson, RN</option>
-                        <option value="Sarah Jenkins, RN">Sarah Jenkins, RN</option>
+                        {clinicians.map((clinician: any) => <option key={clinician.id} value={clinician.name}>{clinician.name}</option>)}
                       </select>
                     </div>
 
@@ -1710,10 +1493,8 @@ export const ScheduleCenterView: React.FC<ScheduleCenterViewProps> = ({
                         onChange={(e) => setEpisodeForm({ ...episodeForm, primaryInsurance: e.target.value })}
                         className="w-full mt-1 py-1 px-2.5 rounded border border-pearl-300 dark:border-charcoal-700 bg-white dark:bg-charcoal-900 text-xs font-semibold"
                       >
-                        <option value="COMMONWEALTH CARE ALLIANCE">COMMONWEALTH CARE ALLIANCE</option>
-                        <option value="MEDICARE MASSACHUSETTS">MEDICARE MASSACHUSETTS</option>
-                        <option value="MEDICAID MASSACHUSETTS">MEDICAID MASSACHUSETTS</option>
-                        <option value="BLUE CROSS BLUE SHIELD">BLUE CROSS BLUE SHIELD</option>
+                        <option value="">-- Select payer --</option>
+                        {patientPayers.map((payer) => <option key={payer} value={payer}>{payer}</option>)}
                       </select>
                     </div>
 
@@ -1727,8 +1508,7 @@ export const ScheduleCenterView: React.FC<ScheduleCenterViewProps> = ({
                         className="w-full mt-1 py-1 px-2.5 rounded border border-pearl-300 dark:border-charcoal-700 bg-white dark:bg-charcoal-900 text-xs font-semibold"
                       >
                         <option value="">-- Select Insurance --</option>
-                        <option value="MASSHEALTH STANDARD">MASSHEALTH STANDARD</option>
-                        <option value="AETNA SENIOR SUPPLEMENT">AETNA SENIOR SUPPLEMENT</option>
+                        {patientPayers.filter((payer) => payer !== episodeForm.primaryInsurance).map((payer) => <option key={payer} value={payer}>{payer}</option>)}
                       </select>
                     </div>
                   </div>
@@ -1804,9 +1584,7 @@ export const ScheduleCenterView: React.FC<ScheduleCenterViewProps> = ({
                   className="w-full py-1.5 px-3 rounded border border-pearl-300 dark:border-charcoal-700 bg-white dark:bg-charcoal-900 text-xs font-semibold"
                 >
                   <option value="">-- All Assigned Employees --</option>
-                  <option value="Mario Fortune LPN">Mario Fortune LPN</option>
-                  <option value="Mary Kyalikunda RN">Mary Kyalikunda RN</option>
-                  <option value="Alexandria Nelson, RN">Alexandria Nelson, RN</option>
+                  {clinicians.map((clinician: any) => <option key={clinician.id} value={clinician.name}>{clinician.name}</option>)}
                 </select>
               </div>
 
@@ -1820,10 +1598,7 @@ export const ScheduleCenterView: React.FC<ScheduleCenterViewProps> = ({
                   className="w-full py-1.5 px-3 rounded border border-pearl-300 dark:border-charcoal-700 bg-white dark:bg-charcoal-900 text-xs font-semibold"
                 >
                   <option value="">-- Select Recipient User --</option>
-                  <option value="Sarah Jenkins, RN">Sarah Jenkins, RN</option>
-                  <option value="Alexandria Nelson, RN">Alexandria Nelson, RN</option>
-                  <option value="Mary Kyalikunda RN">Mary Kyalikunda RN</option>
-                  <option value="Mario Fortune LPN">Mario Fortune LPN</option>
+                  {clinicians.map((clinician: any) => <option key={clinician.id} value={clinician.name}>{clinician.name}</option>)}
                 </select>
               </div>
 
@@ -1906,18 +1681,8 @@ export const ScheduleCenterView: React.FC<ScheduleCenterViewProps> = ({
                   className="flex-1 py-2 px-3 rounded-xl border border-pearl-300 dark:border-charcoal-700 bg-white dark:bg-charcoal-800 text-xs font-semibold focus:ring-2 focus:ring-rose-500/20"
                 >
                   <option value="">User: Select Option</option>
-                  <option value="Mario Fortune LPN">Mario Fortune LPN</option>
-                  <option value="Mary Kyalikunda RN">Mary Kyalikunda RN</option>
-                  <option value="Alexandria Nelson, RN">Alexandria Nelson, RN</option>
-                  <option value="Sarah Jenkins, RN">Sarah Jenkins, RN</option>
+                  {clinicians.map((clinician: any) => <option key={clinician.id} value={clinician.name}>{clinician.name}</option>)}
                 </select>
-                <button
-                  type="button"
-                  onClick={() => setTrayUser('Alexandria Nelson, RN')}
-                  className="text-xs font-bold text-rose-600 hover:text-rose-700 hover:underline cursor-pointer"
-                >
-                  Assign to me
-                </button>
               </div>
 
               <div className="flex items-center space-x-3">
@@ -1995,7 +1760,7 @@ export const ScheduleCenterView: React.FC<ScheduleCenterViewProps> = ({
               <div className="p-3 rounded-xl bg-pearl-50 dark:bg-charcoal-800 border border-pearl-200 dark:border-charcoal-700">
                 <span className="font-bold text-slate-500 block">Patient:</span>
                 <span className="font-extrabold text-slate-800 dark:text-slate-200">
-                  {currentPatientName} (MRN: {patientDetail?.mrn || '1061'})
+                  {currentPatientName} (MRN: {patientDetail?.mrn || '—'})
                 </span>
               </div>
               <div className="p-3 rounded-xl bg-pearl-50 dark:bg-charcoal-800 border border-pearl-200 dark:border-charcoal-700">

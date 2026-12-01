@@ -41,149 +41,28 @@ interface ReportRecord {
 
 const ALL_DISCIPLINES = ['Nursing', 'PT', 'OT', 'ST', 'HHA', 'MSW'];
 
-const ALL_PAYERS = [
-  'COMMONWEALTH CARE ALLIANCE',
-  'MEDICARE (TRADITIONAL)',
-  'MEDICAID MASSACHUSETTS',
-  'BLUE CROSS BLUE SHIELD OF MASS PROVIDER',
-  'AETNA',
-  '62308--CIGNA (Institutional Claims 837) Carelink',
-  'NGS JK',
-  'BMC EAST BOSTON NEIGHBORHOOD HEALTH WELLSENSE',
-  'BMC HEALTHNET PLAN SCO',
-  'BMC WELLSENSE BILH PERFORMANCE NETWORK',
-  'FALLON HEALTH - NAVICARE',
-  'HARVARD PILGRIM HEALTH CARE',
-  'MASSHEALTH STANDARD',
-  'TUFTS HEALTH PLAN',
-  'UNITED HEALTHCARE',
-  'SENIOR WHOLE HEALTH',
-  'WELLCARE OF MASSACHUSETTS',
-  'HUMANA HEALTHCARE',
-  'CELTICARE HEALTH PLAN',
-  'ALLWAYS HEALTH PARTNERS',
-  'BLUE BENEFIT ADMINISTRATORS',
-  'BOSTON MEDICAL CENTER HEALTHNET',
-  'CHAMPVA',
-  'CONNECTICUT GENERAL LIFE',
-  'EMPIRE BLUE CROSS',
-  'FIDELIS CARE',
-  'GEHA HEALTHCARE',
-  'HEALTH NEW ENGLAND',
-  'MEDICA HEALTHCARE',
-  'MUTUAL OF OMAHA',
-  'OXFORD HEALTH PLANS',
-  'TRICARE FOR LIFE',
-  'UNIPHARM HEALTH',
-  'US HEALTH GROUP',
-  'VETERANS AFFAIRS COMMUNITY CARE',
-  'WORKERS COMPENSATION TRUST'
-];
-
-const DEFAULT_REPORT_RECORDS: ReportRecord[] = [
-  {
-    mrn: '1061',
-    patientName: 'ABUISSA, HEATHER',
-    patientId: 'pat-1061',
-    payer: 'COMMONWEALTH CARE ALLIANCE',
-    discipline: 'Nursing',
-    frequencyStartDate: '10/26/2026',
-    frequencyEndDate: '12/24/2026',
-    unscheduledCount: 58
-  },
-  {
-    mrn: '1036',
-    patientName: 'ANIS, MARIE V',
-    patientId: 'pat-1036',
-    payer: 'AETNA',
-    discipline: 'PT',
-    frequencyStartDate: '10/26/2026',
-    frequencyEndDate: '12/24/2026',
-    unscheduledCount: 12
-  },
-  {
-    mrn: '1045',
-    patientName: 'ANTONIOTTI, JEFFREY C',
-    patientId: 'pat-1045',
-    payer: 'BLUE CROSS BLUE SHIELD OF MASS PROVIDER',
-    discipline: 'Nursing',
-    frequencyStartDate: '10/26/2026',
-    frequencyEndDate: '12/24/2026',
-    unscheduledCount: 8
-  },
-  {
-    mrn: '1050',
-    patientName: 'AUGUSTE, JOCELENE',
-    patientId: 'pat-1050',
-    payer: 'MASSHEALTH STANDARD',
-    discipline: 'OT',
-    frequencyStartDate: '11/01/2026',
-    frequencyEndDate: '12/30/2026',
-    unscheduledCount: 6
-  },
-  {
-    mrn: '1055',
-    patientName: 'BALIAN, JAMES',
-    patientId: 'pat-1055',
-    payer: 'MEDICARE (TRADITIONAL)',
-    discipline: 'HHA',
-    frequencyStartDate: '10/28/2026',
-    frequencyEndDate: '12/26/2026',
-    unscheduledCount: 14
-  },
-  {
-    mrn: '1058',
-    patientName: 'BEATTIE, HELEN',
-    patientId: 'pat-1058',
-    payer: 'TUFTS HEALTH PLAN',
-    discipline: 'MSW',
-    frequencyStartDate: '11/05/2026',
-    frequencyEndDate: '12/15/2026',
-    unscheduledCount: 4
-  },
-  {
-    mrn: '1064',
-    patientName: 'CABRAL, SIXTA',
-    patientId: 'pat-1064',
-    payer: 'FALLON HEALTH - NAVICARE',
-    discipline: 'Nursing',
-    frequencyStartDate: '10/26/2026',
-    frequencyEndDate: '12/24/2026',
-    unscheduledCount: 16
-  },
-  {
-    mrn: '1068',
-    patientName: 'DAMITIE, CEDENIEZE',
-    patientId: 'pat-1068',
-    payer: 'UNITED HEALTHCARE',
-    discipline: 'ST',
-    frequencyStartDate: '11/10/2026',
-    frequencyEndDate: '12/24/2026',
-    unscheduledCount: 5
-  }
-];
-
 export const UnscheduledVisitsReportView: React.FC<UnscheduledVisitsReportViewProps> = ({
   onBack,
   onNavigateToSchedule,
 }) => {
-  const { organization, setHomeHealthTab } = useHealthcare();
+  const { organization, setHomeHealthTab, patients: agencyPatients } = useHealthcare();
 
   // Filters State
-  const [selectedBranch, setSelectedBranch] = useState<string>('Standards Home Care');
-  const [dateFrom, setDateFrom] = useState<string>('2026-09-23');
-  const [dateTo, setDateTo] = useState<string>('2026-11-21');
+  const [selectedBranch, setSelectedBranch] = useState<string>('All Branches');
+  const [dateFrom, setDateFrom] = useState<string>('');
+  const [dateTo, setDateTo] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
   // Multi-select Dropdowns State
-  const [selectedDisciplines, setSelectedDisciplines] = useState<string[]>(ALL_DISCIPLINES);
-  const [selectedPayers, setSelectedPayers] = useState<string[]>(ALL_PAYERS);
+  const [selectedDisciplines, setSelectedDisciplines] = useState<string[]>([]);
+  const [selectedPayers, setSelectedPayers] = useState<string[]>([]);
   const [isDisciplineDropdownOpen, setIsDisciplineDropdownOpen] = useState<boolean>(false);
   const [isPayerDropdownOpen, setIsPayerDropdownOpen] = useState<boolean>(false);
   const [payerSearch, setPayerSearch] = useState<string>('');
+  const availablePayers = useMemo(() => Array.from(new Set((agencyPatients || []).map((patient: any) => patient.insuranceName).filter(Boolean))).sort(), [agencyPatients]);
 
   // Report Data State - populated with initial data so it's NEVER empty on load
-  const [records, setRecords] = useState<ReportRecord[]>(DEFAULT_REPORT_RECORDS);
+  const [records, setRecords] = useState<ReportRecord[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -225,23 +104,12 @@ export const UnscheduledVisitsReportView: React.FC<UnscheduledVisitsReportViewPr
         payers: selectedPayers.length > 0 ? selectedPayers : undefined
       });
 
-      if (data && Array.isArray(data) && data.length > 0) {
-        setRecords(data);
-        showToast(`Report updated: ${data.length} records generated from database.`);
-      } else {
-        // Filter default records by selected disciplines and payers
-        const filtered = DEFAULT_REPORT_RECORDS.filter(r => {
-          const matchDisc = selectedDisciplines.includes(r.discipline);
-          const matchPayer = selectedPayers.some(p => p.toLowerCase() === r.payer.toLowerCase());
-          return matchDisc && matchPayer;
-        });
-        setRecords(filtered);
-        showToast(`Report generated: ${filtered.length} matching unscheduled visit orders.`);
-      }
+      setRecords(Array.isArray(data) ? data : data?.records || []);
+      showToast(`Report generated: ${(Array.isArray(data) ? data : data?.records || []).length} matching unscheduled visit orders.`);
     } catch (err: any) {
-      console.warn('Backend report error, falling back to local records:', err);
-      setRecords(DEFAULT_REPORT_RECORDS);
-      showToast('Loaded unscheduled visit orders for review.');
+      console.error('Backend report error:', err);
+      setRecords([]);
+      showToast(err.message || 'Failed to load unscheduled visit report.');
     } finally {
       setLoading(false);
     }
@@ -273,12 +141,12 @@ export const UnscheduledVisitsReportView: React.FC<UnscheduledVisitsReportViewPr
     }
   };
 
-  const handleCheckAllPayers = () => setSelectedPayers([...ALL_PAYERS]);
+  const handleCheckAllPayers = () => setSelectedPayers([...availablePayers]);
   const handleUncheckAllPayers = () => setSelectedPayers([]);
 
   const filteredPayersList = useMemo(() => {
-    if (!payerSearch.trim()) return ALL_PAYERS;
-    return ALL_PAYERS.filter(p => p.toLowerCase().includes(payerSearch.toLowerCase()));
+    if (!payerSearch.trim()) return availablePayers;
+    return availablePayers.filter(p => p.toLowerCase().includes(payerSearch.toLowerCase()));
   }, [payerSearch]);
 
   // CSV Export
@@ -449,8 +317,7 @@ export const UnscheduledVisitsReportView: React.FC<UnscheduledVisitsReportViewPr
                     onChange={(e) => setSelectedBranch(e.target.value)}
                     className="w-full py-1.5 px-3 rounded-xl border border-pearl-200 dark:border-charcoal-700 bg-pearl-50/50 dark:bg-charcoal-900 text-xs font-semibold focus:ring-2 focus:ring-rose-500 outline-none"
                   >
-                    <option value="Standards Home Care">Standards Home Care</option>
-                    <option value="All Branches">All Branches</option>
+                      <option value="All Branches">All Branches</option>
                   </select>
                 </div>
               </div>

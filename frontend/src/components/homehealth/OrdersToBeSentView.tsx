@@ -35,44 +35,7 @@ interface OrderToBeSentItem {
   status: 'Active' | 'Discharged' | 'Non-Admission';
 }
 
-const SAMPLE_ORDERS_TO_BE_SENT: OrderToBeSentItem[] = [
-  {
-    id: 'otbs-1',
-    orderNumber: '70719295',
-    branch: 'Standards Home Care',
-    patientName: 'PUELLO, EDDY',
-    orderType: 'Plan of Care',
-    physicianName: 'RAHAL, ZAHRAA MD',
-    deliveryMethod: 'Fax',
-    orderDate: '10/26/2026',
-    notes: 'Initial plan of care ready for MD signature fax transmission.',
-    status: 'Active',
-  },
-  {
-    id: 'otbs-2',
-    orderNumber: '70451237',
-    branch: 'Standards Home Care',
-    patientName: 'DICATO, ANTHONY',
-    orderType: 'Physician Order',
-    physicianName: 'JIMADA, ZAINAB DNP',
-    deliveryMethod: 'Fax',
-    orderDate: '10/21/2026',
-    notes: 'Medication regimen update and wound care change.',
-    status: 'Active',
-  },
-  {
-    id: 'otbs-3',
-    orderNumber: '70728713',
-    branch: 'Standards Home Care',
-    patientName: 'DICATO, ANTHONY',
-    orderType: 'Plan of Care',
-    physicianName: 'JIMADA, ZAINAB DNP',
-    deliveryMethod: 'Fax',
-    orderDate: '10/21/2026',
-    notes: '60-day recertification plan of care document.',
-    status: 'Active',
-  },
-];
+const SAMPLE_ORDERS_TO_BE_SENT: OrderToBeSentItem[] = [];
 
 export const OrdersToBeSentView: React.FC<OrdersToBeSentViewProps> = ({
   onBack,
@@ -272,7 +235,6 @@ export const OrdersToBeSentView: React.FC<OrdersToBeSentViewProps> = ({
                   className="bg-transparent text-xs font-semibold text-slate-700 focus:outline-none dark:text-slate-200 cursor-pointer"
                 >
                   <option value="All">All</option>
-                  <option value="Standards Home Care">Standards Home Care</option>
                 </select>
               </div>
 

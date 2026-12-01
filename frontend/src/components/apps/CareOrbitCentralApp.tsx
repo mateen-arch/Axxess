@@ -10,14 +10,14 @@ import { ReportCenterView } from '../reports/ReportCenterView';
 import { ConnectAndPlannerSuite } from '../connect/ConnectAndPlannerSuite';
 
 export const CareOrbitCentralApp: React.FC = () => {
-  const { activeNavTab, organization } = useHealthcare();
+  const { activeNavTab, organization, setCurrentWebsite, setHomeHealthTab } = useHealthcare();
 
   const renderActiveView = () => {
     switch (activeNavTab) {
       case 'dashboard':
         return <BentoGrid />;
       case 'patients':
-        return <PatientChartsView />;
+        return <PatientChartsView onNewPatient={() => { setHomeHealthTab('create-patient'); setCurrentWebsite('home_health'); }} />;
       case 'schedule':
         return <ScheduleView />;
       case 'intake':

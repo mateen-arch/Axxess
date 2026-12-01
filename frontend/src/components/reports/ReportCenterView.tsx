@@ -22,7 +22,9 @@ import {
   Bookmark,
   ShieldCheck,
   Stethoscope,
-  Download
+  Download,
+  Plus,
+  Upload
 } from 'lucide-react';
 import { api } from '../../services/api';
 
@@ -80,6 +82,13 @@ export const ReportCenterView: React.FC<ReportCenterViewProps> = ({
 
   // Selected report for detail/preview dialog (when no live route yet)
   const [selectedReportForModal, setSelectedReportForModal] = useState<ReportItem | null>(null);
+  const [isAddReportOpen, setIsAddReportOpen] = useState(false);
+  const [isSavingReport, setIsSavingReport] = useState(false);
+  const [addReportError, setAddReportError] = useState('');
+  const [reportName, setReportName] = useState('');
+  const [reportCategory, setReportCategory] = useState('');
+  const [reportDescription, setReportDescription] = useState('');
+  const [reportFile, setReportFile] = useState<File | null>(null);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -110,6 +119,45 @@ export const ReportCenterView: React.FC<ReportCenterViewProps> = ({
       showToast(err.message || 'Failed to load report center catalog');
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handleAddReport = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setAddReportError('');
+    if (!reportFile) {
+      setAddReportError('Attach a report file to continue.');
+      return;
+    }
+    if (reportFile.size > 20 * 1024 * 1024) {
+      setAddReportError('The attached file must be 20 MB or smaller.');
+      return;
+    }
+    try {
+      setIsSavingReport(true);
+      const base64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Could not read the selected file.'));
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.readAsDataURL(reportFile);
+      });
+      await api.createReportCenterEntry({
+        name: reportName.trim(),
+        categoryName: reportCategory.trim(),
+        description: reportDescription.trim(),
+        file: { name: reportFile.name, type: reportFile.type, base64 },
+      });
+      setReportName('');
+      setReportCategory('');
+      setReportDescription('');
+      setReportFile(null);
+      setIsAddReportOpen(false);
+      showToast('Report added to this agency’s catalog.');
+      await loadData();
+    } catch (error: any) {
+      setAddReportError(error?.message || 'Failed to add report.');
+    } finally {
+      setIsSavingReport(false);
     }
   };
 
@@ -194,7 +242,7 @@ export const ReportCenterView: React.FC<ReportCenterViewProps> = ({
   };
 
   return (
-    <div className="space-y-5 animate-fadeIn">
+    <div className="w-full min-w-0 max-w-full overflow-x-hidden space-y-5 px-3 py-4 sm:px-6 animate-fadeIn">
       {/* Toast Alert */}
       {toastMessage && (
         <div className="fixed top-5 right-5 z-50 flex items-center gap-2.5 px-4 py-3 rounded-xl bg-slate-900/95 text-white text-xs font-semibold shadow-2xl border border-slate-700 backdrop-blur-md animate-in fade-in slide-in-from-top-2">
@@ -204,7 +252,7 @@ export const ReportCenterView: React.FC<ReportCenterViewProps> = ({
       )}
 
       {/* 1. Header Segment (Consistent across Central) */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-1">
+      <div className="flex min-w-0 flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-pearl-200 bg-white/80 px-4 py-3 shadow-2xs dark:border-charcoal-700 dark:bg-charcoal-850/80">
         <div className="flex items-center gap-3">
           {onBack && (
             <button
@@ -231,7 +279,7 @@ export const ReportCenterView: React.FC<ReportCenterViewProps> = ({
 
         {/* Header Right: Search Bar, Completed Reports & Refresh */}
         <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-          <div className="relative w-64 sm:w-72">
+          <div className="relative min-w-0 w-64 sm:w-72">
             <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
             <input
               type="text"
@@ -250,6 +298,10 @@ export const ReportCenterView: React.FC<ReportCenterViewProps> = ({
               </button>
             )}
           </div>
+
+          <button type="button" onClick={() => { setAddReportError(''); setIsAddReportOpen(true); }} className="flex h-8 shrink-0 items-center gap-1.5 rounded-xl bg-rose-600 px-3 text-xs font-bold text-white shadow-2xs hover:bg-rose-700">
+            <Plus size={14} /> <span>Add Report</span>
+          </button>
 
           {onNavigate && (
             <button
@@ -559,6 +611,22 @@ export const ReportCenterView: React.FC<ReportCenterViewProps> = ({
               </button>
             </div>
           </div>
+        </div>
+      )}
+      {isAddReportOpen && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs" role="presentation">
+          <form onSubmit={handleAddReport} className="max-h-[92vh] w-full max-w-xl space-y-4 overflow-y-auto rounded-2xl border border-pearl-200 bg-white p-5 shadow-2xl dark:border-charcoal-700 dark:bg-charcoal-850" role="dialog" aria-modal="true" aria-labelledby="add-report-title">
+            <div className="flex items-start justify-between border-b border-pearl-200 pb-3 dark:border-charcoal-700">
+              <div><h2 id="add-report-title" className="text-base font-black">Add agency report</h2><p className="mt-1 text-xs text-slate-500">Attach a report file to this agency’s catalog.</p></div>
+              <button type="button" onClick={() => setIsAddReportOpen(false)} aria-label="Close" className="rounded-lg p-1 text-slate-500 hover:bg-pearl-100"><X size={18} /></button>
+            </div>
+            <label className="block text-xs font-bold">Report name<input autoFocus required maxLength={255} value={reportName} onChange={(e) => setReportName(e.target.value)} className="mt-1.5 h-10 w-full rounded-lg border border-pearl-200 bg-white px-3 text-sm font-medium outline-none focus:border-rose-500 dark:border-charcoal-700 dark:bg-charcoal-800" /></label>
+            <label className="block text-xs font-bold">Category<input required maxLength={100} list="report-category-options" value={reportCategory} onChange={(e) => setReportCategory(e.target.value)} placeholder="For example, Clinical Compliance" className="mt-1.5 h-10 w-full rounded-lg border border-pearl-200 bg-white px-3 text-sm font-medium outline-none focus:border-rose-500 dark:border-charcoal-700 dark:bg-charcoal-800" /><datalist id="report-category-options">{categories.map((category) => <option key={category.id} value={category.name} />)}</datalist></label>
+            <label className="block text-xs font-bold">Description<textarea rows={3} maxLength={2000} value={reportDescription} onChange={(e) => setReportDescription(e.target.value)} className="mt-1.5 w-full rounded-lg border border-pearl-200 bg-white p-3 text-sm font-medium outline-none focus:border-rose-500 dark:border-charcoal-700 dark:bg-charcoal-800" /></label>
+            <div><label className="block text-xs font-bold">Attach report file <span className="font-normal text-slate-500">(PDF, CSV, XLS, XLSX, DOC, DOCX; max 20 MB)</span></label><label className="mt-1.5 flex min-h-20 cursor-pointer items-center gap-3 rounded-xl border border-dashed border-pearl-300 bg-pearl-50 px-4 py-3 text-xs text-slate-600 hover:border-rose-400 dark:border-charcoal-600 dark:bg-charcoal-800 dark:text-slate-300"><Upload size={18} className="text-rose-600" /><span className="min-w-0 flex-1 truncate">{reportFile?.name || 'Choose a report file'}</span><input type="file" accept=".pdf,.csv,.xls,.xlsx,.doc,.docx,application/pdf,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={(e) => setReportFile(e.target.files?.[0] || null)} className="sr-only" /></label></div>
+            {addReportError && <p role="alert" className="text-xs font-semibold text-rose-600">{addReportError}</p>}
+            <div className="flex justify-end gap-2 border-t border-pearl-200 pt-3 dark:border-charcoal-700"><button type="button" onClick={() => setIsAddReportOpen(false)} className="h-9 rounded-lg border border-pearl-200 px-4 text-xs font-bold dark:border-charcoal-700">Cancel</button><button type="submit" disabled={isSavingReport} className="h-9 rounded-lg bg-rose-600 px-4 text-xs font-bold text-white disabled:opacity-60">{isSavingReport ? 'Saving…' : 'Add report'}</button></div>
+          </form>
         </div>
       )}
     </div>

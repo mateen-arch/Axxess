@@ -27,71 +27,7 @@ export interface TemplateItem {
   text: string;
 }
 
-export const INITIAL_TEMPLATES: TemplateItem[] = [
-  {
-    id: 'tmpl-1',
-    name: 'Communication Note For PA Approvals',
-    created: '9/25/2017',
-    modified: '9/25/2017',
-    text: 'Mass Health PA Approvals\n\nSkilled Nursing: __________________',
-  },
-  {
-    id: 'tmpl-2',
-    name: 'HHA Frequency',
-    created: '3/22/2013',
-    modified: '3/22/2013',
-    text: 'Home Health Aide services approved for personal care and ADLs:\nFrequency: ___x week for ___ weeks.',
-  },
-  {
-    id: 'tmpl-3',
-    name: 'Private Duty Nursing Frequency',
-    created: '8/29/2016',
-    modified: '8/29/2016',
-    text: 'Continuous Skilled Nursing (CSN / PDN) authorized hours per week: ___.\nAuthorized shifts: Day / Evening / Night.',
-  },
-  {
-    id: 'tmpl-4',
-    name: 'SHC - Discharge (goals met)',
-    created: '11/28/2015',
-    modified: '11/28/2015',
-    text: 'Patient has successfully met all rehabilitation and skilled nursing goals. Discharged from home health services with physician concurrence.',
-  },
-  {
-    id: 'tmpl-5',
-    name: 'SHC - Recertification',
-    created: '11/28/2015',
-    modified: '11/30/2015',
-    text: 'Recertification assessment completed. Continued homebound status verified due to impaired mobility. 60-day episode extended.',
-  },
-  {
-    id: 'tmpl-6',
-    name: 'SHC - ROC',
-    created: '11/28/2015',
-    modified: '11/28/2015',
-    text: 'Resumption of Care (ROC) following inpatient hospital discharge. Medication reconciliation and wound care assessment performed.',
-  },
-  {
-    id: 'tmpl-7',
-    name: 'SHC - Start of Care',
-    created: '11/28/2015',
-    modified: '11/30/2015',
-    text: 'Comprehensive OASIS Start of Care completed. Skilled need identified and initial 485 Plan of Care established with attending MD.',
-  },
-  {
-    id: 'tmpl-8',
-    name: 'SHC - Transfer (not discharged)',
-    created: '11/28/2015',
-    modified: '11/28/2015',
-    text: 'Patient transferred to acute inpatient medical facility for evaluation of acute condition changes. Agency holds episode active.',
-  },
-  {
-    id: 'tmpl-9',
-    name: 'TEACHING DISEASE (Celiac Disease)',
-    created: '3/22/2013',
-    modified: '3/22/2013',
-    text: 'Patient and primary caregiver instructed regarding strict gluten-free diet, identifying hidden wheat/gluten sources, and label reading.',
-  },
-];
+export const INITIAL_TEMPLATES: TemplateItem[] = [];
 
 export const TemplateListView: React.FC<TemplateListViewProps> = ({ onBack }) => {
   const { organization } = useHealthcare();

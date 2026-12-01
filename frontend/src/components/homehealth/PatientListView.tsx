@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   ArrowLeft,
   Search,
@@ -45,150 +45,10 @@ export interface PatientListItem {
   phone: string;
   tags: string;
   status: 'Active' | 'Discharged' | 'Pending';
+  branch: string;
 }
 
-export const INITIAL_PATIENT_ROWS: PatientListItem[] = [
-  {
-    id: 'p-1061',
-    mrn: '1061',
-    lastName: 'Abuissa',
-    firstName: 'Heather',
-    insurance: 'COMMONWEALTH CARE ALLIANCE',
-    policyNumber: '36563446600',
-    addressLine1: '77 Sohier RD',
-    addressLine2: 'Apt 2B',
-    city: 'BEVERLY',
-    state: 'MA',
-    zipCode: '01915',
-    zipPlus4: 'Not Available',
-    county: 'Essex County',
-    dateOfBirth: '04/15/1964',
-    sex: 'Female',
-    phone: '3512014985',
-    tags: 'Not Available',
-    status: 'Active',
-  },
-  {
-    id: 'p-1035',
-    mrn: '1035',
-    lastName: 'Anis',
-    firstName: 'Marie',
-    insurance: 'MEDICAID MASSACHUSETTS',
-    policyNumber: '5N29EW7JF25',
-    addressLine1: '131 Morton St 306',
-    addressLine2: 'Not Available',
-    city: 'JAMAICA PLAIN',
-    state: 'MA',
-    zipCode: '02130',
-    zipPlus4: 'Not Available',
-    county: 'Norfolk County',
-    dateOfBirth: '04/24/1946',
-    sex: 'Female',
-    phone: '6178407010',
-    tags: 'Not Available',
-    status: 'Active',
-  },
-  {
-    id: 'p-1002',
-    mrn: '1002',
-    lastName: 'Antoine',
-    firstName: 'Louis',
-    insurance: 'MEDICAID MASSACHUSETTS',
-    policyNumber: '100202696521',
-    addressLine1: '45 Goddard St. Apt 205',
-    addressLine2: 'Not Available',
-    city: 'BROCKTON',
-    state: 'MA',
-    zipCode: '02301',
-    zipPlus4: 'Not Available',
-    county: 'Plymouth County',
-    dateOfBirth: '05/05/1948',
-    sex: 'Male',
-    phone: '8636627424',
-    tags: 'Not Available',
-    status: 'Active',
-  },
-  {
-    id: 'p-1193',
-    mrn: '1193',
-    lastName: 'Antoniotti',
-    firstName: 'Jeffrey',
-    insurance: 'MEDICAID MASSACHUSETTS',
-    policyNumber: '100049680331',
-    addressLine1: '33 James Signet Way',
-    addressLine2: 'Not Available',
-    city: 'STOUGHTON',
-    state: 'MA',
-    zipCode: '02072',
-    zipPlus4: 'Not Available',
-    county: 'Norfolk County',
-    dateOfBirth: '03/19/1973',
-    sex: 'Male',
-    phone: '7814363269',
-    tags: 'Not Available',
-    status: 'Active',
-  },
-  {
-    id: 'p-464',
-    mrn: '464',
-    lastName: 'Auguste',
-    firstName: 'Jocelene',
-    insurance: 'COMMONWEALTH CARE ALLIANCE',
-    policyNumber: '8GQ4RD4PA81',
-    addressLine1: '640 North Main Street Apt 229',
-    addressLine2: 'Not Available',
-    city: 'RANDOLPH',
-    state: 'MA',
-    zipCode: '02368',
-    zipPlus4: 'Not Available',
-    county: 'Norfolk County',
-    dateOfBirth: '11/12/1948',
-    sex: 'Female',
-    phone: '3473363548',
-    tags: 'Not Available',
-    status: 'Active',
-  },
-  {
-    id: 'p-1043',
-    mrn: '1043',
-    lastName: 'Bah',
-    firstName: 'Isatou',
-    insurance: 'MEDICAID MASSACHUSETTS',
-    policyNumber: '100220207805',
-    addressLine1: '1912 Washington St',
-    addressLine2: 'Not Available',
-    city: 'STOUGHTON',
-    state: 'MA',
-    zipCode: '02072',
-    zipPlus4: 'Not Available',
-    county: 'Norfolk County',
-    dateOfBirth: '09/23/1962',
-    sex: 'Female',
-    phone: '7739614045',
-    tags: 'Not Available',
-    status: 'Active',
-  },
-  {
-    id: 'p-404',
-    mrn: '404',
-    lastName: 'Ballan',
-    firstName: 'James',
-    insurance: 'MEDICAID MASSACHUSETTS',
-    policyNumber: '1WN3U82AA99',
-    addressLine1: 'Alternative Support Inc. (ASI)',
-    addressLine2: '1751 Washington st',
-    city: 'AUBURNDALE',
-    state: 'MA',
-    zipCode: '02466',
-    zipPlus4: 'Not Available',
-    county: 'Middlesex County',
-    dateOfBirth: '03/19/1955',
-    sex: 'Male',
-    phone: '9788542036',
-    tags: 'Not Available',
-    status: 'Active',
-  },
-];
+export const INITIAL_PATIENT_ROWS: PatientListItem[] = [];
 
 export const PatientListView: React.FC<PatientListViewProps> = ({
   onBack,
@@ -198,40 +58,36 @@ export const PatientListView: React.FC<PatientListViewProps> = ({
   const { organization, patients } = useHealthcare();
 
   // State
-  const [patientData, setPatientData] = useState<PatientListItem[]>(() => {
-    // Merge context patients with reference patients
-    const map = new Map<string, PatientListItem>();
-    INITIAL_PATIENT_ROWS.forEach((r) => map.set(r.mrn, r));
+  const [patientData, setPatientData] = useState<PatientListItem[]>([]);
+  useEffect(() => {
+    setPatientData(patients.map((p: any) => {
+      const address = typeof p.address === 'string' ? { street: p.address } : (p.address || {});
+      const normalizedStatus = String(p.status || '').toLowerCase();
+      return {
+        id: p.id,
+        mrn: p.mrn || '',
+        lastName: p.lastName || '',
+        firstName: p.firstName || '',
+        insurance: p.insuranceName || '',
+        policyNumber: p.policyNumber || p.insurancePolicyNumber || '',
+        addressLine1: address.street || address.addressLine1 || '',
+        addressLine2: address.addressLine2 || '',
+        city: address.city || '',
+        state: address.state || '',
+        zipCode: address.zipCode || address.zip || '',
+        zipPlus4: address.zipPlus4 || '',
+        county: address.county || '',
+        dateOfBirth: p.dob || '',
+        sex: ['female', 'male'].includes(String(p.gender || '').toLowerCase()) ? (String(p.gender).toLowerCase() === 'female' ? 'Female' : 'Male') : 'Other',
+        phone: String(p.phone || '').replace(/\D/g, ''),
+        tags: Array.isArray(p.tags) ? p.tags.join(', ') : (p.tags || ''),
+        status: normalizedStatus.includes('pending') ? 'Pending' : normalizedStatus === 'active' ? 'Active' : 'Discharged',
+        branch: p.branch || '',
+      };
+    }));
+  }, [patients]);
 
-    patients.forEach((p) => {
-      if (!map.has(p.mrn)) {
-        map.set(p.mrn, {
-          id: p.id,
-          mrn: p.mrn,
-          lastName: p.lastName,
-          firstName: p.firstName,
-          insurance: p.insuranceId ? 'MEDICARE PART A' : 'COMMONWEALTH CARE ALLIANCE',
-          policyNumber: p.insuranceId || 'MCR-' + p.mrn,
-          addressLine1: typeof p.address === 'string' ? p.address : p.address?.street || '100 Cummings Center',
-          addressLine2: 'Not Available',
-          city: (typeof p.address === 'object' && p.address?.city) || 'BEVERLY',
-          state: (typeof p.address === 'object' && p.address?.state) || 'MA',
-          zipCode: (typeof p.address === 'object' && p.address?.zipCode) || '01915',
-          zipPlus4: 'Not Available',
-          county: 'Essex County',
-          dateOfBirth: p.dob || '01/01/1950',
-          sex: p.gender === 'female' ? 'Female' : 'Male',
-          phone: p.phone?.replace(/\D/g, '') || '9789220088',
-          tags: 'Not Available',
-          status: p.status === 'active' ? 'Active' : p.status === 'pending_admission' ? 'Pending' : 'Discharged',
-        });
-      }
-    });
-
-    return Array.from(map.values());
-  });
-
-  const [selectedBranch, setSelectedBranch] = useState('Standards Home Care');
+  const [selectedBranch, setSelectedBranch] = useState('All Branches');
   const [selectedStatus, setSelectedStatus] = useState<'All' | 'Active' | 'Discharged' | 'Pending'>('Active');
   const [selectedTag, setSelectedTag] = useState('Select Option');
   const [searchQuery, setSearchQuery] = useState('');
@@ -261,6 +117,7 @@ export const PatientListView: React.FC<PatientListViewProps> = ({
     return patientData
       .filter((p) => {
         if (selectedStatus !== 'All' && p.status !== selectedStatus) return false;
+        if (selectedBranch !== 'All Branches' && p.branch !== selectedBranch) return false;
         if (searchQuery.trim()) {
           const q = searchQuery.toLowerCase();
           const matchesName = `${p.lastName} ${p.firstName}`.toLowerCase().includes(q);
@@ -278,9 +135,11 @@ export const PatientListView: React.FC<PatientListViewProps> = ({
         if (sortOrder === 'asc') return aVal.localeCompare(bVal);
         return bVal.localeCompare(aVal);
       });
-  }, [patientData, selectedStatus, searchQuery, sortField, sortOrder]);
+  }, [patientData, selectedBranch, selectedStatus, searchQuery, sortField, sortOrder]);
 
-  const totalResults = 77; // As shown in authentic screenshot "77 total results"
+  const branches = useMemo(() => Array.from(new Set(patientData.map((patient) => patient.branch).filter(Boolean))).sort(), [patientData]);
+
+  const totalResults = filteredPatients.length;
   const totalPages = Math.ceil(totalResults / pageSize);
   const paginatedPatients = filteredPatients.slice(
     (currentPage - 1) * pageSize,
@@ -429,8 +288,8 @@ export const PatientListView: React.FC<PatientListViewProps> = ({
                   onChange={(e) => setSelectedBranch(e.target.value)}
                   className="bg-transparent text-xs font-semibold text-slate-700 focus:outline-none dark:text-slate-200 cursor-pointer"
                 >
-                  <option value="Standards Home Care">Standards Home Care</option>
                   <option value="All Branches">All Branches</option>
+                  {branches.map((branch) => <option key={branch} value={branch}>{branch}</option>)}
                 </select>
               </div>
 

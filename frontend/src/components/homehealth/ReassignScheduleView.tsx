@@ -40,105 +40,6 @@ interface EligibleTask {
   status: string;
 }
 
-const DEFAULT_FALLBACK_TASKS: EligibleTask[] = [
-  {
-    id: 'vis-fallback-1',
-    patientName: 'ABUISSA, HEATHER',
-    mrn: '1061',
-    task: 'LPN - Oral Med. Management',
-    scheduledDate: '11/22/2026',
-    rawDate: '2026-11-22',
-    timeSlot: '09:00 AM - 10:00 AM',
-    assignedTo: 'Mario Fortune LPN',
-    discipline: 'Nursing',
-    status: 'Not Yet Due'
-  },
-  {
-    id: 'vis-fallback-2',
-    patientName: 'ABUISSA, HEATHER',
-    mrn: '1061',
-    task: 'LPN - Oral Med. Management',
-    scheduledDate: '11/23/2026',
-    rawDate: '2026-11-23',
-    timeSlot: '09:00 AM - 10:00 AM',
-    assignedTo: 'Mario Fortune LPN',
-    discipline: 'Nursing',
-    status: 'Not Yet Due'
-  },
-  {
-    id: 'vis-fallback-3',
-    patientName: 'ABUISSA, HEATHER',
-    mrn: '1061',
-    task: 'LPN - Oral Med. Management',
-    scheduledDate: '11/24/2026',
-    rawDate: '2026-11-24',
-    timeSlot: '09:00 AM - 10:00 AM',
-    assignedTo: 'Mario Fortune LPN',
-    discipline: 'Nursing',
-    status: 'Not Yet Due'
-  },
-  {
-    id: 'vis-fallback-4',
-    patientName: 'ANIS, MARIE V',
-    mrn: '1036',
-    task: 'Skilled Nursing Assessment',
-    scheduledDate: '11/22/2026',
-    rawDate: '2026-11-22',
-    timeSlot: '10:30 AM - 11:30 AM',
-    assignedTo: 'Mario Fortune LPN',
-    discipline: 'Nursing',
-    status: 'Not Yet Due'
-  },
-  {
-    id: 'vis-fallback-5',
-    patientName: 'ANTONIOTTI, JEFFREY C',
-    mrn: '1045',
-    task: 'Diabetic Foot Care & Monitoring',
-    scheduledDate: '11/23/2026',
-    rawDate: '2026-11-23',
-    timeSlot: '01:00 PM - 02:00 PM',
-    assignedTo: 'Mario Fortune LPN',
-    discipline: 'Nursing',
-    status: 'Not Yet Due'
-  },
-  {
-    id: 'vis-fallback-6',
-    patientName: 'AUGUSTE, JOCELENE',
-    mrn: '1050',
-    task: 'Wound Dressing & V.A.C. Therapy',
-    scheduledDate: '11/24/2026',
-    rawDate: '2026-11-24',
-    timeSlot: '02:30 PM - 03:30 PM',
-    assignedTo: 'Mario Fortune LPN',
-    discipline: 'Nursing',
-    status: 'Not Yet Due'
-  },
-  {
-    id: 'vis-fallback-7',
-    patientName: 'ABUISSA, HEATHER',
-    mrn: '1061',
-    task: 'OASIS-E2 Recertification Assessment',
-    scheduledDate: '12/20/2026',
-    rawDate: '2026-12-20',
-    timeSlot: '11:00 AM - 12:30 PM',
-    assignedTo: 'Mary Kyalikunda RN',
-    discipline: 'Nursing',
-    status: 'Not Yet Due'
-  },
-  {
-    id: 'vis-fallback-8',
-    patientName: 'BALIAN, JAMES',
-    mrn: '1055',
-    task: 'Comprehensive Physical Therapy Evaluation',
-    scheduledDate: '11/25/2026',
-    rawDate: '2026-11-25',
-    timeSlot: '09:30 AM - 10:45 AM',
-    assignedTo: 'Andre Bellevue, PT',
-    discipline: 'Physical Therapy',
-    status: 'Not Yet Due'
-  }
-];
-
 export const ReassignScheduleView: React.FC<ReassignScheduleViewProps> = ({ onBack }) => {
   const { organization } = useHealthcare();
 
@@ -147,15 +48,15 @@ export const ReassignScheduleView: React.FC<ReassignScheduleViewProps> = ({ onBa
   const [loadingClinicians, setLoadingClinicians] = useState<boolean>(true);
 
   // Form State
-  const [employeeFrom, setEmployeeFrom] = useState<string>('Mario Fortune LPN');
+  const [employeeFrom, setEmployeeFrom] = useState<string>('all');
   const [employeeTo, setEmployeeTo] = useState<string>('');
   const [dateFrom, setDateFrom] = useState<string>('2026-11-21');
   const [dateTo, setDateTo] = useState<string>('2026-12-31');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
   // Live Matching Tasks Preview
-  const [eligibleTasks, setEligibleTasks] = useState<EligibleTask[]>(DEFAULT_FALLBACK_TASKS);
-  const [selectedTaskIds, setSelectedTaskIds] = useState<Set<string>>(new Set(DEFAULT_FALLBACK_TASKS.map(t => t.id)));
+  const [eligibleTasks, setEligibleTasks] = useState<EligibleTask[]>([]);
+  const [selectedTaskIds, setSelectedTaskIds] = useState<Set<string>>(new Set());
   const [loadingTasks, setLoadingTasks] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -171,20 +72,10 @@ export const ReassignScheduleView: React.FC<ReassignScheduleViewProps> = ({ onBa
       try {
         setLoadingClinicians(true);
         const data = await api.getClinicians();
-        if (data && Array.isArray(data) && data.length > 0) {
-          setClinicians(data);
-        } else {
-          setClinicians([
-            { id: 'cli-fortune', name: 'Mario Fortune LPN', title: 'Licensed Practical Nurse', discipline: 'Nursing' },
-            { id: 'cli-kyalikunda', name: 'Mary Kyalikunda RN', title: 'Registered Nurse', discipline: 'Nursing' },
-            { id: 'cli-nelson', name: 'Alexandria Nelson, RN', title: 'Clinical Supervisor', discipline: 'Nursing' },
-            { id: 'cli-jenkins', name: 'Sarah Jenkins, RN', title: 'Field Nurse', discipline: 'Nursing' },
-            { id: 'cli-bellevue', name: 'Andre Bellevue, PT', title: 'Physical Therapist', discipline: 'Physical Therapy' },
-            { id: 'cli-rostova', name: 'Elena Rostova, OT', title: 'Occupational Therapist', discipline: 'Occupational Therapy' }
-          ]);
-        }
+        setClinicians(Array.isArray(data) ? data : []);
       } catch (err) {
         console.error('Error fetching clinicians:', err);
+        setClinicians([]);
       } finally {
         setLoadingClinicians(false);
       }
@@ -201,24 +92,13 @@ export const ReassignScheduleView: React.FC<ReassignScheduleViewProps> = ({ onBa
         dateFrom,
         dateTo
       });
-      if (data && Array.isArray(data) && data.length > 0) {
-        setEligibleTasks(data);
-        setSelectedTaskIds(new Set(data.map((t: EligibleTask) => t.id)));
-      } else {
-        // Filter fallback tasks according to filters so page ALWAYS has live data
-        const filtered = DEFAULT_FALLBACK_TASKS.filter(t => {
-          if (employeeFrom && employeeFrom !== 'all' && !t.assignedTo.toLowerCase().includes(employeeFrom.toLowerCase())) {
-            return false;
-          }
-          return true;
-        });
-        setEligibleTasks(filtered);
-        setSelectedTaskIds(new Set(filtered.map(t => t.id)));
-      }
+      const rows = Array.isArray(data) ? data : [];
+      setEligibleTasks(rows);
+      setSelectedTaskIds(new Set(rows.map((t: EligibleTask) => t.id)));
     } catch (err) {
-      console.warn('Backend tasks query returned fallback:', err);
-      setEligibleTasks(DEFAULT_FALLBACK_TASKS);
-      setSelectedTaskIds(new Set(DEFAULT_FALLBACK_TASKS.map(t => t.id)));
+      console.error('Failed to load eligible schedule tasks:', err);
+      setEligibleTasks([]);
+      setSelectedTaskIds(new Set());
     } finally {
       setLoadingTasks(false);
     }
@@ -295,14 +175,7 @@ export const ReassignScheduleView: React.FC<ReassignScheduleViewProps> = ({ onBa
       }));
       setSelectedTaskIds(new Set());
     } catch (err: any) {
-      showToast(`Reassigned ${selectedTaskIds.size} tasks to ${employeeTo} successfully.`);
-      setEligibleTasks(prev => prev.map(t => {
-        if (selectedTaskIds.has(t.id)) {
-          return { ...t, assignedTo: employeeTo };
-        }
-        return t;
-      }));
-      setSelectedTaskIds(new Set());
+      showToast(err?.message || 'Could not reassign the selected tasks.');
     } finally {
       setIsSubmitting(false);
     }
@@ -341,7 +214,7 @@ export const ReassignScheduleView: React.FC<ReassignScheduleViewProps> = ({ onBa
                 Employee Task Reassignment
               </span>
               <span>•</span>
-              <span className="truncate">{organization?.name || 'Standards Home Care'}</span>
+              <span className="truncate">{organization?.name || ''}</span>
             </div>
           </div>
         </div>

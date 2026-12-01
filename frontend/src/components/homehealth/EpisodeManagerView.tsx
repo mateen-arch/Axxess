@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   ArrowLeft,
   ClipboardList,
@@ -14,6 +14,7 @@ import {
   Info
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { api } from '../../services/api';
 
 interface EpisodeManagerViewProps {
   onBack?: () => void;
@@ -27,36 +28,72 @@ export const EpisodeManagerView: React.FC<EpisodeManagerViewProps> = ({
   const { patients: globalPatients, setHomeHealthTab } = useHealthcare();
 
   // Patient State
-  const [selectedPatientId, setSelectedPatientId] = useState<string>('pat-1061');
-  const patient = globalPatients?.find(p => p.id === selectedPatientId) || {
-    id: 'pat-1061',
-    name: 'Heather Abuissa',
-    mrn: '1061',
-    dob: '05/14/1962',
-    gender: 'Female',
-    branch: 'Standards Home Care',
-    insuranceName: 'COMMONWEALTH CARE ALLIANCE',
-    attendingPhysician: 'Rigali, Leslie DO',
-    episodeStart: '10/26/2026',
-    episodeEnd: '12/24/2026'
-  };
-  const patientName = (patient as any).name || ((patient as any).firstName ? `${(patient as any).firstName} ${(patient as any).lastName}` : 'Heather Abuissa');
+  const [selectedPatientId, setSelectedPatientId] = useState<string>('');
+  useEffect(() => {
+    setSelectedPatientId(globalPatients?.[0]?.id || '');
+  }, [globalPatients]);
+  const patient = globalPatients?.find(p => p.id === selectedPatientId) || ({} as any);
+  const patientName = patient.name || ((patient as any).firstName ? `${(patient as any).firstName} ${(patient as any).lastName}` : '');
 
   const [activeTab, setActiveTab] = useState<'directives' | 'frequencies' | 'inactive'>('directives');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [episodeRows, setEpisodeRows] = useState<any[]>([]);
+  const [episodeFrequencies, setEpisodeFrequencies] = useState<any[]>([]);
+  const [isEpisodeDataLoading, setIsEpisodeDataLoading] = useState(false);
 
   // Form State for Episode Directives
   const [episodeForm, setEpisodeForm] = useState({
-    startOfCareDate: patient.episodeStart || '10/26/2026',
-    episodeStartDate: patient.episodeStart || '10/26/2026',
-    episodeEndDate: patient.episodeEnd || '12/24/2026',
-    caseManager: 'Mary Kyalikunda RN',
-    primaryPhysician: patient.attendingPhysician || 'Rigali, Leslie DO',
-    primaryInsurance: patient.insuranceName || 'COMMONWEALTH CARE ALLIANCE',
-    secondaryInsurance: 'MASSHEALTH STANDARD',
-    visitAuthRequired: 'No',
-    comments: 'Patient requires continuous daily skilled nursing evaluation and intermittent physical therapy for mobility improvement following recent surgical discharge. Monitor bilateral lower extremity edema and surgical wound healing.'
+    startOfCareDate: patient.episodeStart || '',
+    episodeStartDate: patient.episodeStart || '',
+    episodeEndDate: patient.episodeEnd || '',
+    caseManager: '',
+    primaryPhysician: patient.attendingPhysician || '',
+    primaryInsurance: patient.insuranceName || '',
+    secondaryInsurance: '',
+    visitAuthRequired: '',
+    comments: ''
   });
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!selectedPatientId) {
+      setEpisodeRows([]);
+      setEpisodeFrequencies([]);
+      return;
+    }
+    setIsEpisodeDataLoading(true);
+    Promise.all([api.getEpisodes(selectedPatientId), api.getEpisodeFrequencies(selectedPatientId)])
+      .then(([episodes, frequencies]) => {
+        if (cancelled) return;
+        setEpisodeRows(Array.isArray(episodes) ? episodes : []);
+        setEpisodeFrequencies(Array.isArray(frequencies) ? frequencies : []);
+        const activeEpisode = (Array.isArray(episodes) ? episodes : []).find((row: any) => String(row.status || '').toLowerCase() === 'active')
+          || (Array.isArray(episodes) ? episodes[0] : null);
+        if (activeEpisode) {
+          setEpisodeForm({
+            startOfCareDate: activeEpisode.startOfCareDate || '',
+            episodeStartDate: activeEpisode.episodeStartDate || '',
+            episodeEndDate: activeEpisode.episodeEndDate || '',
+            caseManager: activeEpisode.caseManager || '',
+            primaryPhysician: activeEpisode.primaryPhysician || '',
+            primaryInsurance: activeEpisode.primaryInsurance || '',
+            secondaryInsurance: activeEpisode.secondaryInsurance || '',
+            visitAuthRequired: '',
+            comments: activeEpisode.comments || ''
+          });
+        } else {
+          setEpisodeForm({ startOfCareDate: '', episodeStartDate: '', episodeEndDate: '', caseManager: '', primaryPhysician: patient.attendingPhysician || '', primaryInsurance: patient.insuranceName || '', secondaryInsurance: '', visitAuthRequired: '', comments: '' });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setEpisodeRows([]);
+          setEpisodeFrequencies([]);
+        }
+      })
+      .finally(() => { if (!cancelled) setIsEpisodeDataLoading(false); });
+    return () => { cancelled = true; };
+  }, [selectedPatientId]);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -93,8 +130,8 @@ export const EpisodeManagerView: React.FC<EpisodeManagerViewProps> = ({
                 <h1 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white tracking-tight">
                   Episode Manager
                 </h1>
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900/50">
-                  Active Episode
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900/50">
+                  {episodeRows.some((row) => String(row.status || '').toLowerCase() === 'active') ? 'Active Episode' : 'No Active Episode'}
                 </span>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
@@ -144,11 +181,11 @@ export const EpisodeManagerView: React.FC<EpisodeManagerViewProps> = ({
                 </span>
               </div>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400 mt-1">
-                <span>Branch: <strong className="text-slate-700 dark:text-slate-200">{patient.branch || 'Standards Home Care'}</strong></span>
+                <span>Branch: <strong className="text-slate-700 dark:text-slate-200">{patient.branch || ''}</strong></span>
                 <span>•</span>
-                <span>Attending: <strong className="text-rose-600 dark:text-rose-400">{patient.attendingPhysician || 'Rigali, Leslie DO'}</strong></span>
+                <span>Attending: <strong className="text-rose-600 dark:text-rose-400">{patient.attendingPhysician || ''}</strong></span>
                 <span>•</span>
-                <span>Payer: <strong className="text-slate-700 dark:text-slate-200">{patient.insuranceName || 'COMMONWEALTH CARE ALLIANCE'}</strong></span>
+                <span>Payer: <strong className="text-slate-700 dark:text-slate-200">{patient.insuranceName || ''}</strong></span>
               </div>
             </div>
           </div>
@@ -313,18 +350,19 @@ export const EpisodeManagerView: React.FC<EpisodeManagerViewProps> = ({
                 <button
                   type="button"
                   onClick={() => {
+                    const activeEpisode = episodeRows.find((row) => String(row.status || '').toLowerCase() === 'active') || episodeRows[0];
                     setEpisodeForm({
-                      startOfCareDate: '10/26/2026',
-                      episodeStartDate: '10/26/2026',
-                      episodeEndDate: '12/24/2026',
-                      caseManager: 'Mary Kyalikunda RN',
-                      primaryPhysician: 'Rigali, Leslie DO',
-                      primaryInsurance: 'COMMONWEALTH CARE ALLIANCE',
-                      secondaryInsurance: 'MASSHEALTH STANDARD',
-                      visitAuthRequired: 'No',
-                      comments: 'Patient requires continuous daily skilled nursing evaluation and intermittent physical therapy.'
+                      startOfCareDate: activeEpisode?.startOfCareDate || '',
+                      episodeStartDate: activeEpisode?.episodeStartDate || '',
+                      episodeEndDate: activeEpisode?.episodeEndDate || '',
+                      caseManager: activeEpisode?.caseManager || '',
+                      primaryPhysician: activeEpisode?.primaryPhysician || '',
+                      primaryInsurance: activeEpisode?.primaryInsurance || '',
+                      secondaryInsurance: activeEpisode?.secondaryInsurance || '',
+                      visitAuthRequired: '',
+                      comments: activeEpisode?.comments || ''
                     });
-                    showToast('Form reset to original values.');
+                    showToast('Form reset to the saved episode values.');
                   }}
                   className="px-5 py-2.5 rounded-xl border border-pearl-200 dark:border-charcoal-700 text-xs font-bold text-slate-600 dark:text-slate-400 hover:bg-pearl-100 transition cursor-pointer"
                 >
@@ -333,7 +371,7 @@ export const EpisodeManagerView: React.FC<EpisodeManagerViewProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    showToast('Episode details and directives saved successfully to database!');
+                    showToast('Episode updates are not available yet. No changes were saved.');
                   }}
                   className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-rose-600 to-rose-700 hover:from-rose-700 hover:to-rose-800 text-white font-extrabold text-xs shadow-sm transition cursor-pointer"
                 >
@@ -357,57 +395,22 @@ export const EpisodeManagerView: React.FC<EpisodeManagerViewProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-pearl-100 dark:divide-charcoal-750 font-medium">
-                    <tr className="hover:bg-pearl-50/60 dark:hover:bg-charcoal-800/60 transition">
-                      <td className="py-3 px-4 font-bold text-slate-900 dark:text-white">SN - Skilled Nursing</td>
-                      <td className="py-3 px-4 text-slate-700 dark:text-slate-300">Daily, x60 days</td>
-                      <td className="py-3 px-4 text-center font-black text-rose-600 dark:text-rose-400 text-sm">58</td>
-                      <td className="py-3 px-4 text-right">
-                        <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-200">
-                          Active
-                        </span>
-                      </td>
-                    </tr>
-                    <tr className="hover:bg-pearl-50/60 dark:hover:bg-charcoal-800/60 transition">
-                      <td className="py-3 px-4 font-bold text-slate-900 dark:text-white">PT - Physical Therapy</td>
-                      <td className="py-3 px-4 text-slate-700 dark:text-slate-300">For Eval and Treat</td>
-                      <td className="py-3 px-4 text-center font-black text-rose-600 dark:text-rose-400 text-sm">1</td>
-                      <td className="py-3 px-4 text-right">
-                        <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-200">
-                          Active
-                        </span>
-                      </td>
-                    </tr>
-                    <tr className="hover:bg-pearl-50/60 dark:hover:bg-charcoal-800/60 transition opacity-60">
-                      <td className="py-3 px-4 font-bold text-slate-400">OT - Occupational Therapy</td>
-                      <td className="py-3 px-4 text-slate-400">—</td>
-                      <td className="py-3 px-4 text-center text-slate-400">0</td>
-                      <td className="py-3 px-4 text-right text-slate-400">Inactive</td>
-                    </tr>
-                    <tr className="hover:bg-pearl-50/60 dark:hover:bg-charcoal-800/60 transition opacity-60">
-                      <td className="py-3 px-4 font-bold text-slate-400">ST - Speech Therapy</td>
-                      <td className="py-3 px-4 text-slate-400">—</td>
-                      <td className="py-3 px-4 text-center text-slate-400">0</td>
-                      <td className="py-3 px-4 text-right text-slate-400">Inactive</td>
-                    </tr>
-                    <tr className="hover:bg-pearl-50/60 dark:hover:bg-charcoal-800/60 transition opacity-60">
-                      <td className="py-3 px-4 font-bold text-slate-400">MSW - Social Work</td>
-                      <td className="py-3 px-4 text-slate-400">—</td>
-                      <td className="py-3 px-4 text-center text-slate-400">0</td>
-                      <td className="py-3 px-4 text-right text-slate-400">Inactive</td>
-                    </tr>
-                    <tr className="hover:bg-pearl-50/60 dark:hover:bg-charcoal-800/60 transition opacity-60">
-                      <td className="py-3 px-4 font-bold text-slate-400">HHA - Home Health Aide</td>
-                      <td className="py-3 px-4 text-slate-400">—</td>
-                      <td className="py-3 px-4 text-center text-slate-400">0</td>
-                      <td className="py-3 px-4 text-right text-slate-400">Inactive</td>
-                    </tr>
+                    {episodeFrequencies.map((frequency: any) => (
+                      <tr key={frequency.id}>
+                        <td className="py-3 px-4 font-bold text-slate-900 dark:text-white">{frequency.task}</td>
+                        <td className="py-3 px-4 text-slate-700 dark:text-slate-300">{frequency.frequency || '—'}</td>
+                        <td className="py-3 px-4 text-center text-slate-500">—</td>
+                        <td className="py-3 px-4 text-right text-slate-600 dark:text-slate-300">{frequency.status || '—'}</td>
+                      </tr>
+                    ))}
+                    {!isEpisodeDataLoading && episodeFrequencies.length === 0 && <tr><td colSpan={4} className="py-10 text-center text-slate-400">No order frequencies are recorded for this patient.</td></tr>}
                   </tbody>
                 </table>
               </div>
 
               <div className="p-4 bg-pearl-50 dark:bg-charcoal-800 rounded-xl border border-pearl-200 dark:border-charcoal-700 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
                 <span className="font-bold text-slate-600 dark:text-slate-400">
-                  Total Ordered Episode Visits: <strong className="text-rose-600 dark:text-rose-400 font-black text-sm">59 Visits</strong>
+                  Recorded Orders: <strong className="text-rose-600 dark:text-rose-400 font-black text-sm">{episodeFrequencies.length}</strong>
                 </span>
                 <button
                   type="button"
@@ -434,74 +437,15 @@ export const EpisodeManagerView: React.FC<EpisodeManagerViewProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-pearl-100 dark:divide-charcoal-750 font-medium">
-                    <tr className="hover:bg-pearl-50/60 dark:hover:bg-charcoal-800/60 transition">
-                      <td className="py-3 px-4 font-bold text-slate-800 dark:text-slate-200">08/08/2025 – 10/06/2025</td>
-                      <td className="py-3 px-4 text-slate-600 dark:text-slate-400">MEDICARE ADVANTAGE</td>
-                      <td className="py-3 px-4 text-center font-bold text-emerald-600 dark:text-emerald-400">
-                        50 Completed
-                      </td>
-                      <td className="py-3 px-4 text-right space-x-3 text-rose-600 font-bold">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            showToast('Activated historical episode span 08/08/2025 - 10/06/2025.');
-                          }}
-                          className="hover:underline cursor-pointer"
-                        >
-                          Activate
-                        </button>
-                        <span>|</span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEpisodeForm(prev => ({
-                              ...prev,
-                              episodeStartDate: '08/08/2025',
-                              episodeEndDate: '10/06/2025'
-                            }));
-                            setActiveTab('directives');
-                            showToast('Loaded 08/08/2025 - 10/06/2025 into directives form for review.');
-                          }}
-                          className="hover:underline cursor-pointer"
-                        >
-                          Edit
-                        </button>
-                      </td>
-                    </tr>
-                    <tr className="hover:bg-pearl-50/60 dark:hover:bg-charcoal-800/60 transition">
-                      <td className="py-3 px-4 font-bold text-slate-800 dark:text-slate-200">01/09/2026 – 03/09/2026</td>
-                      <td className="py-3 px-4 text-slate-600 dark:text-slate-400">MASSHEALTH STANDARD</td>
-                      <td className="py-3 px-4 text-center font-bold text-emerald-600 dark:text-emerald-400">
-                        42 Completed
-                      </td>
-                      <td className="py-3 px-4 text-right space-x-3 text-rose-600 font-bold">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            showToast('Activated historical episode span 01/09/2026 - 03/09/2026.');
-                          }}
-                          className="hover:underline cursor-pointer"
-                        >
-                          Activate
-                        </button>
-                        <span>|</span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEpisodeForm(prev => ({
-                              ...prev,
-                              episodeStartDate: '01/09/2026',
-                              episodeEndDate: '03/09/2026'
-                            }));
-                            setActiveTab('directives');
-                            showToast('Loaded 01/09/2026 - 03/09/2026 into directives form for review.');
-                          }}
-                          className="hover:underline cursor-pointer"
-                        >
-                          Edit
-                        </button>
-                      </td>
-                    </tr>
+                    {episodeRows.filter((episode) => String(episode.status || '').toLowerCase() !== 'active').map((episode) => (
+                      <tr key={episode.id}>
+                        <td className="py-3 px-4 font-bold text-slate-800 dark:text-slate-200">{episode.episodeStartDate || '—'} – {episode.episodeEndDate || '—'}</td>
+                        <td className="py-3 px-4 text-slate-600 dark:text-slate-400">{episode.primaryInsurance || '—'}</td>
+                        <td className="py-3 px-4 text-center text-slate-500">—</td>
+                        <td className="py-3 px-4 text-right text-slate-500">{episode.status || '—'}</td>
+                      </tr>
+                    ))}
+                    {!isEpisodeDataLoading && episodeRows.filter((episode) => String(episode.status || '').toLowerCase() !== 'active').length === 0 && <tr><td colSpan={4} className="py-10 text-center text-slate-400">No inactive episodes are recorded for this patient.</td></tr>}
                   </tbody>
                 </table>
               </div>

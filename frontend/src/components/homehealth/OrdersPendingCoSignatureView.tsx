@@ -32,19 +32,7 @@ interface PendingCoSignatureOrder {
   branch: string;
 }
 
-const SAMPLE_PENDING_CO_SIGN_ORDERS: PendingCoSignatureOrder[] = [
-  {
-    id: 'ord-cosign-1',
-    orderNumber: '70700146',
-    orderDate: '11/03/2026',
-    patientName: 'GONZALEZ, CINDY',
-    orderType: 'Physician Order',
-    physicianName: 'GONZALEZ, CAROLYN',
-    clinicianName: 'Kristin Siegel LPN',
-    signDate: '11/03/2026',
-    branch: 'Standards Home Care',
-  },
-];
+const SAMPLE_PENDING_CO_SIGN_ORDERS: PendingCoSignatureOrder[] = [];
 
 export const OrdersPendingCoSignatureView: React.FC<OrdersPendingCoSignatureViewProps> = ({
   onBack,
@@ -214,7 +202,6 @@ export const OrdersPendingCoSignatureView: React.FC<OrdersPendingCoSignatureView
                   className="bg-transparent text-xs font-semibold text-slate-700 focus:outline-none dark:text-slate-200 cursor-pointer"
                 >
                   <option value="All">All</option>
-                  <option value="Standards Home Care">Standards Home Care</option>
                 </select>
               </div>
 

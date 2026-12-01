@@ -30,28 +30,7 @@ export interface NonAdmitReasonItem {
   status: 'Active' | 'Inactive';
 }
 
-export const INITIAL_NON_ADMIT_REASONS: NonAdmitReasonItem[] = [
-  { id: 'nar-1', reason: 'Died', created: 'Not Available', modified: 'Not Available', status: 'Active' },
-  { id: 'nar-2', reason: 'Hospital Admission', created: 'Not Available', modified: 'Not Available', status: 'Active' },
-  { id: 'nar-3', reason: 'Inappropriate for Home Care', created: 'Not Available', modified: 'Not Available', status: 'Active' },
-  { id: 'nar-4', reason: 'Insurance Quota', created: 'Not Available', modified: 'Not Available', status: 'Active' },
-  { id: 'nar-5', reason: 'No PT Staff', created: 'Not Available', modified: 'Not Available', status: 'Active' },
-  { id: 'nar-6', reason: 'No SN Staff', created: 'Not Available', modified: 'Not Available', status: 'Active' },
-  { id: 'nar-7', reason: 'No Willing/Able Caregiver', created: 'Not Available', modified: 'Not Available', status: 'Active' },
-  { id: 'nar-8', reason: 'Not a Provider', created: 'Not Available', modified: 'Not Available', status: 'Active' },
-  { id: 'nar-9', reason: 'Patient Refused Services', created: 'Not Available', modified: 'Not Available', status: 'Active' },
-  { id: 'nar-10', reason: 'Moved Out of Service Area', created: 'Not Available', modified: 'Not Available', status: 'Active' },
-  { id: 'nar-11', reason: 'Admitted to Inpatient Hospice', created: 'Not Available', modified: 'Not Available', status: 'Active' },
-  { id: 'nar-12', reason: 'Admitted to Skilled Nursing Facility (SNF)', created: 'Not Available', modified: 'Not Available', status: 'Active' },
-  { id: 'nar-13', reason: 'Physician Declined Home Care Orders', created: 'Not Available', modified: 'Not Available', status: 'Active' },
-  { id: 'nar-14', reason: 'Care Needs Exceed Home Care Scope', created: 'Not Available', modified: 'Not Available', status: 'Active' },
-  { id: 'nar-15', reason: 'No Payer Authorization Received', created: 'Not Available', modified: 'Not Available', status: 'Active' },
-  { id: 'nar-16', reason: 'Patient Has Alternative Provider', created: 'Not Available', modified: 'Not Available', status: 'Active' },
-  { id: 'nar-17', reason: 'Home Environment Unsafe', created: 'Not Available', modified: 'Not Available', status: 'Active' },
-  { id: 'nar-18', reason: 'Non-Compliance with Care Plan', created: 'Not Available', modified: 'Not Available', status: 'Active' },
-  { id: 'nar-19', reason: 'Duplicate Referral', created: 'Not Available', modified: 'Not Available', status: 'Active' },
-  { id: 'nar-20', reason: 'Referral Cancelled by Family', created: 'Not Available', modified: 'Not Available', status: 'Active' },
-];
+export const INITIAL_NON_ADMIT_REASONS: NonAdmitReasonItem[] = [];
 
 export const NonAdmitReasonsView: React.FC<NonAdmitReasonsViewProps> = ({ onBack, onOpenLog }) => {
   const { organization } = useHealthcare();

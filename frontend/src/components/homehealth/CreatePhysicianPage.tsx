@@ -13,6 +13,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { api } from '../../services/api';
 
 interface CreatePhysicianPageProps {
   onBack: () => void;
@@ -85,6 +86,8 @@ export const CreatePhysicianPage: React.FC<CreatePhysicianPageProps> = ({
   // Feedback State
   const [showErrors, setShowErrors] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [isLookingUpNpi, setIsLookingUpNpi] = useState(false);
+  const [lookupError, setLookupError] = useState('');
 
   const isValid = Boolean(
     firstName.trim() &&
@@ -122,25 +125,40 @@ export const CreatePhysicianPage: React.FC<CreatePhysicianPageProps> = ({
     setFax3(val.replace(/\D/g, '').slice(0, 4));
   };
 
-  const handleNpiLookup = () => {
-    if (!searchNpi.trim()) return;
-    setNpiNo(searchNpi.trim());
-    setPecosStatus('Verified');
-    if (!firstName && !lastName) {
-      setFirstName('Robert');
-      setLastName('Miller');
-      setCredentials('MD');
-      setAddressLine1('120 Medical Center Dr');
-      setCity('Boston');
-      setState('MA');
-      setZip('02115');
-      setPhone1('617');
-      setPhone2('555');
-      setPhone3('0190');
-      setFax1('617');
-      setFax2('555');
-      setFax3('0199');
-      setEmail('dr.miller@partners.org');
+  const handleNpiLookup = async () => {
+    const npi = searchNpi.replace(/\D/g, '');
+    setLookupError('');
+    if (!/^\d{10}$/.test(npi)) {
+      setLookupError('Enter a valid 10-digit NPI number.');
+      return;
+    }
+    setIsLookingUpNpi(true);
+    try {
+      const result = await api.lookupPhysicianNpi(npi);
+      const name = result.basic || {};
+      setNpiNo(npi);
+      setFirstName(name.first_name || '');
+      setMiddleInitial(name.middle_name?.[0] || '');
+      setLastName(name.last_name || '');
+      setCredentials(name.credential || '');
+      setTaxonomyCode(result.taxonomyCode || '');
+      const address = result.address || {};
+      setAddressLine1(address.address_1 || '');
+      setAddressLine2(address.address_2 || '');
+      setCity(address.city || '');
+      setState(address.state || '');
+      setZip((address.postal_code || '').slice(0, 5));
+      const phone = (address.telephone_number || '').replace(/\D/g, '').slice(-10);
+      if (phone.length === 10) {
+        setPhone1(phone.slice(0, 3)); setPhone2(phone.slice(3, 6)); setPhone3(phone.slice(6));
+      }
+      setPecosStatus('Not Checked');
+    } catch (error: any) {
+      setLookupError(error?.message || 'No physician was found for that NPI.');
+      setNpiNo('');
+      setPecosStatus('Not Checked');
+    } finally {
+      setIsLookingUpNpi(false);
     }
   };
 
@@ -306,11 +324,13 @@ export const CreatePhysicianPage: React.FC<CreatePhysicianPageProps> = ({
                 <button
                   type="button"
                   onClick={handleNpiLookup}
+                  disabled={isLookingUpNpi}
                   className="flex h-9 items-center gap-1.5 rounded-xl bg-slate-800 px-4 text-xs font-bold text-white shadow-2xs transition hover:bg-slate-700 dark:bg-charcoal-700 dark:hover:bg-charcoal-600 cursor-pointer"
                 >
                   <Search size={14} />
-                  <span>NPI Registry Lookup</span>
+                  <span>{isLookingUpNpi ? 'Searching Registry…' : 'NPI Registry Lookup'}</span>
                 </button>
+                {lookupError && <p role="alert" className="mt-2 text-xs font-semibold text-rose-600">{lookupError}</p>}
               </div>
             </div>
 

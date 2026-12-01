@@ -396,10 +396,10 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   };
 
   const [organization, setOrganization] = useState({
-    id: 'org-shc-01',
-    name: 'Standards Home Care',
-    code: 'SHC-001',
-    environment: 'production',
+    id: '',
+    name: '',
+    code: '',
+    environment: '',
     releaseVersion: 'v2.4.0-cloud',
   });
   const [census, setCensus] = useState({
@@ -439,7 +439,7 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     homeCareUnassigned: 0,
   });
   const [messages, setMessages] = useState<MessageItem[]>([]);
-  const [announcements, setAnnouncements] = useState<AnnouncementItem[]>(initialAnnouncements);
+  const [announcements, setAnnouncements] = useState<AnnouncementItem[]>([]);
 
   const refreshDashboardData = useCallback(async () => {
     try {
@@ -472,7 +472,7 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         setConversations(connectConvRes.value);
       }
 
-      if (connectCallLogsRes.status === 'fulfilled' && Array.isArray(connectCallLogsRes.value) && connectCallLogsRes.value.length > 0) {
+      if (connectCallLogsRes.status === 'fulfilled' && Array.isArray(connectCallLogsRes.value)) {
         setCallLogs(connectCallLogsRes.value);
       }
 
@@ -563,8 +563,8 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         setMessages(msgRes.value);
       }
 
-      if (annRes.status === 'fulfilled' && annRes.value.length > 0) {
-        setAnnouncements(annRes.value);
+      if (annRes.status === 'fulfilled') {
+        setAnnouncements(Array.isArray(annRes.value) ? annRes.value : []);
       }
 
       if (episodesRes.status === 'fulfilled' && Array.isArray(episodesRes.value)) {
@@ -588,174 +588,28 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   }, []);
 
   useEffect(() => {
-    refreshDashboardData();
-  }, [refreshDashboardData]);
+    const clearAgencyData = () => {
+      setOrganization({ id: '', name: '', code: '', environment: '', releaseVersion: 'v2.4.0-cloud' });
+      setCensus({ total: 0, homeHealth: 0, homeCare: 0, hospice: 0, percentageHealth: 0, percentageCare: 0 });
+      setScheduledSummary({ total: 0, completed: 0, inProgress: 0, notYetStarted: 0, unassigned: 0, missed: 0, homeHealthTotal: 0, homeHealthCompleted: 0, homeHealthMissed: 0, homeHealthUnassigned: 0, homeCareTotal: 0, homeCareCompleted: 0, homeCareMissed: 0, homeCareUnassigned: 0 });
+      setMessages([]); setAnnouncements([]); setPatients([]); setClinicians([]); setEmployeeVisits([]); setUnassignedVisits([]); setHuvSfvRecords([]);
+      setHomeHealthEpisodes([]); setCommunicationNotes([]); setOrders([]); setIncidentLogs([]); setFaceToFaceEncounters([]);
+      setFacilities([]); setPharmacies([]); setInsurancePayers([]); setInquiries([]); setReferrals([]); setConversations([]);
+      setCallLogs([]); setPlannerTasks([]); setActiveConversationId(null); setMessagesMap({});
+    };
+    clearAgencyData();
+    if (authUser?.id) void refreshDashboardData();
+  }, [authUser?.id, refreshDashboardData]);
   const [homeHealthEpisodes, setHomeHealthEpisodes] = useState<HomeHealthEpisode[]>([]);
   const [communicationNotes, setCommunicationNotes] = useState<HomeHealthCommunicationNote[]>([]);
   const [orders, setOrders] = useState<HomeHealthOrder[]>([]);
   const [incidentLogs, setIncidentLogs] = useState<IncidentLog[]>([]);
-  const [faceToFaceEncounters, setFaceToFaceEncounters] = useState<FaceToFaceEncounter[]>([
-    {
-      id: 'f2f-101',
-      patientStatus: 'Active',
-      patientId: 'pat-1',
-      patientName: 'Lantigua Gonzalez, Scarlet',
-      episodeAssociated: '11/01/2026 - 12/30/2026',
-      physician: 'Dr. Anita Gupta, MD',
-      requestDate: '2026-11-05',
-      certifyingType: 'POC Certifying Physician',
-      status: 'Certified',
-      createdAt: '2026-11-05',
-    },
-    {
-      id: 'f2f-102',
-      patientStatus: 'Active',
-      patientId: 'pat-3',
-      patientName: 'Auguste, Jocelene',
-      episodeAssociated: '10/20/2026 - 12/18/2026',
-      physician: 'Dr. Sarah Patel, DO',
-      requestDate: '2026-11-07',
-      certifyingType: 'POC Certifying Physician',
-      status: 'Pending',
-      createdAt: '2026-11-07',
-    },
-  ]);
-  const [facilities, setFacilities] = useState<Facility[]>([
-    {
-      id: 'fac-1',
-      name: 'Beverly Hospital',
-      facilityType: 'Hospital',
-      addressLine1: '85 Herrick St',
-      city: 'Beverly',
-      state: 'MA',
-      zip: '01915',
-      contactFirstName: 'Sarah',
-      contactLastName: 'Jenkins',
-      email: 'sjenkins@beverlyhospital.org',
-      phone: '(978) 922-3000',
-      fax: '(978) 922-3001',
-      comment: 'Primary regional health center and acute care referral hub.',
-      createdAt: '2026-11-01T09:00:00Z',
-    },
-    {
-      id: 'fac-2',
-      name: 'Salem Hospital / Mass General Brigham',
-      facilityType: 'Hospital',
-      addressLine1: '81 Highland Ave',
-      city: 'Salem',
-      state: 'MA',
-      zip: '01970',
-      contactFirstName: 'David',
-      contactLastName: 'Miller',
-      email: 'dmiller@partners.org',
-      phone: '(978) 741-1200',
-      fax: '(978) 741-1250',
-      comment: 'Academic medical center partner for complex rehabilitation.',
-      createdAt: '2026-11-02T10:00:00Z',
-    },
-  ]);
-  const [pharmacies, setPharmacies] = useState<Pharmacy[]>([
-    {
-      id: 'pharm-1',
-      name: 'Walgreens Pharmacy #0438',
-      addressLine1: '54 Elliot St',
-      city: 'Beverly',
-      state: 'MA',
-      zip: '01915',
-      phone: '(978) 921-0506',
-      contactFirstName: 'Rachel',
-      contactLastName: 'Green, PharmD',
-      email: 'pharm0438@walgreens.com',
-      fax: '(978) 921-0508',
-      comment: 'Primary dispensing pharmacy for daily medication delivery and blister packaging.',
-      createdAt: '2026-11-01T10:00:00Z',
-    },
-    {
-      id: 'pharm-2',
-      name: 'CVS Pharmacy #1025',
-      addressLine1: '19 Dodge St',
-      city: 'Beverly',
-      state: 'MA',
-      zip: '01915',
-      phone: '(978) 927-0060',
-      contactFirstName: 'Mark',
-      contactLastName: 'Sullivan, RPh',
-      email: 'rx1025@cvshealth.com',
-      fax: '(978) 927-0065',
-      comment: 'Infusion and specialty compounding provider.',
-      createdAt: '2026-11-02T11:00:00Z',
-    },
-  ]);
-  const [insurancePayers, setInsurancePayers] = useState<InsurancePayer[]>([
-    {
-      id: 'payer-1',
-      payerName: 'Medicare Traditional (Part A)',
-      payerType: 'Traditional Medicare',
-      payerId: 'CMS-MEDICARE-001',
-      addressLine1: 'PO Box 6744',
-      city: 'Lawrence',
-      state: 'KS',
-      zip: '66044',
-      phone: '(800) 633-4227',
-      contactName: 'National Government Services (NGS)',
-      billingInfo: {
-        addressFormat: 'Address with 5 digit zip, no county',
-        dateFormat: 'No Separator(MMDDYYYY)',
-        nameFormat: 'Last Name First Name Middle initial',
-        currencyFormat: 'Leading Zero',
-        useAnotherTaxNumber: false,
-        patientNameIdentifier: 'Last Name',
-        patientNameOptions: 'First Name',
-        priorityOfVisitInclude: true,
-        pointOfOriginInclude: true,
-        dischargeHourInclude: true,
-        accidentStateInclude: true,
-        reservedLocator30: '',
-        includePayerNameAddressOnPaper: true,
-        valueCode39a: 'CBSA Code',
-        valueCode39b: 'Blank',
-        valueCode39c: 'Blank',
-        valueCode39d: 'Blank',
-        valueCode40a: 'Blank',
-        valueCode40b: 'Blank',
-        valueCode40c: 'Blank',
-        valueCode40d: 'Blank',
-        valueCode41a: 'Blank',
-        valueCode41b: 'Blank',
-        valueCode41c: 'Blank',
-        valueCode41d: 'Blank',
-        revenueCodeLocator42: 'Visits and Supplies',
-        revenueDescriptionLocator43: 'Visits and Supplies',
-        hippsCodeLocator44: 'Visits and Supplies',
-        serviceDateLocator45: 'Visits and Supplies',
-        serviceUnitsLocator46: 'Print Only',
-        totalChargesLocator47: 'RAP Displays 100% Total Charge',
-        payerNameA: 'Primary Insurance',
-        payerNameB: 'None',
-        payerNameC: 'None',
-        billingProviderNpiLocator56: 'NPI',
-        insuredNameA: 'Primary Insurance',
-        insuredNameB: 'Secondary Insurance',
-        insuredNameC: 'Tertiary Insurance',
-        employerNameIncludeLocator65: true,
-        codeQualifierLocator66: '0 - ICD-10',
-        admittingDiagnosisLocator69: 'Blank',
-        reasonForVisitIncludeLocator70: true,
-        attendingProviderLocator76: 'Attending Provider',
-        operatingPhysicianLocator77: 'Operating Physician',
-        otherProviderLocator78: 'Other Operating Physician',
-        renderingProviderLocator79: 'Rendering Provider',
-        codeField81a: '',
-        codeField81b: '',
-        codeField81c: '',
-        codeField81d: '',
-      },
-      status: 'Active',
-      createdAt: '2026-11-01T08:00:00Z',
-    },
-  ]);
+  const [faceToFaceEncounters, setFaceToFaceEncounters] = useState<FaceToFaceEncounter[]>([]);
+  const [facilities, setFacilities] = useState<Facility[]>([]);
+  const [pharmacies, setPharmacies] = useState<Pharmacy[]>([]);
+  const [insurancePayers, setInsurancePayers] = useState<InsurancePayer[]>([]);
   const [patients, setPatients] = useState<Patient[]>([]);
-  const [visits] = useState<ScheduledVisit[]>(initialVisits);
+  const [visits] = useState<ScheduledVisit[]>([]);
   const [activeNavTab, setActiveNavTab] = useState<string>(initialRoute?.centralTab || 'dashboard');
   const [serviceFilter, setServiceFilter] = useState<'all' | ServiceLine>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -766,7 +620,7 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [intakeSubTab, setIntakeSubTab] = useState<'inquiries' | 'referrals' | 'pipeline'>(initialRoute?.intakeSubTab || 'inquiries');
   const [patientSubTab, setPatientSubTab] = useState<'charts' | 'directory'>(initialRoute?.patientSubTab || 'charts');
   const [homeHealthTab, setHomeHealthTab] = useState<string>(initialRoute?.homeHealthTab || 'dashboard');
-  const [chartTasks, setChartTasks] = useState<PatientChartTask[]>(initialPatientChartTasks);
+  const [chartTasks, setChartTasks] = useState<PatientChartTask[]>([]);
   const [selectedInquiry, setSelectedInquiry] = useState<Inquiry | null>(null);
   const [isInquiryModalOpen, setIsInquiryModalOpen] = useState(false);
   const [isNewPatientModalOpen, setIsNewPatientModalOpen] = useState(false);
@@ -790,8 +644,8 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [conversations, setConversations] = useState<ChatConversation[]>([]);
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
   const [messagesMap, setMessagesMap] = useState<Record<string, ChatMessage[]>>({});
-  const [callLogs, setCallLogs] = useState<CallLogItem[]>(initialCallLogs);
-  const [plannerTasks, setPlannerTasks] = useState<PlannerTaskItem[]>(initialPlannerTasks);
+  const [callLogs, setCallLogs] = useState<CallLogItem[]>([]);
+  const [plannerTasks, setPlannerTasks] = useState<PlannerTaskItem[]>([]);
   const [activeCallModal, setActiveCallModal] = useState<{ isOpen: boolean; contactName: string; callType: 'audio' | 'video' } | null>(null);
 
   // Synchronize React navigation state -> URL pathname

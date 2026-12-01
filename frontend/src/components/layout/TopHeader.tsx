@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import {
   Search,
-  Plus,
   Bell,
   Sun,
   Moon,
@@ -17,7 +16,6 @@ export const TopHeader: React.FC = () => {
     theme,
     toggleTheme,
     unreadCount,
-    setIsNewPatientModalOpen,
     setIsCommandPaletteOpen,
     setIsMobileSidebarOpen,
     logoutAuth,
@@ -107,17 +105,6 @@ export const TopHeader: React.FC = () => {
               {unreadCount > 99 ? '99+' : unreadCount}
             </span>
           )}
-        </button>
-
-        {/* New Patient CTA Button */}
-        <button
-          type="button"
-          onClick={() => setIsNewPatientModalOpen(true)}
-          className="h-9 px-4 rounded-xl text-xs font-black text-white bg-gradient-to-r from-rose-600 to-rose-700 hover:from-rose-500 hover:to-rose-600 shadow-xs hover:shadow-sm active:translate-y-px transition-all flex items-center gap-1.5 select-none shrink-0 cursor-pointer"
-          aria-label="New Patient"
-        >
-          <Plus size={15} className="stroke-[2.8]" />
-          <span className="hidden sm:inline whitespace-nowrap">New Patient</span>
         </button>
 
         {/* Sign Out Button */}
