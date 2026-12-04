@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   ArrowLeft,
   Search,
@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { api } from '../../services/api';
 
 interface TagListViewProps {
   onBack: () => void;
@@ -36,6 +37,14 @@ export const TagListView: React.FC<TagListViewProps> = ({ onBack }) => {
   const [isNewTagModalOpen, setIsNewTagModalOpen] = useState(false);
   const [newTagName, setNewTagName] = useState('');
 
+  const loadTags = useCallback(async () => {
+    try {
+      const records = await api.getAgencyCatalogRecords('tag');
+      setTagList(records.map(record => ({ id: record.id, name: record.name, status: record.status === 'Inactive' ? 'Inactive' : 'Active', created: new Date(record.createdAt).toLocaleDateString('en-US'), modified: new Date(record.updatedAt).toLocaleDateString('en-US') })));
+    } catch (error) { showToast(error instanceof Error ? error.message : 'Failed to load tags.'); }
+  }, []);
+  useEffect(() => { void loadTags(); }, [loadTags]);
+
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3000);
@@ -51,26 +60,22 @@ export const TagListView: React.FC<TagListViewProps> = ({ onBack }) => {
     });
   }, [tagList, selectedStatus, searchQuery]);
 
-  const handleAddTag = (e: React.FormEvent) => {
+  const handleAddTag = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTagName.trim()) return;
-    const now = new Date().toLocaleDateString('en-US');
-    const newTag: TagItem = {
-      id: `tag-${Date.now()}`,
-      name: newTagName.trim(),
-      created: now,
-      modified: now,
-      status: 'Active',
-    };
-    setTagList([...tagList, newTag]);
+    const newTagNameValue = newTagName.trim();
+    try { await api.createAgencyCatalogRecord('tag', { name: newTagNameValue }); }
+    catch (error) { showToast(error instanceof Error ? error.message : 'Failed to create tag.'); return; }
+    await loadTags();
     setNewTagName('');
     setIsNewTagModalOpen(false);
-    showToast(`Created tag: ${newTag.name}`);
+    showToast(`Created tag: ${newTagNameValue}`);
   };
 
-  const handleDeleteTag = (id: string, name: string) => {
+  const handleDeleteTag = async (id: string, name: string) => {
     if (confirm(`Are you sure you want to delete tag "${name}"?`)) {
-      setTagList(tagList.filter((t) => t.id !== id));
+      try { await api.deleteAgencyCatalogRecord('tag', id); await loadTags(); }
+      catch (error) { showToast(error instanceof Error ? error.message : 'Failed to delete tag.'); return; }
       showToast(`Tag ${name} deleted.`);
     }
   };
@@ -142,7 +147,7 @@ export const TagListView: React.FC<TagListViewProps> = ({ onBack }) => {
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
           <button
             type="button"
-            onClick={() => showToast('Tags refreshed.')}
+            onClick={() => void loadTags()}
             className="flex h-8 items-center gap-1.5 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-bold text-slate-700 shadow-2xs transition hover:border-pearl-300 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-200 cursor-pointer"
           >
             <RefreshCw size={13} />

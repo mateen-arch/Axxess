@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   ArrowLeft,
   Building2,
@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
 import type { FacilityType } from '../../types';
+import { api } from '../../services/api';
 
 interface EditFacilityPageProps {
   facilityId?: string;
@@ -47,35 +48,50 @@ export const EditFacilityPage: React.FC<EditFacilityPageProps> = ({
 }) => {
   const { organization } = useHealthcare();
 
-  // Pre-filled state matching screenshot 9 & 10 (Boston Children's Hospital)
-  const [facilityName, setFacilityName] = useState("Boston Children's Hospital");
-  const [facilityType, setFacilityType] = useState<FacilityType>('Long Term Acute Care (LTACH)');
-  const [addressLine1, setAddressLine1] = useState('300 Longwood Ave.');
+  const [facilityName, setFacilityName] = useState('');
+  const [facilityType, setFacilityType] = useState<FacilityType>('Hospital');
+  const [addressLine1, setAddressLine1] = useState('');
   const [addressLine2, setAddressLine2] = useState('');
-  const [city, setCity] = useState('BOSTON');
-  const [state, setState] = useState('MA');
-  const [zip, setZip] = useState('02115');
+  const [city, setCity] = useState('');
+  const [state, setState] = useState('');
+  const [zip, setZip] = useState('');
 
-  const [contactFirstName, setContactFirstName] = useState('Kethlaine');
-  const [contactLastName, setContactLastName] = useState('Michaud');
-  const [email, setEmail] = useState('kmichaud@childrens.harvard.edu');
+  const [contactFirstName, setContactFirstName] = useState('');
+  const [contactLastName, setContactLastName] = useState('');
+  const [email, setEmail] = useState('');
 
   // 3-box phone inputs
-  const [phone1, setPhone1] = useState('857');
-  const [phone2, setPhone2] = useState('707');
-  const [phone3, setPhone3] = useState('0949');
+  const [phone1, setPhone1] = useState('');
+  const [phone2, setPhone2] = useState('');
+  const [phone3, setPhone3] = useState('');
 
   // 3-box fax inputs
-  const [fax1, setFax1] = useState('857');
-  const [fax2, setFax2] = useState('707');
-  const [fax3, setFax3] = useState('0950');
+  const [fax1, setFax1] = useState('');
+  const [fax2, setFax2] = useState('');
+  const [fax3, setFax3] = useState('');
 
-  const [comment, setComment] = useState('Primary pediatric specialty hospital partner for specialized adolescent nursing and therapy transition.');
+  const [comment, setComment] = useState('');
 
   // Activity Logs Modal
   const [isLogModalOpen, setIsLogModalOpen] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
   const [showErrors, setShowErrors] = useState(false);
+  const [recordStatus, setRecordStatus] = useState('Active');
+  const [loadError, setLoadError] = useState('');
+  useEffect(() => {
+    let active = true;
+    api.getFacilities().then((rows: any[]) => {
+      const item = rows.find(row => String(row.id) === String(facilityId));
+      if (!active) return;
+      if (!item) { setLoadError('Facility was not found in this agency.'); return; }
+      setFacilityName(item.name || ''); setFacilityType(item.facilityType || 'Other'); setAddressLine1(item.addressLine1 || ''); setAddressLine2(item.addressLine2 || ''); setCity(item.city || ''); setState(item.state || ''); setZip(item.zip || '');
+      const names = String(item.contactPerson || '').split(/\s+/); setContactFirstName(names.shift() || ''); setContactLastName(names.join(' ')); setEmail(item.email || '');
+      const phone = String(item.phone || '').replace(/\D/g, ''); setPhone1(phone.slice(0, 3)); setPhone2(phone.slice(3, 6)); setPhone3(phone.slice(6, 10));
+      const fax = String(item.fax || '').replace(/\D/g, ''); setFax1(fax.slice(0, 3)); setFax2(fax.slice(3, 6)); setFax3(fax.slice(6, 10)); setComment(item.comments || '');
+      setRecordStatus(item.status || 'Active');
+    }).catch(error => { if (active) setLoadError(error instanceof Error ? error.message : 'Failed to load facility.'); });
+    return () => { active = false; };
+  }, [facilityId]);
 
   const isValid = Boolean(
     facilityName.trim() &&
@@ -118,18 +134,17 @@ export const EditFacilityPage: React.FC<EditFacilityPageProps> = ({
     setFax3(cleaned);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!isValid) {
       setShowErrors(true);
       return;
     }
 
-    setIsSuccess(true);
-    setTimeout(() => {
-      onSaved?.();
-      onBack();
-    }, 1000);
+    try {
+      await api.updateFacility(facilityId, { name: facilityName, facilityType, addressLine1, addressLine2, city, state, zip, phone: [phone1, phone2, phone3].filter(Boolean).join('-'), fax: [fax1, fax2, fax3].filter(Boolean).join('-'), contactPerson: [contactFirstName, contactLastName].filter(Boolean).join(' '), email, comments: comment, status: recordStatus });
+      setIsSuccess(true); onSaved?.(); onBack();
+    } catch (error) { setLoadError(error instanceof Error ? error.message : 'Failed to save facility.'); }
   };
 
   return (
@@ -187,6 +202,7 @@ export const EditFacilityPage: React.FC<EditFacilityPageProps> = ({
       </div>
 
       {/* Main Content Area */}
+      {loadError && <div role="alert" className="mx-6 mt-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{loadError}</div>}
       <div className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
         <div className="mx-auto max-w-4xl space-y-6">
           {/* Header Title Banner */}

@@ -8,6 +8,7 @@ import { ScheduleView } from '../schedule/ScheduleView';
 import { IntakeView } from '../intake/IntakeView';
 import { ReportCenterView } from '../reports/ReportCenterView';
 import { ConnectAndPlannerSuite } from '../connect/ConnectAndPlannerSuite';
+import { AgencyAdministrationView } from '../central/AgencyAdministrationView';
 
 export const CareOrbitCentralApp: React.FC = () => {
   const { activeNavTab, organization, setCurrentWebsite, setHomeHealthTab } = useHealthcare();
@@ -28,6 +29,8 @@ export const CareOrbitCentralApp: React.FC = () => {
         return <ConnectAndPlannerSuite />;
       case 'reports':
         return <ReportCenterView />;
+      case 'agency-admin':
+        return <AgencyAdministrationView />;
       default:
         return <BentoGrid />;
     }

@@ -8,7 +8,7 @@ interface AppSwitcherModalProps {
 }
 
 export const AppSwitcherModal: React.FC<AppSwitcherModalProps> = ({ isOpen, onClose }) => {
-  const { currentWebsite, setCurrentWebsite } = useHealthcare();
+  const { currentWebsite, setCurrentWebsite, authUser } = useHealthcare();
 
   if (!isOpen) return null;
 
@@ -41,6 +41,7 @@ export const AppSwitcherModal: React.FC<AppSwitcherModalProps> = ({ isOpen, onCl
       description: 'Comprehensive point-of-care clinical EHR platform with automated OASIS-E engine, schedule tasks, and patient encounters.'
     }
   ];
+  const accessibleWebsites = websites.filter(app => authUser?.moduleAccess?.includes(app.id) ?? true);
 
   const handleSelect = (id: 'central' | 'home_health' | 'connect') => {
     setCurrentWebsite(id);
@@ -75,7 +76,7 @@ export const AppSwitcherModal: React.FC<AppSwitcherModalProps> = ({ isOpen, onCl
 
         {/* Apps List */}
         <div className="p-4 space-y-2.5">
-          {websites.map(app => {
+          {accessibleWebsites.map(app => {
             const Icon = app.icon;
             const isCurrent = currentWebsite === app.id;
 

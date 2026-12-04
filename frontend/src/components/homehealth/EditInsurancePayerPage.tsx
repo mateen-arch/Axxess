@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   ArrowLeft,
   Shield,
@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { api } from '../../services/api';
 
 interface EditInsurancePayerPageProps {
   payerId?: string;
@@ -36,42 +37,57 @@ export const EditInsurancePayerPage: React.FC<EditInsurancePayerPageProps> = ({
 
   const [activeSection, setActiveSection] = useState<SectionKey>('payer_details');
 
-  // Pre-filled state matching screenshot 8 & 9 (Aetna Senior Medicare)
-  const [name, setName] = useState('Aetna Senior Medicare');
-  const [payerCode, setPayerCode] = useState('AETNA01');
-  const [clearinghouse, setClearinghouse] = useState('Availity');
-  const [payerType, setPayerType] = useState('Medicare (HMO/managed care)');
-  const [invoiceType, setInvoiceType] = useState('UB-04 (CMS-1450)');
-  const [billType, setBillType] = useState('Home Health 32X');
-  const [addressLine1, setAddressLine1] = useState('PO Box 981106');
-  const [city, setCity] = useState('El Paso');
-  const [state, setState] = useState('TX');
-  const [zip, setZip] = useState('79998');
-  const [phone, setPhone] = useState('(800) 624-0756');
-  const [fax, setFax] = useState('(859) 455-8650');
+  const [name, setName] = useState('');
+  const [payerCode, setPayerCode] = useState('');
+  const [clearinghouse, setClearinghouse] = useState('');
+  const [payerType, setPayerType] = useState('');
+  const [invoiceType, setInvoiceType] = useState('');
+  const [billType, setBillType] = useState('');
+  const [addressLine1, setAddressLine1] = useState('');
+  const [city, setCity] = useState('');
+  const [state, setState] = useState('');
+  const [zip, setZip] = useState('');
+  const [phone, setPhone] = useState('');
+  const [fax, setFax] = useState('');
 
   // Rates
-  const [snRate, setSnRate] = useState('145.00');
-  const [ptRate, setPtRate] = useState('155.00');
-  const [otRate, setOtRate] = useState('155.00');
-  const [hhaRate, setHhaRate] = useState('45.00');
+  const [snRate, setSnRate] = useState('');
+  const [ptRate, setPtRate] = useState('');
+  const [otRate, setOtRate] = useState('');
+  const [hhaRate, setHhaRate] = useState('');
 
   // Logs Modal
   const [isLogModalOpen, setIsLogModalOpen] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [recordStatus, setRecordStatus] = useState('Active');
+  const [payerConfiguration, setPayerConfiguration] = useState<Record<string, unknown>>({});
+  const [loadError, setLoadError] = useState('');
+  useEffect(() => {
+    let active = true;
+    api.getInsurancePayers().then((rows: any[]) => {
+      const item = rows.find(row => String(row.id) === String(payerId));
+      if (!active) return;
+      if (!item) { setLoadError('Payer was not found in this agency.'); return; }
+      setName(item.name || item.payerName || ''); setPayerCode(item.billingProviderId || ''); setClearinghouse(item.clearinghouse || ''); setPayerType(item.payerType || '');
+      setAddressLine1(item.addressLine1 || ''); setCity(item.city || ''); setState(item.state || ''); setZip(item.zip || ''); setPhone(item.phone || ''); setFax(item.fax || '');
+      const config = item.configuration || {}; setPayerConfiguration(config); setRecordStatus(item.status || 'Active'); setInvoiceType(config.invoiceType || ''); setBillType(config.billType || '');
+      const rates = config.rates || {}; setSnRate(rates.sn || ''); setPtRate(rates.pt || ''); setOtRate(rates.ot || ''); setHhaRate(rates.hha || '');
+    }).catch(error => { if (active) setLoadError(error instanceof Error ? error.message : 'Failed to load payer.'); });
+    return () => { active = false; };
+  }, [payerId]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsSuccess(true);
-    setTimeout(() => {
-      onSaved?.();
-      onBack();
-    }, 1000);
+    try {
+      await api.updateInsurancePayer(payerId, { name, billingProviderId: payerCode, clearinghouse, payerType, invoiceType, billType, addressLine1, city, state, zip, phone, fax, status: recordStatus, configuration: { ...payerConfiguration, invoiceType, billType, rates: { sn: snRate, pt: ptRate, ot: otRate, hha: hhaRate } } });
+      setIsSuccess(true); onSaved?.(); onBack();
+    } catch (error) { setLoadError(error instanceof Error ? error.message : 'Failed to save payer.'); }
   };
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-pearl-100 font-sans text-slate-900 transition-colors dark:bg-charcoal-900 dark:text-slate-100">
       {/* 1. Contextual Header Strip */}
+      {loadError && <div role="alert" className="mx-6 mt-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{loadError}</div>}
       <div className="flex min-h-[56px] shrink-0 items-center justify-between gap-3 border-b border-pearl-200/90 bg-white/80 px-4 py-2.5 backdrop-blur-xl dark:border-charcoal-700/80 dark:bg-charcoal-900/80 sm:px-6">
         <div className="flex min-w-0 items-center gap-3">
           <button

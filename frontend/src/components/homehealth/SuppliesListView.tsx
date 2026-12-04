@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   ArrowLeft,
   Search,
@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { api } from '../../services/api';
 
 interface SuppliesListViewProps {
   onBack: () => void;
@@ -41,6 +42,13 @@ export const SuppliesListView: React.FC<SuppliesListViewProps> = ({ onBack }) =>
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const loadSupplies = useCallback(async () => {
+    try {
+      const records = await api.getAgencyCatalogRecords('supply');
+      setSuppliesList(records.map(record => ({ id: record.id, description: record.name, hcpcs: record.data.hcpcs || '', revenueCode: record.data.revenueCode || '', unitCost: Number(record.data.unitCost) || 0, status: record.status === 'Inactive' ? 'Inactive' : 'Active' })));
+    } catch (error) { showToast(error instanceof Error ? error.message : 'Failed to load supplies.'); }
+  }, []);
+  useEffect(() => { void loadSupplies(); }, [loadSupplies]);
 
   // Edit / Add modal state
   const [editingSupply, setEditingSupply] = useState<SupplyItem | null>(null);
@@ -73,7 +81,7 @@ export const SuppliesListView: React.FC<SuppliesListViewProps> = ({ onBack }) =>
     });
   }, [suppliesList, selectedStatus, searchQuery]);
 
-  const totalResults = 2794; // Authentic screenshot total
+  const totalResults = suppliesList.length;
   const totalPages = Math.ceil(totalResults / pageSize);
   const paginatedSupplies = filteredSupplies.slice(
     (currentPage - 1) * pageSize,
@@ -88,44 +96,29 @@ export const SuppliesListView: React.FC<SuppliesListViewProps> = ({ onBack }) =>
     setEditCost(String(supply.unitCost));
   };
 
-  const handleSaveSupply = (e: React.FormEvent) => {
+  const handleSaveSupply = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editDesc.trim()) return;
 
+    try {
+      const record = { name: editDesc.trim(), status: editingSupply?.status || 'Active', data: { hcpcs: editHcpcs.trim(), revenueCode: editRevenue.trim(), unitCost: Number(editCost) || 0 } };
+      if (editingSupply) await api.updateAgencyCatalogRecord('supply', editingSupply.id, record);
+      else await api.createAgencyCatalogRecord('supply', record);
+      await loadSupplies();
+    } catch (error) { showToast(error instanceof Error ? error.message : 'Failed to save supply.'); return; }
     if (editingSupply) {
-      setSuppliesList((prev) =>
-        prev.map((s) =>
-          s.id === editingSupply.id
-            ? {
-                ...s,
-                description: editDesc.trim(),
-                hcpcs: editHcpcs.trim(),
-                revenueCode: editRevenue.trim(),
-                unitCost: Number(editCost) || 0,
-              }
-            : s
-        )
-      );
       showToast(`Updated supply: ${editDesc}`);
       setEditingSupply(null);
     } else {
-      const created: SupplyItem = {
-        id: `sup-${Date.now()}`,
-        description: editDesc.trim(),
-        hcpcs: editHcpcs.trim(),
-        revenueCode: editRevenue.trim(),
-        unitCost: Number(editCost) || 0,
-        status: 'Active',
-      };
-      setSuppliesList([created, ...suppliesList]);
-      showToast(`Added supply: ${created.description}`);
+      showToast(`Added supply: ${editDesc.trim()}`);
       setIsAddModalOpen(false);
     }
   };
 
-  const handleDelete = (id: string, name: string) => {
+  const handleDelete = async (id: string, name: string) => {
     if (confirm(`Are you sure you want to delete supply item "${name}"?`)) {
-      setSuppliesList((prev) => prev.filter((s) => s.id !== id));
+      try { await api.deleteAgencyCatalogRecord('supply', id); await loadSupplies(); }
+      catch (error) { showToast(error instanceof Error ? error.message : 'Failed to delete supply.'); return; }
       showToast(`Supply item removed.`);
     }
   };
@@ -203,7 +196,7 @@ export const SuppliesListView: React.FC<SuppliesListViewProps> = ({ onBack }) =>
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
           <button
             type="button"
-            onClick={() => showToast('Supplies refreshed.')}
+            onClick={() => void loadSupplies()}
             className="flex h-8 items-center gap-1.5 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-bold text-slate-700 shadow-2xs transition hover:border-pearl-300 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-200 cursor-pointer"
           >
             <RefreshCw size={13} />

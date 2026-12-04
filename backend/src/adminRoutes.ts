@@ -260,13 +260,15 @@ adminRouter.get('/agencies', async (_req: Request, res: Response) => {
   try {
     const result = await pool.query(`
       SELECT o.id, o.name, o.code, o.is_active,
-             COUNT(DISTINCT u.id)::int AS admin_count,
+             COUNT(DISTINCT u.id)::int AS user_count,
+             COUNT(DISTINCT b.id)::int AS branch_count,
              COUNT(DISTINCT p.id)::int AS patient_count,
              first_admin.id AS first_admin_id, first_admin.email AS first_admin_email,
              first_admin.status AS first_admin_status
       FROM organizations o
       LEFT JOIN users u ON u.organization_id = o.id AND u.is_super_admin = false
       LEFT JOIN patients p ON p.organization_id = o.id
+      LEFT JOIN agency_branches b ON b.organization_id = o.id
       LEFT JOIN LATERAL (
         SELECT id, email, status FROM users WHERE organization_id = o.id AND role = 'admin'
           AND COALESCE(is_super_admin, false) = false ORDER BY created_at ASC LIMIT 1

@@ -13,6 +13,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { useAgencyCreationFields } from '../../hooks/useAgencyCreationFields';
 import type { Facility, FacilityType } from '../../types';
 
 interface CreateFacilityPageProps {
@@ -45,6 +46,7 @@ export const CreateFacilityPage: React.FC<CreateFacilityPageProps> = ({
   onFacilityCreated,
 }) => {
   const { addFacility, organization } = useHealthcare();
+  const { isVisible, isRequired } = useAgencyCreationFields('facility', ['address', 'city', 'zip']);
 
   // Form State
   const [facilityName, setFacilityName] = useState('');
@@ -75,12 +77,8 @@ export const CreateFacilityPage: React.FC<CreateFacilityPageProps> = ({
   const [showErrors, setShowErrors] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
 
-  const isValid = Boolean(
-    facilityName.trim() &&
-    addressLine1.trim() &&
-    city.trim() &&
-    zip.trim()
-  );
+  const facilityValues: Record<string, string> = { type: facilityType, address: addressLine1, city, state, zip, phone: `${phone1}${phone2}${phone3}`, fax: `${fax1}${fax2}${fax3}`, contactPerson: `${contactFirstName}${contactLastName}`, email, comments: comment };
+  const isValid = Boolean(facilityName.trim() && Object.entries(facilityValues).every(([key, value]) => !isVisible(key) || !isRequired(key) || value.trim()));
 
   const handlePhone1Change = (val: string) => {
     const cleaned = val.replace(/\D/g, '').slice(0, 3);
@@ -116,7 +114,7 @@ export const CreateFacilityPage: React.FC<CreateFacilityPageProps> = ({
     setFax3(cleaned);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!isValid) {
       setShowErrors(true);
@@ -144,7 +142,13 @@ export const CreateFacilityPage: React.FC<CreateFacilityPageProps> = ({
       createdAt: new Date().toISOString(),
     };
 
-    addFacility(newFacility);
+    try {
+      await addFacility(newFacility);
+    } catch (error: any) {
+      setShowErrors(true);
+      console.error('Failed to save facility:', error);
+      return;
+    }
     setIsSuccess(true);
 
     setTimeout(() => {
@@ -323,7 +327,7 @@ export const CreateFacilityPage: React.FC<CreateFacilityPageProps> = ({
                   />
                 </div>
 
-                <div className="space-y-1.5 md:col-span-2">
+                <div hidden={!isVisible('type')} className="space-y-1.5 md:col-span-2">
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
                     Facility Type
                   </label>
@@ -340,7 +344,7 @@ export const CreateFacilityPage: React.FC<CreateFacilityPageProps> = ({
                   </select>
                 </div>
 
-                <div className="space-y-1.5 md:col-span-2">
+                <div hidden={!isVisible('address')} className="space-y-1.5 md:col-span-2">
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
                     Address Line 1 <span className="text-rose-600">*</span>
                   </label>
@@ -366,7 +370,7 @@ export const CreateFacilityPage: React.FC<CreateFacilityPageProps> = ({
                   />
                 </div>
 
-                <div className="space-y-1.5">
+                <div hidden={!isVisible('city')} className="space-y-1.5">
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
                     City <span className="text-rose-600">*</span>
                   </label>
@@ -380,7 +384,7 @@ export const CreateFacilityPage: React.FC<CreateFacilityPageProps> = ({
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1.5">
+                  <div hidden={!isVisible('state')} className="space-y-1.5">
                     <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
                       State
                     </label>
@@ -397,7 +401,7 @@ export const CreateFacilityPage: React.FC<CreateFacilityPageProps> = ({
                     </select>
                   </div>
 
-                  <div className="space-y-1.5">
+                  <div hidden={!isVisible('zip')} className="space-y-1.5">
                     <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
                       Zip <span className="text-rose-600">*</span>
                     </label>
@@ -422,7 +426,7 @@ export const CreateFacilityPage: React.FC<CreateFacilityPageProps> = ({
               </h2>
 
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                <div className="space-y-1.5">
+                <div hidden={!isVisible('contactPerson')} className="space-y-1.5">
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
                     Contact First Name
                   </label>
@@ -435,7 +439,7 @@ export const CreateFacilityPage: React.FC<CreateFacilityPageProps> = ({
                   />
                 </div>
 
-                <div className="space-y-1.5">
+                <div hidden={!isVisible('contactPerson')} className="space-y-1.5">
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
                     Contact Last Name
                   </label>
@@ -448,7 +452,7 @@ export const CreateFacilityPage: React.FC<CreateFacilityPageProps> = ({
                   />
                 </div>
 
-                <div className="space-y-1.5 md:col-span-2">
+                <div hidden={!isVisible('email')} className="space-y-1.5 md:col-span-2">
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
                     Email Address
                   </label>
@@ -462,7 +466,7 @@ export const CreateFacilityPage: React.FC<CreateFacilityPageProps> = ({
                 </div>
 
                 {/* 3-Box Primary Phone */}
-                <div className="space-y-1.5">
+                <div hidden={!isVisible('phone')} className="space-y-1.5">
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
                     Primary Phone
                   </label>
@@ -500,7 +504,7 @@ export const CreateFacilityPage: React.FC<CreateFacilityPageProps> = ({
                 </div>
 
                 {/* 3-Box Fax */}
-                <div className="space-y-1.5">
+                <div hidden={!isVisible('fax')} className="space-y-1.5">
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
                     Fax Number
                   </label>
@@ -540,7 +544,7 @@ export const CreateFacilityPage: React.FC<CreateFacilityPageProps> = ({
             </section>
 
             {/* Comment Section */}
-            <section className="glass-panel rounded-2xl border border-pearl-200/90 dark:border-charcoal-700/80 bg-white/95 dark:bg-charcoal-850/95 p-5 sm:p-6 shadow-2xs backdrop-blur-md">
+            <section hidden={!isVisible('comments')} className="glass-panel rounded-2xl border border-pearl-200/90 dark:border-charcoal-700/80 bg-white/95 dark:bg-charcoal-850/95 p-5 sm:p-6 shadow-2xs backdrop-blur-md">
               <h2 className="text-sm font-black uppercase tracking-wider text-slate-900 dark:text-white mb-2 flex items-center gap-2">
                 <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 text-xs font-bold">3</span>
                 Comment / Notes

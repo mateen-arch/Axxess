@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   CheckCircle2,
@@ -41,6 +41,9 @@ export const CreatePhysicianPage: React.FC<CreatePhysicianPageProps> = ({
   onPhysicianCreated,
 }) => {
   const { organization } = useHealthcare();
+  const [fieldConfig, setFieldConfig] = useState<{ hiddenFields: string[]; requiredFields: string[]; configured: boolean }>({ hiddenFields: [], requiredFields: [], configured: false });
+  useEffect(() => { api.getAgencyFormConfig('physician').then(result => setFieldConfig({ ...result.configuration, configured: result.configured })).catch(() => setFieldConfig({ hiddenFields: [], requiredFields: [], configured: false })); }, []);
+  const isFieldShown = (key: string) => !fieldConfig.hiddenFields.includes(key);
 
   // Search Physician
   const [searchNpi, setSearchNpi] = useState('');
@@ -89,13 +92,9 @@ export const CreatePhysicianPage: React.FC<CreatePhysicianPageProps> = ({
   const [isLookingUpNpi, setIsLookingUpNpi] = useState(false);
   const [lookupError, setLookupError] = useState('');
 
-  const isValid = Boolean(
-    firstName.trim() &&
-    lastName.trim() &&
-    npiNo.trim() &&
-    addressLine1.trim() &&
-    city.trim()
-  );
+  const physicianValues: Record<string, string> = { middleInitial, credentials, taxonomyCode, npiNo, medicaidProviderId, addressLine1, addressLine2, city, state, zip, zip4, phone: `${phone1}${phone2}${phone3}`, orderDeliveryMethod, fax: `${fax1}${fax2}${fax3}`, email, comments };
+  const physicianRequired = (key: string, defaultRequired = false) => fieldConfig.configured ? fieldConfig.requiredFields.includes(key) : defaultRequired;
+  const isValid = Boolean(firstName.trim() && lastName.trim() && Object.entries(physicianValues).every(([key, value]) => !isFieldShown(key) || !physicianRequired(key) || Boolean(value.trim())));
 
   const handlePhone1 = (val: string) => {
     const clean = val.replace(/\D/g, '').slice(0, 3);
@@ -162,13 +161,27 @@ export const CreatePhysicianPage: React.FC<CreatePhysicianPageProps> = ({
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!isValid) {
       setShowErrors(true);
       return;
     }
-    setIsSuccess(true);
+    setLookupError('');
+    try {
+      await api.createPhysician({
+        firstName: firstName.trim(), lastName: lastName.trim(), middleInitial, credentials, npi: npiNo.trim(),
+        taxonomyCode, medicaidProviderId, pecosStatus,
+        addressLine1: addressLine1.trim(), addressLine2: addressLine2.trim(), city: city.trim(), state,
+        zip, zip4, phone: [phone1, phone2, phone3].filter(Boolean).join('-'),
+        fax: [fax1, fax2, fax3].filter(Boolean).join('-'), email,
+        orderDeliveryMethod, comments, status: 'Active',
+      });
+      setIsSuccess(true);
+    } catch (error: any) {
+      setLookupError(error?.message || 'Physician could not be saved. Please try again.');
+      return;
+    }
     setTimeout(() => {
       onPhysicianCreated?.();
       onBack();
@@ -355,7 +368,7 @@ export const CreatePhysicianPage: React.FC<CreatePhysicianPageProps> = ({
                   />
                 </div>
 
-                <div>
+                <div hidden={!isFieldShown('credentials')}>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
                     Credentials
                   </label>
@@ -369,7 +382,7 @@ export const CreatePhysicianPage: React.FC<CreatePhysicianPageProps> = ({
                 </div>
 
                 <div className="grid grid-cols-4 gap-2">
-                  <div className="col-span-1">
+                  <div className="col-span-1" hidden={!isFieldShown('middleInitial')}>
                     <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
                       MI
                     </label>
@@ -395,7 +408,7 @@ export const CreatePhysicianPage: React.FC<CreatePhysicianPageProps> = ({
                   </div>
                 </div>
 
-                <div>
+                <div hidden={!isFieldShown('npiNo')}>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
                     NPI No <span className="text-rose-600 font-black">*</span>
                   </label>
@@ -408,7 +421,7 @@ export const CreatePhysicianPage: React.FC<CreatePhysicianPageProps> = ({
                   />
                 </div>
 
-                <div>
+                <div hidden={!isFieldShown('taxonomyCode')}>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
                     Taxonomy Code
                   </label>
@@ -421,7 +434,7 @@ export const CreatePhysicianPage: React.FC<CreatePhysicianPageProps> = ({
                   />
                 </div>
 
-                <div>
+                <div hidden={!isFieldShown('medicaidProviderId')}>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
                     Medicaid Provider Identifier
                   </label>
@@ -445,7 +458,7 @@ export const CreatePhysicianPage: React.FC<CreatePhysicianPageProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-3">
-                  <div>
+                  <div hidden={!isFieldShown('addressLine1')}>
                     <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
                       Address Line 1 <span className="text-rose-600 font-black">*</span>
                     </label>
@@ -458,7 +471,7 @@ export const CreatePhysicianPage: React.FC<CreatePhysicianPageProps> = ({
                     />
                   </div>
 
-                  <div>
+                  <div hidden={!isFieldShown('addressLine2')}>
                     <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
                       Address Line 2
                     </label>
@@ -472,7 +485,7 @@ export const CreatePhysicianPage: React.FC<CreatePhysicianPageProps> = ({
                   </div>
 
                   <div className="grid grid-cols-2 gap-3">
-                    <div>
+                    <div hidden={!isFieldShown('city')}>
                       <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
                         City <span className="text-rose-600 font-black">*</span>
                       </label>
@@ -484,7 +497,7 @@ export const CreatePhysicianPage: React.FC<CreatePhysicianPageProps> = ({
                         className="w-full rounded-xl border border-pearl-200 bg-white px-3.5 py-2 text-xs outline-none transition focus:border-rose-500 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-white"
                       />
                     </div>
-                    <div>
+                    <div hidden={!isFieldShown('state')}>
                       <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
                         State
                       </label>
@@ -501,7 +514,7 @@ export const CreatePhysicianPage: React.FC<CreatePhysicianPageProps> = ({
                   </div>
 
                   <div className="grid grid-cols-2 gap-3">
-                    <div>
+                    <div hidden={!isFieldShown('zip')}>
                       <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
                         Zip
                       </label>
@@ -514,7 +527,7 @@ export const CreatePhysicianPage: React.FC<CreatePhysicianPageProps> = ({
                         className="w-full rounded-xl border border-pearl-200 bg-white px-3 py-2 text-xs font-mono outline-none transition focus:border-rose-500 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-white"
                       />
                     </div>
-                    <div>
+                    <div hidden={!isFieldShown('zip4')}>
                       <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
                         +4
                       </label>
@@ -531,7 +544,7 @@ export const CreatePhysicianPage: React.FC<CreatePhysicianPageProps> = ({
                 </div>
 
                 <div className="space-y-3">
-                  <div>
+                  <div hidden={!isFieldShown('orderDeliveryMethod')}>
                     <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
                       Order Delivery Method
                     </label>
@@ -546,7 +559,7 @@ export const CreatePhysicianPage: React.FC<CreatePhysicianPageProps> = ({
                     </select>
                   </div>
 
-                  <div>
+                  <div hidden={!isFieldShown('phone')}>
                     <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
                       Primary Phone (3-Box)
                     </label>
@@ -583,7 +596,7 @@ export const CreatePhysicianPage: React.FC<CreatePhysicianPageProps> = ({
                     </div>
                   </div>
 
-                  <div>
+                  <div hidden={!isFieldShown('fax')}>
                     <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
                       Fax Number (3-Box)
                     </label>
@@ -620,7 +633,7 @@ export const CreatePhysicianPage: React.FC<CreatePhysicianPageProps> = ({
                     </div>
                   </div>
 
-                  <div>
+                  <div hidden={!isFieldShown('email')}>
                     <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
                       E-mail
                     </label>
@@ -637,7 +650,7 @@ export const CreatePhysicianPage: React.FC<CreatePhysicianPageProps> = ({
             </div>
 
             {/* Comments Card */}
-            <div className="rounded-3xl border border-pearl-200/90 bg-white p-6 shadow-xs dark:border-charcoal-700/80 dark:bg-charcoal-850">
+            <div hidden={!isFieldShown('comments')} className="rounded-3xl border border-pearl-200/90 bg-white p-6 shadow-xs dark:border-charcoal-700/80 dark:bg-charcoal-850">
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1.5">
                 Comments
               </label>

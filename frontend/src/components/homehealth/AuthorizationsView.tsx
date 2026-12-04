@@ -20,6 +20,7 @@ import {
   Building
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { api } from '../../services/api';
 
 interface AuthorizationsViewProps {
   onBack?: () => void;
@@ -60,6 +61,14 @@ export const AuthorizationsView: React.FC<AuthorizationsViewProps> = ({
 
   // Authorizations list state
   const [authList, setAuthList] = useState<AuthorizationRecord[]>(INITIAL_AUTHORIZATIONS);
+  const loadAuthorizations = React.useCallback(async () => {
+    if (!selectedPatientId) { setAuthList([]); return; }
+    try {
+      const records = await api.getAgencyCatalogRecords('authorization', selectedPatientId);
+      setAuthList(records.map(record => ({ id: record.id, authNumber: record.name, payer: record.data.payer || '', type: record.data.type || '', startDate: record.data.startDate || '', endDate: record.data.endDate || '', discipline: record.data.discipline || '', authorizedUnits: Number(record.data.authorizedUnits) || 0, usedUnits: Number(record.data.usedUnits) || 0, unusedUnits: Math.max(0, (Number(record.data.authorizedUnits) || 0) - (Number(record.data.usedUnits) || 0)), unit: record.data.unit || 'Visits', status: record.status as AuthorizationRecord['status'], notes: record.data.notes || '' })));
+    } catch (error) { showToast(error instanceof Error ? error.message : 'Failed to load authorizations.'); }
+  }, [selectedPatientId]);
+  useEffect(() => { void loadAuthorizations(); }, [loadAuthorizations]);
   const [searchText, setSearchText] = useState<string>('');
   const [disciplineFilter, setDisciplineFilter] = useState<string>('All');
   const [showArchived, setShowArchived] = useState<boolean>(false);
@@ -130,7 +139,7 @@ export const AuthorizationsView: React.FC<AuthorizationsViewProps> = ({
   };
 
   // Save Add/Edit
-  const handleSaveAuth = (e: React.FormEvent) => {
+  const handleSaveAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.authNumber.trim()) {
       showToast('Please specify a valid Authorization Number.');
@@ -141,24 +150,16 @@ export const AuthorizationsView: React.FC<AuthorizationsViewProps> = ({
     const usedUnits = Number(formData.usedUnits) || 0;
     const unusedUnits = Math.max(0, authUnits - usedUnits);
 
+    if (!selectedPatientId) { showToast('Select a patient first.'); return; }
+    const payload = { name: formData.authNumber.trim(), status: formData.status, patientId: selectedPatientId, data: { ...formData, authorizedUnits: authUnits, usedUnits } };
+    try {
+      if (editingAuthId) await api.updateAgencyCatalogRecord('authorization', editingAuthId, payload);
+      else await api.createAgencyCatalogRecord('authorization', payload);
+      await loadAuthorizations();
+    } catch (error) { showToast(error instanceof Error ? error.message : 'Failed to save authorization.'); return; }
     if (editingAuthId) {
-      setAuthList(prev => prev.map(a => a.id === editingAuthId ? {
-        ...a,
-        ...formData,
-        authorizedUnits: authUnits,
-        usedUnits: usedUnits,
-        unusedUnits: unusedUnits
-      } : a));
       showToast(`Authorization ${formData.authNumber} updated successfully.`);
     } else {
-      const newAuth: AuthorizationRecord = {
-        id: `auth-${Date.now()}`,
-        ...formData,
-        authorizedUnits: authUnits,
-        usedUnits: usedUnits,
-        unusedUnits: unusedUnits
-      };
-      setAuthList(prev => [newAuth, ...prev]);
       showToast(`New authorization ${formData.authNumber} created successfully.`);
     }
 
@@ -167,16 +168,18 @@ export const AuthorizationsView: React.FC<AuthorizationsViewProps> = ({
   };
 
   // Toggle Archive
-  const handleToggleArchive = (auth: AuthorizationRecord) => {
+  const handleToggleArchive = async (auth: AuthorizationRecord) => {
     const nextStatus = auth.status === 'Archived' ? 'Approved' : 'Archived';
-    setAuthList(prev => prev.map(a => a.id === auth.id ? { ...a, status: nextStatus } : a));
+    try { await api.updateAgencyCatalogRecord('authorization', auth.id, { name: auth.authNumber, status: nextStatus, data: { ...auth, unusedUnits: undefined } }); await loadAuthorizations(); }
+    catch (error) { showToast(error instanceof Error ? error.message : 'Failed to update authorization.'); return; }
     showToast(`Authorization ${auth.authNumber} marked as ${nextStatus}.`);
   };
 
   // Delete Authorization
-  const handleConfirmDelete = () => {
+  const handleConfirmDelete = async () => {
     if (!deleteConfirmAuth) return;
-    setAuthList(prev => prev.filter(a => a.id !== deleteConfirmAuth.id));
+    try { await api.deleteAgencyCatalogRecord('authorization', deleteConfirmAuth.id); await loadAuthorizations(); }
+    catch (error) { showToast(error instanceof Error ? error.message : 'Failed to delete authorization.'); return; }
     showToast(`Authorization ${deleteConfirmAuth.authNumber} deleted.`);
     setDeleteConfirmAuth(null);
   };

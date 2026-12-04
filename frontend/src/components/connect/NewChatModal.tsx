@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { X, Search, Users, User, MessageSquarePlus, Check, Plus, AlertCircle } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { useAgencyCreationFields } from '../../hooks/useAgencyCreationFields';
 
 interface NewChatModalProps {
   isOpen: boolean;
@@ -14,6 +15,7 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({
   onSelectConversation
 }) => {
   const { clinicians, patients, conversations, createNewConversation } = useHealthcare();
+  const { isVisible, isRequired } = useAgencyCreationFields('conversation', ['participants','subject']);
   const [chatType, setChatType] = useState<'direct' | 'care_team'>('direct');
   const [searchTerm, setSearchTerm] = useState('');
 
@@ -90,8 +92,8 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({
 
   const handleCreateCareTeamGroup = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!groupTitle.trim()) {
-      setErrorMessage('Please provide a care team group name.');
+    if ((isVisible('subject') && isRequired('subject') && !groupTitle.trim()) || (isVisible('participants') && isRequired('participants') && !selectedClinicianIds.length)) {
+      setErrorMessage('Complete the required conversation fields.');
       return;
     }
 
@@ -264,7 +266,7 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({
             </div>
 
             {/* 2. Group Name */}
-            <div>
+            {isVisible('subject') && <div>
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                 Care Team Group Name *
               </label>
@@ -273,13 +275,13 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({
                 placeholder="e.g. Heather Abuissa (1061) Care Team"
                 value={groupTitle}
                 onChange={e => setGroupTitle(e.target.value)}
-                required
+                required={isRequired('subject')}
                 className="w-full px-3 py-2 text-xs rounded-xl border border-pearl-300 dark:border-charcoal-600 bg-white dark:bg-charcoal-800 text-slate-900 dark:text-white focus:border-rose-500"
               />
-            </div>
+            </div>}
 
             {/* 3. Clinician Members Selection */}
-            <div>
+            {isVisible('participants') && <div>
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                 Add Clinicians to Care Team ({selectedClinicianIds.length} selected)
               </label>
@@ -310,10 +312,10 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({
                   );
                 })}
               </div>
-            </div>
+            </div>}
 
             {/* 4. Initial Message */}
-            <div>
+            {isVisible('message') && <div>
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                 Initial Message (Optional)
               </label>
@@ -324,13 +326,13 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({
                 rows={2}
                 className="w-full px-3 py-2 text-xs rounded-xl border border-pearl-300 dark:border-charcoal-600 bg-white dark:bg-charcoal-800 text-slate-900 dark:text-white focus:border-rose-500"
               />
-            </div>
+            </div>}
 
             {/* Submit Button */}
             <div className="pt-2">
               <button
                 type="submit"
-                disabled={isSubmitting || !groupTitle.trim()}
+                disabled={isSubmitting || (isVisible('subject') && !groupTitle.trim())}
                 className="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer disabled:opacity-50"
               >
                 <Plus size={15} />

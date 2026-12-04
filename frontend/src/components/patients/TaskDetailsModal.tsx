@@ -22,6 +22,7 @@ interface TaskDetailsModalProps {
   patientName: string;
   onClose: () => void;
   onSuccess: (message: string) => void;
+  onSave?: (updated: Partial<PatientChartTask>) => Promise<void>;
 }
 
 export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
@@ -30,19 +31,20 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
   patientName,
   onClose,
   onSuccess,
+  onSave,
 }) => {
   const { clinicians, updatePatientTaskDetails } = useHealthcare();
 
   const [formData, setFormData] = useState<Partial<PatientChartTask>>({});
   const [newAttachmentName, setNewAttachmentName] = useState('');
-  const [attachmentsList, setAttachmentsList] = useState<string[]>([
-    'Clinical_Assessment_Signed.pdf',
-    'Care_Plan_Coordination_Report.docx'
-  ]);
+  const [attachmentsList, setAttachmentsList] = useState<string[]>([]);
 
   useEffect(() => {
     if (task) {
+      const savedAttachments = task.details?.attachmentNames;
+      setAttachmentsList(Array.isArray(savedAttachments) ? savedAttachments.filter((name): name is string => typeof name === 'string') : []);
       setFormData({
+        ...(task.details || {}),
         task: task.task,
         discipline: task.discipline,
         serviceLine: task.serviceLine,
@@ -72,11 +74,18 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
 
   if (!isOpen || !task) return null;
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    updatePatientTaskDetails(task.id, formData);
-    onSuccess(`Task "${formData.task || task.task}" details updated successfully!`);
-    onClose();
+    try {
+      const update = { ...formData, details: { ...formData, attachmentNames: attachmentsList } };
+      if (onSave) await onSave(update);
+      updatePatientTaskDetails(task.id, update);
+      onSuccess(`Task "${formData.task || task.task}" details updated successfully!`);
+      onClose();
+    } catch (error) {
+      console.error('Failed to save patient task details:', error);
+      window.alert('Failed to save task details. Please try again.');
+    }
   };
 
   const handleAddAttachment = () => {

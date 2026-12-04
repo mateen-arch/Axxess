@@ -16,6 +16,7 @@ import {
   Download,
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { api } from '../../services/api';
 
 interface OrdersPendingMdSignatureViewProps {
   onBack: () => void;
@@ -37,15 +38,17 @@ interface PendingMdSignatureOrder {
   status: 'Active' | 'Discharged' | 'Non-Admission';
 }
 
-const INITIAL_MD_PENDING_ORDERS: PendingMdSignatureOrder[] = [];
-
 export const OrdersPendingMdSignatureView: React.FC<OrdersPendingMdSignatureViewProps> = ({
   onBack,
   onSelectPatient,
 }) => {
-  const { organization } = useHealthcare();
+  const { organization, orders, patients, refreshDashboardData } = useHealthcare();
 
-  const [ordersList, setOrdersList] = useState<PendingMdSignatureOrder[]>(INITIAL_MD_PENDING_ORDERS);
+  const ordersList = useMemo<PendingMdSignatureOrder[]>(() => orders.filter(order => order.status === 'Created' && !order.physicianSignatureReceived).map(order => {
+    const patient = patients.find(item => item.id === order.patientId || item.mrn === order.patientId);
+    const date = order.date || order.createdAt;
+    return { id: order.id, age: Math.max(0, Math.floor((Date.now() - new Date(date).getTime()) / 86400000)), orderNumber: order.id.slice(0, 10), branch: patient?.branch || '', patientName: order.patientName, payer: patient?.insuranceName || '', orderType: order.orderType, physicianName: order.attendingPhysician || '', deliveryMethod: order.sendTo || '', orderDate: order.date, sentDate: order.createdAt, status: patient?.status === 'discharged' ? 'Discharged' : 'Active' };
+  }), [orders, patients]);
   const [selectedBranch, setSelectedBranch] = useState('All');
   const [startDate, setStartDate] = useState('2026-09-10');
   const [endDate, setEndDate] = useState('2026-11-08');
@@ -118,15 +121,13 @@ export const OrdersPendingMdSignatureView: React.FC<OrdersPendingMdSignatureView
     });
   }, [ordersList, selectedBranch, statusActive, statusDischarged, statusNonAdmission, searchQuery, sortField, sortOrder]);
 
-  const handleReceiveSelected = () => {
+  const handleReceiveSelected = async () => {
     if (selectedOrderIds.size === 0) {
       showToast('Please select at least one order to mark as received.');
       return;
     }
-    const count = selectedOrderIds.size;
-    setOrdersList((prev) => prev.filter((o) => !selectedOrderIds.has(o.id)));
-    setSelectedOrderIds(new Set());
-    showToast(`Successfully marked ${count} order(s) as signed & received from physician.`);
+    try { const result = await api.markPhysicianSignaturesReceived(Array.from(selectedOrderIds)); await refreshDashboardData(); setSelectedOrderIds(new Set()); showToast(`Successfully marked ${result.updated} order(s) as signed & received from physician.`); }
+    catch (error) { showToast(error instanceof Error ? error.message : 'Could not update physician signature status.'); }
   };
 
   const handleExportToExcel = () => {
@@ -472,10 +473,7 @@ export const OrdersPendingMdSignatureView: React.FC<OrdersPendingMdSignatureView
                           <div className="flex items-center justify-end gap-1.5">
                             <button
                               type="button"
-                              onClick={() => {
-                                showToast(`Received and marked signed order #${ord.orderNumber}`);
-                                setOrdersList((prev) => prev.filter((o) => o.id !== ord.id));
-                              }}
+                              onClick={async () => { try { await api.markPhysicianSignaturesReceived([ord.id]); await refreshDashboardData(); showToast(`Received and marked signed order #${ord.orderNumber}`); } catch (error) { showToast(error instanceof Error ? error.message : 'Could not update signature status.'); } }}
                               className="text-xs font-bold text-rose-700 hover:text-rose-800 hover:underline cursor-pointer"
                             >
                               Receive Order

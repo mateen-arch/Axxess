@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -25,6 +25,7 @@ import {
   X,
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { api } from '../../services/api';
 
 export type AdmissionValue = string | boolean | string[];
 export type PatientAdmissionFormData = Record<string, AdmissionValue>;
@@ -330,6 +331,10 @@ export const AdmitPatientPage: React.FC<{
   lastMrnUsed: number;
 }> = ({ values, existingMrns, onChange, onCancel, onSaveAndExit, onSaveDraft, onAdmit, draftSaved, lastMrnUsed }) => {
   const { organization, clinicians } = useHealthcare();
+  const [agencyBranchNames, setAgencyBranchNames] = useState<string[]>([]);
+  const [agencyFieldConfig, setAgencyFieldConfig] = useState<{ hiddenFields: string[]; requiredFields: string[]; configured: boolean }>({ hiddenFields: [], requiredFields: [], configured: false });
+  useEffect(() => { api.getAgencyBranches().then(result => setAgencyBranchNames(result.branches.filter(branch => branch.isActive).map(branch => branch.name))).catch(() => setAgencyBranchNames([])); }, []);
+  useEffect(() => { api.getAgencyFormConfig('patient').then(result => setAgencyFieldConfig({ ...result.configuration, configured: result.configured })).catch(() => setAgencyFieldConfig({ hiddenFields: [], requiredFields: [], configured: false })); }, []);
   const [activeSection, setActiveSection] = useState<SectionId>('demographics');
   const [showErrors, setShowErrors] = useState(false);
   const [showCMSGuidance, setShowCMSGuidance] = useState(false);
@@ -346,6 +351,8 @@ export const AdmitPatientPage: React.FC<{
     onChange({ ...values, [key]: value });
     setSaveNotice('');
   };
+  const configurablePatientFields = ['firstName', 'lastName', 'sex', 'dob', 'middleInitial', 'ssn', 'maritalStatus', 'mobile', 'alternatePhone', 'email', 'clinicalManager', 'caseManager', 'assignedClinician', 'mrn', 'defaultServiceLocation'];
+  const fieldIsRequired = (key: string, defaultRequired = false) => agencyFieldConfig.configured && configurablePatientFields.includes(key) ? agencyFieldConfig.requiredFields.includes(key) : defaultRequired;
   const duplicateMrn = Boolean(stringValue('mrn').trim()) && existingMrns.some((mrn) => mrn.trim().toLowerCase() === stringValue('mrn').trim().toLowerCase());
   const isPharmacyComplete = () => {
     const main = stringValue('pharmacy').trim();
@@ -355,16 +362,19 @@ export const AdmitPatientPage: React.FC<{
   };
 
   const missingFor = (section: SectionId) => {
-    const missing = requiredKeys[section].filter((key) => !isPresent(values[key]));
+    const missing = requiredKeys[section].filter((key) => !isPresent(values[key]) && fieldIsRequired(key, true));
+    if (section === 'demographics' && agencyFieldConfig.configured) agencyFieldConfig.requiredFields.forEach((key) => { if (!isPresent(values[key])) missing.push(key); });
+    const applicableHidden = agencyFieldConfig.hiddenFields.filter(key => values[key] !== undefined);
+    for (const key of applicableHidden) { const index = missing.indexOf(key); if (index >= 0) missing.splice(index, 1); }
     if (section === 'pharmacy' && !isPharmacyComplete()) missing.push('pharmacy');
     if (section === 'demographics') {
       if (duplicateMrn) missing.push('mrn');
-      if (!booleanValue('ssnUnknown') && !isPresent(values.ssn)) missing.push('ssn');
+      if (!agencyFieldConfig.hiddenFields.includes('ssn') && fieldIsRequired('ssn') && !booleanValue('ssnUnknown') && !isPresent(values.ssn)) missing.push('ssn');
       if (!arrayValue('paymentSources').length) missing.push('paymentSources');
       if (!arrayValue('inpatientFacilities').length) missing.push('inpatientFacilities');
       if (!stringValue('episodeTiming')) missing.push('episodeTiming');
       const mobileVal = stringValue('mobile');
-      if (!mobileVal || !isValidPhone(mobileVal)) missing.push('mobile');
+      if (!agencyFieldConfig.hiddenFields.includes('mobile') && (mobileVal ? !isValidPhone(mobileVal) : fieldIsRequired('mobile', true))) missing.push('mobile');
       const emailVal = stringValue('email');
       if (emailVal && !isValidEmail(emailVal)) missing.push('email');
     }
@@ -401,6 +411,7 @@ export const AdmitPatientPage: React.FC<{
   };
 
   const field = (key: string, label: string, options: Omit<Parameters<typeof Field>[0], 'value' | 'onChange' | 'label'> = {}) => {
+    if (agencyFieldConfig.hiddenFields.includes(key)) return null;
     const isTel = options.type === 'tel' || key.toLowerCase().includes('phone') || key.toLowerCase().includes('mobile');
     return (
       <Field
@@ -417,6 +428,7 @@ export const AdmitPatientPage: React.FC<{
         invalid={isInvalid(key)}
         errorMessage={getErrorMessage(key)}
         {...options}
+        required={fieldIsRequired(key, Boolean(options.required))}
       />
     );
   };
@@ -503,38 +515,38 @@ export const AdmitPatientPage: React.FC<{
     <div className="space-y-6">
       <Panel title="Patient Information" description="Enter the patient’s core identity, contact, and care-team details.">
         <SectionGrid>
-          <Field label="First Name (M0040)" value={stringValue('firstName')} onChange={(value) => setValue('firstName', value)} required invalid={isInvalid('firstName')} placeholder="Enter first name" />
+          {!agencyFieldConfig.hiddenFields.includes('firstName') && <Field label="First Name (M0040)" value={stringValue('firstName')} onChange={(value) => setValue('firstName', value)} required={fieldIsRequired('firstName', true)} invalid={isInvalid('firstName')} placeholder="Enter first name" />}
           <div className="grid grid-cols-[90px_1fr] gap-3">
-            <Field label="MI" value={stringValue('middleInitial')} onChange={(value) => setValue('middleInitial', value)} placeholder="MI" />
-            <Field label="Last Name (M0040)" value={stringValue('lastName')} onChange={(value) => setValue('lastName', value)} required invalid={isInvalid('lastName')} placeholder="Enter last name" />
+            {!agencyFieldConfig.hiddenFields.includes('middleInitial') && <Field label="MI" value={stringValue('middleInitial')} onChange={(value) => setValue('middleInitial', value)} placeholder="MI" />}
+            {!agencyFieldConfig.hiddenFields.includes('lastName') && <Field label="Last Name (M0040)" value={stringValue('lastName')} onChange={(value) => setValue('lastName', value)} required={fieldIsRequired('lastName', true)} invalid={isInvalid('lastName')} placeholder="Enter last name" />}
           </div>
-          <Field label="Sex (A0810)" value={stringValue('sex')} onChange={(value) => setValue('sex', value)} required invalid={isInvalid('sex')} options={['Female', 'Male', 'Other']} />
-          <Field label="Date of Birth (M0066)" value={stringValue('dob')} onChange={(value) => setValue('dob', value)} required invalid={isInvalid('dob')} type="date" />
-          <div>
-            <Field label="Social Security Number (M0064)" value={stringValue('ssn')} onChange={(value) => setValue('ssn', value)} required={!booleanValue('ssnUnknown')} invalid={isInvalid('ssn')} placeholder="Enter SSN" />
+          {!agencyFieldConfig.hiddenFields.includes('sex') && <Field label="Sex (A0810)" value={stringValue('sex')} onChange={(value) => setValue('sex', value)} required={fieldIsRequired('sex', true)} invalid={isInvalid('sex')} options={['Female', 'Male', 'Other']} />}
+          {!agencyFieldConfig.hiddenFields.includes('dob') && <Field label="Date of Birth (M0066)" value={stringValue('dob')} onChange={(value) => setValue('dob', value)} required={fieldIsRequired('dob', true)} invalid={isInvalid('dob')} type="date" />}
+          {!agencyFieldConfig.hiddenFields.includes('ssn') && <div>
+            <Field label="Social Security Number (M0064)" value={stringValue('ssn')} onChange={(value) => setValue('ssn', value)} required={fieldIsRequired('ssn', !booleanValue('ssnUnknown'))} invalid={isInvalid('ssn')} placeholder="Enter SSN" />
             <label className="mt-2 flex cursor-pointer items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200">
               <input type="checkbox" checked={booleanValue('ssnUnknown')} onChange={(event) => onChange({ ...values, ssnUnknown: event.target.checked, ...(event.target.checked ? { ssn: '' } : {}) })} className="accent-rose-600" />
               <span>Unknown SSN</span>
             </label>
-          </div>
-          <Field label="Marital Status" value={stringValue('maritalStatus')} onChange={(value) => setValue('maritalStatus', value)} options={['Single', 'Married', 'Widowed', 'Divorced', 'Separated', 'Unknown']} />
-          <Field label="Mobile Phone" value={stringValue('mobile')} onChange={(value) => setValue('mobile', value)} required invalid={isInvalid('mobile')} type="tel" hint="For emergency preparedness, the patient will be contacted at this number. This will also populate the Emergency Preparedness Report." />
-          <Field label="Alternate Phone" value={stringValue('alternatePhone')} onChange={(value) => setValue('alternatePhone', value)} type="tel" />
-          <Field label="Email Address" value={stringValue('email')} onChange={(value) => setValue('email', value)} type="email" />
-          <Field label="Clinical Manager" value={stringValue('clinicalManager')} onChange={(value) => setValue('clinicalManager', value)} required invalid={isInvalid('clinicalManager')} options={clinicanOptions} />
-          <Field label="Case Manager" value={stringValue('caseManager')} onChange={(value) => setValue('caseManager', value)} required invalid={isInvalid('caseManager')} options={clinicanOptions} />
-          <Field label="Assign to Clinician" value={stringValue('assignedClinician')} onChange={(value) => setValue('assignedClinician', value)} required invalid={isInvalid('assignedClinician')} options={clinicanOptions} />
-          <Field label="Branch" value={stringValue('branch')} onChange={(value) => setValue('branch', value)} required invalid={isInvalid('branch')} options={[organization.name, 'Beverly Branch', 'Boston Branch', 'Dallas Main Branch']} />
-          <div>
-            <Field label="Patient ID / MRN (M0020)" value={stringValue('mrn')} onChange={(value) => setValue('mrn', value)} required invalid={isInvalid('mrn')} errorMessage={duplicateMrn ? 'This MRN is already in use. Enter a different ID.' : undefined} placeholder="Enter ID/MRN" />
+          </div>}
+          {!agencyFieldConfig.hiddenFields.includes('maritalStatus') && <Field label="Marital Status" value={stringValue('maritalStatus')} onChange={(value) => setValue('maritalStatus', value)} options={['Single', 'Married', 'Widowed', 'Divorced', 'Separated', 'Unknown']} />}
+          {!agencyFieldConfig.hiddenFields.includes('mobile') && <Field label="Mobile Phone" value={stringValue('mobile')} onChange={(value) => setValue('mobile', value)} required={fieldIsRequired('mobile', true)} invalid={isInvalid('mobile')} type="tel" hint="For emergency preparedness, the patient will be contacted at this number. This will also populate the Emergency Preparedness Report." />}
+          {!agencyFieldConfig.hiddenFields.includes('alternatePhone') && <Field label="Alternate Phone" value={stringValue('alternatePhone')} onChange={(value) => setValue('alternatePhone', value)} type="tel" />}
+          {!agencyFieldConfig.hiddenFields.includes('email') && <Field label="Email Address" value={stringValue('email')} onChange={(value) => setValue('email', value)} type="email" />}
+          {!agencyFieldConfig.hiddenFields.includes('clinicalManager') && <Field label="Clinical Manager" value={stringValue('clinicalManager')} onChange={(value) => setValue('clinicalManager', value)} required={fieldIsRequired('clinicalManager', true)} invalid={isInvalid('clinicalManager')} options={clinicanOptions} />}
+          {!agencyFieldConfig.hiddenFields.includes('caseManager') && <Field label="Case Manager" value={stringValue('caseManager')} onChange={(value) => setValue('caseManager', value)} required={fieldIsRequired('caseManager', true)} invalid={isInvalid('caseManager')} options={clinicanOptions} />}
+          {!agencyFieldConfig.hiddenFields.includes('assignedClinician') && <Field label="Assign to Clinician" value={stringValue('assignedClinician')} onChange={(value) => setValue('assignedClinician', value)} required={fieldIsRequired('assignedClinician', true)} invalid={isInvalid('assignedClinician')} options={clinicanOptions} />}
+          <Field label="Branch" value={stringValue('branch')} onChange={(value) => setValue('branch', value)} required invalid={isInvalid('branch')} options={agencyBranchNames} placeholder={agencyBranchNames.length ? 'Select Branch' : 'No active branches configured'} disabled={!agencyBranchNames.length} />
+          {!agencyFieldConfig.hiddenFields.includes('mrn') && <div>
+            <Field label="Patient ID / MRN (M0020)" value={stringValue('mrn')} onChange={(value) => setValue('mrn', value)} required={fieldIsRequired('mrn', true)} invalid={isInvalid('mrn')} errorMessage={duplicateMrn ? 'This MRN is already in use. Enter a different ID.' : undefined} placeholder="Enter ID/MRN" />
             <p className="mt-1.5 flex flex-wrap justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
               <span className="inline-flex items-center gap-1 font-bold text-rose-600 dark:text-rose-400">
                 <Sparkles size={12} /> Auto-populated by CareOrbit
               </span>
               <span>Last MRN used: {lastMrnUsed}</span>
             </p>
-          </div>
-          <Field label="Default Service Location" value={stringValue('defaultServiceLocation')} onChange={(value) => setValue('defaultServiceLocation', value)} required invalid={isInvalid('defaultServiceLocation')} options={['Patient home', 'Assisted living facility', 'Skilled nursing facility', 'Other']} />
+          </div>}
+          {!agencyFieldConfig.hiddenFields.includes('defaultServiceLocation') && <Field label="Default Service Location" value={stringValue('defaultServiceLocation')} onChange={(value) => setValue('defaultServiceLocation', value)} required={fieldIsRequired('defaultServiceLocation', true)} invalid={isInvalid('defaultServiceLocation')} options={['Patient home', 'Assisted living facility', 'Skilled nursing facility', 'Other']} />}
         </SectionGrid>
 
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">

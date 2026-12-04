@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   ArrowLeft,
   CheckCircle2,
@@ -13,6 +13,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { api } from '../../services/api';
 
 interface EditPhysicianPageProps {
   physicianId?: string;
@@ -43,42 +44,58 @@ export const EditPhysicianPage: React.FC<EditPhysicianPageProps> = ({
 }) => {
   const { organization } = useHealthcare();
 
-  // Prefilled state matching screenshot 7 & 8 (Dr. Carme Danielle Ogando-Saintil MD)
-  const [firstName, setFirstName] = useState('Carme Danielle');
+  const [firstName, setFirstName] = useState('');
   const [middleInitial, setMiddleInitial] = useState('');
-  const [lastName, setLastName] = useState('Ogando-Saintil');
-  const [credentials, setCredentials] = useState('MD');
-  const [taxonomyCode, setTaxonomyCode] = useState('208D00000X');
-  const [npiNo, setNpiNo] = useState('1316101454');
-  const [pecosStatus, setPecosStatus] = useState<'Verified' | 'Not Checked'>('Verified');
-  const [medicaidProviderId, setMedicaidProviderId] = useState('MA9482103');
+  const [lastName, setLastName] = useState('');
+  const [credentials, setCredentials] = useState('');
+  const [taxonomyCode, setTaxonomyCode] = useState('');
+  const [npiNo, setNpiNo] = useState('');
+  const [pecosStatus, setPecosStatus] = useState<'Verified' | 'Not Checked'>('Not Checked');
+  const [medicaidProviderId, setMedicaidProviderId] = useState('');
 
   // Physician Address
-  const [addressLine1, setAddressLine1] = useState('Codman Sq. HC');
-  const [addressLine2, setAddressLine2] = useState('637 Washington Street');
-  const [city, setCity] = useState('DORCHESTER CENTER');
-  const [state, setState] = useState('MA');
-  const [zip, setZip] = useState('02124');
+  const [addressLine1, setAddressLine1] = useState('');
+  const [addressLine2, setAddressLine2] = useState('');
+  const [city, setCity] = useState('');
+  const [state, setState] = useState('');
+  const [zip, setZip] = useState('');
   const [zip4, setZip4] = useState('');
 
   // 3-box phone
-  const [phone1, setPhone1] = useState('617');
-  const [phone2, setPhone2] = useState('825');
-  const [phone3, setPhone3] = useState('9660');
+  const [phone1, setPhone1] = useState('');
+  const [phone2, setPhone2] = useState('');
+  const [phone3, setPhone3] = useState('');
 
   // Delivery & Contact
   const [orderDeliveryMethod, setOrderDeliveryMethod] = useState('Fax Transmission');
-  const [fax1, setFax1] = useState('617');
-  const [fax2, setFax2] = useState('825');
-  const [fax3, setFax3] = useState('9661');
-  const [email, setEmail] = useState('ogando.md@codmansq.org');
+  const [fax1, setFax1] = useState('');
+  const [fax2, setFax2] = useState('');
+  const [fax3, setFax3] = useState('');
+  const [email, setEmail] = useState('');
 
-  const [comments, setComments] = useState('Attending primary care physician at Codman Square Health Center. Responsive to home health 485 plans and face-to-face addenda.');
+  const [comments, setComments] = useState('');
 
   // Feedback State
   const [isLogModalOpen, setIsLogModalOpen] = useState(false);
   const [showErrors, setShowErrors] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [recordStatus, setRecordStatus] = useState('Active');
+  const [loadError, setLoadError] = useState('');
+  useEffect(() => {
+    let active = true;
+    api.getPhysicians().then((rows: any[]) => {
+      const item = rows.find(row => String(row.id) === String(physicianId));
+      if (!active) return;
+      if (!item) { setLoadError('Physician was not found in this agency.'); return; }
+      setFirstName(item.firstName || ''); setLastName(item.lastName || ''); setCredentials(item.credentials || ''); setTaxonomyCode(item.taxonomyCode || ''); setNpiNo(item.npi || ''); setPecosStatus(item.pecosStatus === 'Verified' ? 'Verified' : 'Not Checked'); setMedicaidProviderId(item.medicaidProviderId || '');
+      setAddressLine1(item.addressLine1 || ''); setAddressLine2(item.addressLine2 || ''); setCity(item.city || ''); setState(item.state || ''); setZip(item.zip || '');
+      const phone = String(item.phone || '').replace(/\D/g, ''); setPhone1(phone.slice(0, 3)); setPhone2(phone.slice(3, 6)); setPhone3(phone.slice(6, 10));
+      const fax = String(item.fax || '').replace(/\D/g, ''); setFax1(fax.slice(0, 3)); setFax2(fax.slice(3, 6)); setFax3(fax.slice(6, 10));
+      setEmail(item.email || ''); setOrderDeliveryMethod(item.orderDeliveryMethod || 'Fax Transmission'); setComments(item.comments || '');
+      setRecordStatus(item.status || 'Active');
+    }).catch(error => { if (active) setLoadError(error instanceof Error ? error.message : 'Failed to load physician.'); });
+    return () => { active = false; };
+  }, [physicianId]);
 
   const isValid = Boolean(
     firstName.trim() &&
@@ -123,18 +140,17 @@ export const EditPhysicianPage: React.FC<EditPhysicianPageProps> = ({
     setFax3(cleaned);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!isValid) {
       setShowErrors(true);
       return;
     }
 
-    setIsSuccess(true);
-    setTimeout(() => {
-      onSaved?.();
-      onBack();
-    }, 1000);
+    try {
+      await api.updatePhysician(physicianId, { firstName, lastName, credentials, npi: npiNo, taxonomyCode, pecosStatus, medicaidProviderId, addressLine1, addressLine2, city, state, zip, phone: [phone1, phone2, phone3].filter(Boolean).join('-'), fax: [fax1, fax2, fax3].filter(Boolean).join('-'), email, orderDeliveryMethod, comments, status: recordStatus });
+      setIsSuccess(true); onSaved?.(); onBack();
+    } catch (error) { setLoadError(error instanceof Error ? error.message : 'Failed to save physician.'); }
   };
 
   return (
@@ -192,6 +208,7 @@ export const EditPhysicianPage: React.FC<EditPhysicianPageProps> = ({
       </div>
 
       {/* Main Content Area */}
+      {loadError && <div role="alert" className="mx-6 mt-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{loadError}</div>}
       <div className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
         <div className="mx-auto max-w-4xl space-y-6">
           {/* Header Title Banner */}

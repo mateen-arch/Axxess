@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   ArrowLeft,
   Pill,
@@ -11,6 +11,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { api } from '../../services/api';
 
 interface EditPharmacyPageProps {
   pharmacyId?: string;
@@ -33,34 +34,49 @@ export const EditPharmacyPage: React.FC<EditPharmacyPageProps> = ({
 }) => {
   const { organization } = useHealthcare();
 
-  // Pre-filled state matching screenshot 7 & 8 (Anchor Pharmacy)
-  const [pharmacyName, setPharmacyName] = useState('Anchor Pharmacy');
-  const [addressLine1, setAddressLine1] = useState('1014 Main St.');
+  const [pharmacyName, setPharmacyName] = useState('');
+  const [addressLine1, setAddressLine1] = useState('');
   const [addressLine2, setAddressLine2] = useState('');
-  const [city, setCity] = useState('Worcester');
-  const [state, setState] = useState('MA');
-  const [zip, setZip] = useState('01603');
+  const [city, setCity] = useState('');
+  const [state, setState] = useState('');
+  const [zip, setZip] = useState('');
 
-  const [contactFirstName, setContactFirstName] = useState('Mark');
-  const [contactLastName, setContactLastName] = useState('Goldstein');
-  const [email, setEmail] = useState('rx@anchorpharmacy.com');
+  const [contactFirstName, setContactFirstName] = useState('');
+  const [contactLastName, setContactLastName] = useState('');
+  const [email, setEmail] = useState('');
 
   // 3-box phone inputs: (978) 720-8170
-  const [phone1, setPhone1] = useState('978');
-  const [phone2, setPhone2] = useState('720');
-  const [phone3, setPhone3] = useState('8170');
+  const [phone1, setPhone1] = useState('');
+  const [phone2, setPhone2] = useState('');
+  const [phone3, setPhone3] = useState('');
 
   // 3-box fax inputs: (978) 969-0270
-  const [fax1, setFax1] = useState('978');
-  const [fax2, setFax2] = useState('969');
-  const [fax3, setFax3] = useState('0270');
+  const [fax1, setFax1] = useState('');
+  const [fax2, setFax2] = useState('');
+  const [fax3, setFax3] = useState('');
 
-  const [comment, setComment] = useState('Preferred retail and delivery pharmacy partner in Worcester County for scheduled medication box fills.');
+  const [comment, setComment] = useState('');
 
   // Activity Logs Modal
   const [isLogModalOpen, setIsLogModalOpen] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
   const [showErrors, setShowErrors] = useState(false);
+  const [recordStatus, setRecordStatus] = useState('Active');
+  const [loadError, setLoadError] = useState('');
+  useEffect(() => {
+    let active = true;
+    api.getPharmacies().then((rows: any[]) => {
+      const item = rows.find(row => String(row.id) === String(pharmacyId));
+      if (!active) return;
+      if (!item) { setLoadError('Pharmacy was not found in this agency.'); return; }
+      setPharmacyName(item.name || ''); setAddressLine1(item.addressLine1 || ''); setAddressLine2(item.addressLine2 || ''); setCity(item.city || ''); setState(item.state || ''); setZip(item.zip || '');
+      const names = String(item.contactPerson || '').split(/\s+/); setContactFirstName(names.shift() || ''); setContactLastName(names.join(' ')); setEmail(item.email || '');
+      const phone = String(item.phone || '').replace(/\D/g, ''); setPhone1(phone.slice(0, 3)); setPhone2(phone.slice(3, 6)); setPhone3(phone.slice(6, 10));
+      const fax = String(item.fax || '').replace(/\D/g, ''); setFax1(fax.slice(0, 3)); setFax2(fax.slice(3, 6)); setFax3(fax.slice(6, 10)); setComment(item.comments || '');
+      setRecordStatus(item.status || 'Active');
+    }).catch(error => { if (active) setLoadError(error instanceof Error ? error.message : 'Failed to load pharmacy.'); });
+    return () => { active = false; };
+  }, [pharmacyId]);
 
   const isValid = Boolean(
     pharmacyName.trim() &&
@@ -103,18 +119,17 @@ export const EditPharmacyPage: React.FC<EditPharmacyPageProps> = ({
     setFax3(cleaned);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!isValid) {
       setShowErrors(true);
       return;
     }
 
-    setIsSuccess(true);
-    setTimeout(() => {
-      onSaved?.();
-      onBack();
-    }, 1000);
+    try {
+      await api.updatePharmacy(pharmacyId, { name: pharmacyName, addressLine1, addressLine2, city, state, zip, phone: [phone1, phone2, phone3].filter(Boolean).join('-'), fax: [fax1, fax2, fax3].filter(Boolean).join('-'), contactPerson: [contactFirstName, contactLastName].filter(Boolean).join(' '), email, comments: comment, status: recordStatus });
+      setIsSuccess(true); onSaved?.(); onBack();
+    } catch (error) { setLoadError(error instanceof Error ? error.message : 'Failed to save pharmacy.'); }
   };
 
   return (
@@ -172,6 +187,7 @@ export const EditPharmacyPage: React.FC<EditPharmacyPageProps> = ({
       </div>
 
       {/* Main Content Area */}
+      {loadError && <div role="alert" className="mx-6 mt-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{loadError}</div>}
       <div className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
         <div className="mx-auto max-w-4xl space-y-6">
           {/* Header Title Banner */}

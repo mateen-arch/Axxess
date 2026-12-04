@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   ArrowLeft,
   Search,
@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { api } from '../../services/api';
 
 interface ContactListViewProps {
   onBack: () => void;
@@ -51,6 +52,14 @@ export const ContactListView: React.FC<ContactListViewProps> = ({ onBack }) => {
   const [newFax, setNewFax] = useState('');
   const [newEmail, setNewEmail] = useState('');
 
+  const loadContacts = useCallback(async () => {
+    try {
+      const records = await api.getAgencyCatalogRecords('contact');
+      setContactList(records.map(record => ({ id: record.id, displayName: record.name, company: record.data.company || '', type: record.data.type || 'Other', phone: record.data.phone || '', fax: record.data.fax || '', email: record.data.email || '' })));
+    } catch (error) { showToast(error instanceof Error ? error.message : 'Failed to load contacts.'); }
+  }, []);
+  useEffect(() => { void loadContacts(); }, [loadContacts]);
+
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3000);
@@ -69,7 +78,7 @@ export const ContactListView: React.FC<ContactListViewProps> = ({ onBack }) => {
     );
   }, [contactList, searchQuery]);
 
-  const totalResults = 26; // Match authentic screenshot "26 total results"
+  const totalResults = filteredContacts.length;
   const totalPages = Math.ceil(totalResults / pageSize);
   const paginatedContacts = filteredContacts.slice(
     (currentPage - 1) * pageSize,
@@ -97,29 +106,23 @@ export const ContactListView: React.FC<ContactListViewProps> = ({ onBack }) => {
     showToast('Contact List exported to Excel.');
   };
 
-  const handleAddContact = (e: React.FormEvent) => {
+  const handleAddContact = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newDisplayName.trim()) {
       showToast('Please enter a display name.');
       return;
     }
-    const created: ContactItem = {
-      id: `c-${Date.now()}`,
-      displayName: newDisplayName,
-      company: newCompany || 'Not Available',
-      type: newType,
-      phone: newPhone || 'Not Available',
-      fax: newFax || 'Not Available',
-      email: newEmail || 'Not Available',
-    };
-    setContactList([created, ...contactList]);
+    try {
+      await api.createAgencyCatalogRecord('contact', { name: newDisplayName.trim(), data: { company: newCompany, type: newType, phone: newPhone, fax: newFax, email: newEmail } });
+      await loadContacts();
+    } catch (error) { showToast(error instanceof Error ? error.message : 'Failed to add contact.'); return; }
     setIsAddModalOpen(false);
     setNewDisplayName('');
     setNewCompany('');
     setNewPhone('');
     setNewFax('');
     setNewEmail('');
-    showToast(`Added contact: ${created.displayName}`);
+    showToast(`Added contact: ${newDisplayName.trim()}`);
   };
 
   return (
@@ -175,7 +178,7 @@ export const ContactListView: React.FC<ContactListViewProps> = ({ onBack }) => {
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
           <button
             type="button"
-            onClick={() => showToast('Contacts list refreshed.')}
+            onClick={() => void loadContacts()}
             className="flex h-8 items-center gap-1.5 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-bold text-slate-700 shadow-2xs transition hover:border-pearl-300 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-200 cursor-pointer"
           >
             <RefreshCw size={13} />

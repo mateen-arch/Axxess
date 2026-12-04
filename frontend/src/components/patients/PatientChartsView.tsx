@@ -20,7 +20,8 @@ import {
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
 import { api } from '../../services/api';
-import { Patient } from '../../types';
+import { Patient, PatientChartTask } from '../../types';
+import { TaskDetailsModal } from './TaskDetailsModal';
 
 interface PatientTask {
   id: string;
@@ -32,6 +33,7 @@ interface PatientTask {
   scheduleEnd: string;
   assignedTo: string;
   comments: string;
+  details?: Record<string, unknown>;
 }
 
 export interface PatientChartsViewProps {
@@ -59,6 +61,7 @@ export const PatientChartsView: React.FC<PatientChartsViewProps> = ({
   // Patient Tasks State
   const [tasks, setTasks] = useState<PatientTask[]>([]);
   const [isLoadingTasks, setIsLoadingTasks] = useState(false);
+  const [detailsTask, setDetailsTask] = useState<PatientChartTask | null>(null);
 
   // Table Filter States
   const [disciplineFilter, setDisciplineFilter] = useState('All Disciplines');
@@ -185,6 +188,15 @@ export const PatientChartsView: React.FC<PatientChartsViewProps> = ({
     }
   };
 
+  const canDeleteTask = (task: PatientTask) => ['not yet due', 'not yet started', 'overdue'].includes((task.status || '').trim().toLowerCase());
+  const openTaskDetails = (task: PatientTask) => setDetailsTask({ ...task, serviceLine: currentPatient?.serviceLine || 'home_health' } as PatientChartTask);
+  const persistTaskDetails = async (updated: Partial<PatientChartTask>) => {
+    if (!detailsTask || !currentPatient) return;
+    const saved = await api.updatePatientTask(currentPatient.id, detailsTask.id, updated);
+    setTasks(previous => previous.map(task => task.id === detailsTask.id ? { ...task, ...saved, ...(saved.details || {}) } : task));
+    setDetailsTask(null);
+  };
+
   // Add Task Handler
   const handleCreateTask = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -240,9 +252,6 @@ export const PatientChartsView: React.FC<PatientChartsViewProps> = ({
     link.click();
     document.body.removeChild(link);
   };
-
-  // Selected Action Menu for Task State
-  const [activeMenuTaskId, setActiveMenuTaskId] = useState<string | null>(null);
 
   // Format Patient Helpers
   const patientDisplayName = currentPatient
@@ -830,56 +839,8 @@ export const PatientChartsView: React.FC<PatientChartsViewProps> = ({
                                 >
                                   <Printer size={13} />
                                 </button>
-                                <button
-                                  onClick={() => handleDeleteTask(t.id)}
-                                  title="Delete Task"
-                                  className="p-1 rounded text-red-500 hover:text-red-700 hover:bg-red-50 dark:hover:bg-charcoal-700 transition"
-                                >
-                                  <Trash2 size={13} />
-                                </button>
-                                <div className="relative">
-                                  <button
-                                    onClick={() => setActiveMenuTaskId(activeMenuTaskId === t.id ? null : t.id)}
-                                    title="More options"
-                                    className="p-1 rounded text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-charcoal-700 transition"
-                                  >
-                                    <MoreHorizontal size={13} />
-                                  </button>
-                                  {activeMenuTaskId === t.id && (
-                                    <div className="absolute right-0 top-full mt-1 w-40 bg-white dark:bg-charcoal-800 border border-slate-200 dark:border-charcoal-700 rounded-lg shadow-lg z-30 py-1 text-left text-xs">
-                                      <button
-                                        onClick={() => {
-                                          setActiveMenuTaskId(null);
-                                          window.print();
-                                        }}
-                                        className="w-full px-3 py-1.5 hover:bg-slate-50 dark:hover:bg-charcoal-700 text-slate-700 dark:text-slate-200 flex items-center gap-1.5"
-                                      >
-                                        <Printer size={12} />
-                                        <span>Print Task</span>
-                                      </button>
-                                      <button
-                                        onClick={() => {
-                                          setActiveMenuTaskId(null);
-                                          handleExportCSV();
-                                        }}
-                                        className="w-full px-3 py-1.5 hover:bg-slate-50 dark:hover:bg-charcoal-700 text-slate-700 dark:text-slate-200 flex items-center gap-1.5"
-                                      >
-                                        <Download size={12} />
-                                        <span>Export Task</span>
-                                      </button>
-                                      <button
-                                        onClick={() => {
-                                          setActiveMenuTaskId(null);
-                                          handleDeleteTask(t.id);
-                                        }}
-                                        className="w-full px-3 py-1.5 hover:bg-red-50 dark:hover:bg-red-950/40 text-red-600 flex items-center gap-1.5"
-                                      >
-                                        <Trash2 size={12} />
-                                        <span>Delete Task</span>
-                                      </button>
-                                    </div>
-                                  )}
-                                </div>
+                                {canDeleteTask(t) && <button onClick={() => handleDeleteTask(t.id)} title="Delete Task" aria-label={`Delete ${t.task}`} className="p-1 rounded text-red-500 hover:text-red-700 hover:bg-red-50 dark:hover:bg-charcoal-700 transition"><Trash2 size={13} /></button>}
+                                <button onClick={() => openTaskDetails(t)} title="Task details" aria-label={`Open details for ${t.task}`} className="p-1 rounded text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-charcoal-700 transition"><MoreHorizontal size={13} /></button>
                               </div>
                             </td>
                           </tr>
@@ -918,6 +879,8 @@ export const PatientChartsView: React.FC<PatientChartsViewProps> = ({
           </footer>
         </main>
       </div>
+
+      <TaskDetailsModal isOpen={Boolean(detailsTask)} task={detailsTask} patientName={patientDisplayName} onClose={() => setDetailsTask(null)} onSuccess={() => {}} onSave={persistTaskDetails} />
 
       {/* Add Task Modal */}
       {isAddTaskModalOpen && (

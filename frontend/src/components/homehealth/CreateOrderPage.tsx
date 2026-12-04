@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   ArrowLeft,
   Calendar,
@@ -22,6 +22,8 @@ import {
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
 import type { OrderType, HomeHealthOrder, Patient } from '../../types';
+import { useAgencyCreationFields } from '../../hooks/useAgencyCreationFields';
+import { api } from '../../services/api';
 
 interface CreateOrderPageProps {
   onBack: () => void;
@@ -56,6 +58,9 @@ interface SupplyRow {
 
 export const CreateOrderPage: React.FC<CreateOrderPageProps> = ({ onBack, onOrderCreated }) => {
   const { patients, clinicians, homeHealthEpisodes, addHomeHealthOrder, organization } = useHealthcare();
+  const { isVisible, isRequired } = useAgencyCreationFields('order', ['patient','summaryTitle']);
+  const [agencyPhysicians, setAgencyPhysicians] = useState<Array<{ id: string; fullName: string; npi?: string }>>([]);
+  useEffect(() => { let active = true; api.getPhysicians().then((rows: any[]) => { if (active) setAgencyPhysicians(rows.map(row => ({ id: String(row.id), fullName: row.fullName || `${row.firstName} ${row.lastName}${row.credentials ? `, ${row.credentials}` : ''}`, npi: row.npi }))); }).catch(error => console.error('Failed to load agency physicians for order creation:', error)); return () => { active = false; }; }, []);
 
   // Active home health patients
   const homeHealthPatients = useMemo(() => {
@@ -65,37 +70,7 @@ export const CreateOrderPage: React.FC<CreateOrderPageProps> = ({ onBack, onOrde
   }, [patients]);
 
   // Dynamic physician directory
-  const physicianList = useMemo(() => {
-    const list: Array<{ id: string; name: string; npi?: string; phone?: string; fax?: string }> = [];
-    const seen = new Set<string>();
-
-    patients.forEach((p) => {
-      if (p.attendingPhysician && !seen.has(p.attendingPhysician.trim())) {
-        seen.add(p.attendingPhysician.trim());
-        list.push({
-          id: `phy-${list.length + 1}`,
-          name: p.attendingPhysician.trim(),
-        });
-      }
-    });
-
-    clinicians.forEach((c) => {
-      const cred = (c.credentials || c.title || '').toUpperCase();
-      if (cred.includes('MD') || cred.includes('DO') || cred.includes('PHYSICIAN')) {
-        const docName = `${c.name}, ${c.credentials || 'MD'}`;
-        if (!seen.has(docName)) {
-          seen.add(docName);
-          list.push({
-            id: c.id,
-            name: docName,
-            phone: c.phone,
-          });
-        }
-      }
-    });
-
-    return list;
-  }, [patients, clinicians]);
+  const physicianList = useMemo(() => agencyPhysicians.map(physician => ({ ...physician, name: physician.fullName })), [agencyPhysicians]);
 
   // Form State - start clean with no dummy data
   const [patientId, setPatientId] = useState<string>('');
@@ -156,8 +131,9 @@ export const CreateOrderPage: React.FC<CreateOrderPageProps> = ({ onBack, onOrde
     const pat = homeHealthPatients.find((p) => p.id === id);
     if (pat) {
       if (pat.attendingPhysician) {
-        setAttendingPhysician(pat.attendingPhysician);
-        setSendToPhysician(pat.attendingPhysician);
+        const physician = agencyPhysicians.find(item => item.fullName.toLowerCase() === pat.attendingPhysician!.toLowerCase());
+        setAttendingPhysician(physician?.fullName || '');
+        setSendToPhysician(physician?.fullName || '');
       }
       const ep = homeHealthEpisodes.find((e) => e.patientId === id);
       if (ep) {
@@ -232,7 +208,7 @@ export const CreateOrderPage: React.FC<CreateOrderPageProps> = ({ onBack, onOrde
   };
 
   const isValid = Boolean(
-    patientId && summaryTitle.trim() && clinicianSignature.trim()
+    (!isVisible('patient') || !isRequired('patient') || patientId) && (!isVisible('summaryTitle') || !isRequired('summaryTitle') || summaryTitle.trim()) && clinicianSignature.trim()
   );
 
   const handleSubmit = async (action: 'draft' | 'create') => {
@@ -457,7 +433,7 @@ export const CreateOrderPage: React.FC<CreateOrderPageProps> = ({ onBack, onOrde
             </h2>
 
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <div className="space-y-1.5">
+              {isVisible('patient') && <div className="space-y-1.5">
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
                   Patient Name <span className="text-rose-600">*</span>
                 </label>
@@ -482,7 +458,7 @@ export const CreateOrderPage: React.FC<CreateOrderPageProps> = ({ onBack, onOrde
                     <AlertTriangle size={12} /> Patient is required.
                   </span>
                 )}
-              </div>
+              </div>}
 
               <div className="space-y-1.5">
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
@@ -507,7 +483,7 @@ export const CreateOrderPage: React.FC<CreateOrderPageProps> = ({ onBack, onOrde
               </div>
 
               {/* Attending Physician */}
-              <div className="space-y-1.5 md:col-span-2">
+              {isVisible('physician') && <div className="space-y-1.5 md:col-span-2">
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
                   Attending Physician
                 </label>
@@ -516,13 +492,11 @@ export const CreateOrderPage: React.FC<CreateOrderPageProps> = ({ onBack, onOrde
                     <Search size={14} className="absolute left-3 top-3 text-slate-400" />
                     <input
                       type="text"
+                      readOnly
                       value={attendingPhysician}
-                      onChange={(e) => {
-                        setAttendingPhysician(e.target.value);
-                        setShowSearchAttending(true);
-                      }}
+                      onChange={() => undefined}
                       onFocus={() => setShowSearchAttending(true)}
-                      placeholder="Search or enter physician"
+                      placeholder="Select an agency physician"
                       className="w-full h-10 pl-9 pr-3 rounded-xl border border-pearl-200 bg-white text-xs font-medium text-slate-900 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
                     />
 
@@ -559,7 +533,7 @@ export const CreateOrderPage: React.FC<CreateOrderPageProps> = ({ onBack, onOrde
                     <ArrowRight size={13} />
                   </button>
                 </div>
-              </div>
+              </div>}
 
               {/* Send To */}
               <div className="space-y-1.5 md:col-span-2">
@@ -571,13 +545,11 @@ export const CreateOrderPage: React.FC<CreateOrderPageProps> = ({ onBack, onOrde
                     <Search size={14} className="absolute left-3 top-3 text-slate-400" />
                     <input
                       type="text"
+                      readOnly
                       value={sendToPhysician}
-                      onChange={(e) => {
-                        setSendToPhysician(e.target.value);
-                        setShowSearchSendTo(true);
-                      }}
+                      onChange={() => undefined}
                       onFocus={() => setShowSearchSendTo(true)}
-                      placeholder="Search or enter physician"
+                      placeholder="Select an agency physician"
                       className="w-full h-10 pl-9 pr-3 rounded-xl border border-pearl-200 bg-white text-xs font-medium text-slate-900 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
                     />
 
@@ -626,13 +598,11 @@ export const CreateOrderPage: React.FC<CreateOrderPageProps> = ({ onBack, onOrde
                     <Search size={14} className="absolute left-3 top-3 text-slate-400" />
                     <input
                       type="text"
+                      readOnly
                       value={copyToPhysician}
-                      onChange={(e) => {
-                        setCopyToPhysician(e.target.value);
-                        setShowSearchCopyTo(true);
-                      }}
+                      onChange={() => undefined}
                       onFocus={() => setShowSearchCopyTo(true)}
-                      placeholder="Search or enter physician"
+                      placeholder="Select an agency physician"
                       className="w-full h-10 pl-9 pr-3 rounded-xl border border-pearl-200 bg-white text-xs font-medium text-slate-900 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
                     />
 
@@ -723,12 +693,13 @@ export const CreateOrderPage: React.FC<CreateOrderPageProps> = ({ onBack, onOrde
               Order Classification & Clinical Content
             </h2>
 
-            <div className="space-y-1.5">
+            {isVisible('summaryTitle') && <div className="space-y-1.5">
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
                 Summary / Title <span className="text-rose-600">*</span>
               </label>
               <input
                 type="text"
+                required={isRequired('summaryTitle')}
                 value={summaryTitle}
                 onChange={(e) => setSummaryTitle(e.target.value)}
                 placeholder="e.g. Change in Lasix dosage / Add Physical Therapy evaluation"
@@ -743,10 +714,10 @@ export const CreateOrderPage: React.FC<CreateOrderPageProps> = ({ onBack, onOrde
                   <AlertTriangle size={12} /> Summary title is required.
                 </span>
               )}
-            </div>
+            </div>}
 
             {/* Order Types Selector Bar */}
-            <div className="space-y-2">
+            {isVisible('orderType') && <div className="space-y-2">
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
                 Order Type
               </label>
@@ -774,7 +745,7 @@ export const CreateOrderPage: React.FC<CreateOrderPageProps> = ({ onBack, onOrde
                   </button>
                 ))}
               </div>
-            </div>
+            </div>}
 
             {/* Order Read Back and Verified */}
             <label className="flex items-center gap-2.5 cursor-pointer text-xs font-bold text-slate-800 dark:text-slate-200">

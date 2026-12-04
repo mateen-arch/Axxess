@@ -93,7 +93,7 @@ export const CreateFaceToFaceEncounterPage: React.FC<CreateFaceToFaceEncounterPa
 
   const isValid = Boolean(patientId && physician.trim() && requestDate);
 
-  const handleSubmit = (action: 'draft' | 'submit') => {
+  const handleSubmit = async (action: 'draft' | 'submit') => {
     if (action === 'submit' && !isValid) {
       setShowErrors(true);
       return;
@@ -114,7 +114,13 @@ export const CreateFaceToFaceEncounterPage: React.FC<CreateFaceToFaceEncounterPa
       status: action === 'submit' ? 'Submitted' : 'Pending',
     };
 
-    addFaceToFaceEncounter(newEncounter);
+    try {
+      await addFaceToFaceEncounter(newEncounter);
+    } catch (error) {
+      console.error('Failed to save face-to-face encounter:', error);
+      setShowErrors(true);
+      return;
+    }
     setIsSuccess(true);
 
     setTimeout(() => {

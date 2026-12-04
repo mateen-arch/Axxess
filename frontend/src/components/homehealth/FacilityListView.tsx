@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   ArrowLeft,
   Search,
@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { api } from '../../services/api';
 
 interface FacilityListViewProps {
   onBack: () => void;
@@ -48,6 +49,22 @@ export const FacilityListView: React.FC<FacilityListViewProps> = ({
   const [currentPage, setCurrentPage] = useState(1);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
+  const loadFacilities = useCallback(async () => {
+    try {
+      const records = await api.getFacilities();
+      setFacilityList((Array.isArray(records) ? records : []).map((f: any) => ({
+        id: String(f.id), facilityName: f.name || '', facilityType: f.facilityType || '',
+        contactPerson: f.contactPerson || '', address: [f.addressLine1, f.addressLine2, f.city, f.state, f.zip].filter(Boolean).join(', '),
+        phone: f.phone || '', faxNumber: f.fax || '', email: f.email || '',
+      })));
+    } catch (error) {
+      console.error('Failed to load facilities:', error);
+      showToast('Could not load facilities. Please refresh.');
+    }
+  }, []);
+
+  useEffect(() => { void loadFacilities(); }, [loadFacilities]);
+
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3000);
@@ -66,7 +83,7 @@ export const FacilityListView: React.FC<FacilityListViewProps> = ({
     );
   }, [facilityList, searchQuery]);
 
-  const totalResults = 14; // Per screenshot: 14 total results
+  const totalResults = filteredFacilities.length;
   const totalPages = Math.ceil(totalResults / pageSize);
   const paginatedFacilities = filteredFacilities.slice(
     (currentPage - 1) * pageSize,
@@ -154,7 +171,7 @@ export const FacilityListView: React.FC<FacilityListViewProps> = ({
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
           <button
             type="button"
-            onClick={() => showToast('Facilities refreshed.')}
+            onClick={() => void loadFacilities()}
             className="flex h-8 items-center gap-1.5 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-bold text-slate-700 shadow-2xs transition hover:border-pearl-300 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-200 cursor-pointer"
           >
             <RefreshCw size={13} />

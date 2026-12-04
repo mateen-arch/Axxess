@@ -12,7 +12,7 @@ import { initCompletedReportsDatabase, STORAGE_DIR } from './seedCompletedReport
 import { initSuperAdminDatabase } from './seedSuperAdmin';
 import { adminRouter } from './adminRoutes';
 import { hashPassword, verifyPassword, signToken, verifyToken } from './authUtils';
-import { requireAgencyAdmin, requireAgencyUser } from './authMiddleware';
+import { requireAgencyAdmin, requireAgencyUser, requireModuleAccess } from './authMiddleware';
 import { createInvitationRecord, hashInvitationToken, sendInvitationEmail } from './invitationService';
 
 dotenv.config();
@@ -343,11 +343,11 @@ app.get('/api/agency/audit-logs', requireAgencyAdmin, async (req: Request, res: 
 
 // Agency staff directory and account provisioning. The agency is always taken
 // from the verified session; request bodies cannot select another tenant.
-app.get('/api/agency/users', requireAgencyAdmin, async (req: Request, res: Response) => {
+app.get('/api/agency/users', requireAgencyAdmin, requireModuleAccess('central'), async (req: Request, res: Response) => {
   try {
     const result = await pool.query(`
       SELECT id, full_name, email, role, title, department, status, is_active,
-             mobile_phone, created_at
+             mobile_phone, module_access, created_at
       FROM users
       WHERE organization_id = $1 AND COALESCE(is_super_admin, false) = false
       ORDER BY full_name ASC
@@ -359,15 +359,194 @@ app.get('/api/agency/users', requireAgencyAdmin, async (req: Request, res: Respo
   }
 });
 
-app.post('/api/agency/users', requireAgencyAdmin, async (req: Request, res: Response) => {
+// Agency roster entries are separate from login accounts and feed patient assignment dropdowns.
+app.post('/api/agency/clinicians', requireAgencyAdmin, async (req: Request, res: Response) => {
+  const name = String(req.body.name || '').trim();
+  const title = String(req.body.title || '').trim();
+  const credentials = String(req.body.credentials || '').trim();
+  const discipline = String(req.body.discipline || '').trim();
+  if (!name || !title || !discipline || name.length > 255 || title.length > 120 || credentials.length > 40 || discipline.length > 120) {
+    return res.status(400).json({ success: false, error: 'Enter a name, title, and discipline for this roster member.' });
+  }
+  try {
+    const result = await pool.query(`
+      INSERT INTO clinicians (organization_id, name, title, credentials, discipline, status, service_lines)
+      VALUES ($1, $2, $3, $4, $5, 'active', ARRAY['home_health']::text[])
+      RETURNING id, name, title, credentials, discipline, status
+    `, [req.auth!.organizationId, name, title, credentials, discipline]);
+    const clinician = result.rows[0];
+    await recordAgencyAuditEvent(req, 'AGENCY_CLINICIAN_ADDED_TO_ROSTER', 'clinician', String(clinician.id), { title, discipline });
+    return res.status(201).json({ success: true, clinician });
+  } catch (error) {
+    console.error('Failed to add agency clinical roster member:', error);
+    return res.status(500).json({ success: false, error: 'Failed to add clinical roster member.' });
+  }
+});
+
+app.get('/api/agency/branches', async (req: Request, res: Response) => {
+  try {
+    const result = await pool.query('SELECT id, name, code, address, phone, is_active as "isActive", created_at as "createdAt" FROM agency_branches WHERE organization_id=$1 ORDER BY name', [req.auth!.organizationId]);
+    return res.json({ success: true, branches: result.rows });
+  } catch (error) { console.error('Failed to load agency branches:', error); return res.status(500).json({ success: false, error: 'Failed to load agency branches.' }); }
+});
+
+const agencyFormEntities = new Set(['patient', 'physician', 'pharmacy', 'facility', 'payer', 'order', 'schedule', 'report', 'conversation']);
+async function getAgencyConfiguredRequiredFields(organizationId: string, entity: string, defaults: string[]): Promise<string[]> {
+  const result = await pool.query('SELECT configuration FROM agency_form_configurations WHERE organization_id=$1 AND entity_type=$2', [organizationId, entity]);
+  const configured = result.rows[0]?.configuration?.requiredFields;
+  return Array.isArray(configured) ? configured.filter((field: unknown): field is string => typeof field === 'string') : defaults;
+}
+app.get('/api/agency/form-configs/:entity', requireAgencyUser, async (req: Request, res: Response) => {
+  const entity = String(req.params.entity || '').toLowerCase();
+  if (!agencyFormEntities.has(entity)) return res.status(400).json({ success: false, error: 'Unsupported form type.' });
+  try {
+    const result = await pool.query('SELECT configuration FROM agency_form_configurations WHERE organization_id=$1 AND entity_type=$2', [req.auth!.organizationId, entity]);
+    return res.json({ success: true, configured: Boolean(result.rows[0]), configuration: result.rows[0]?.configuration || { hiddenFields: [], requiredFields: [] } });
+  } catch (error) { console.error('Failed to load agency form configuration:', error); return res.status(500).json({ success: false, error: 'Failed to load form settings.' }); }
+});
+app.put('/api/agency/form-configs/:entity', requireAgencyAdmin, requireModuleAccess('central'), async (req: Request, res: Response) => {
+  const entity = String(req.params.entity || '').toLowerCase();
+  const allowedFields: Record<string, Set<string>> = {
+    patient: new Set(['firstName','lastName','sex','dob','middleInitial','ssn','maritalStatus','mobile','alternatePhone','email','clinicalManager','caseManager','assignedClinician','mrn','defaultServiceLocation','mbi','hicNumber','medicaidNumber','payerComments','physicianSearch','height','heightUnit','weight','weightUnit','clinicalComments','pharmacy','pharmacyComments','contactsComments','emergencyPreparednessAdditional','emergencyComments','advanceCarePlanComments']),
+    physician: new Set(['middleInitial','credentials','taxonomyCode','npiNo','pecosStatus','medicaidProviderId','addressLine1','addressLine2','city','state','zip','zip4','phone','alternatePhone','orderDeliveryMethod','fax','email','comments']),
+    pharmacy: new Set(['phone','fax','address','city','state','zip','contactPerson','email','comments']), facility: new Set(['type','phone','fax','address','city','state','zip','contactPerson','email','comments']), payer: new Set(['name','displayName','payerId','providerIdCode','payerType','sourceOfPayment','clearinghouse']),
+    order: new Set(['patient','physician','orderType','summaryTitle','dueDate','orderNarrative']), schedule: new Set(['patient','clinician','title','visitType','date','notes']), report: new Set(['name','categoryName','description','file']), conversation: new Set(['participants','subject','message']),
+  };
+  if (!agencyFormEntities.has(entity)) return res.status(400).json({ success: false, error: 'Unsupported form type.' });
+  const allowed = allowedFields[entity] || new Set<string>();
+  const normalize = (list: unknown) => Array.isArray(list) ? [...new Set(list.filter((value): value is string => typeof value === 'string' && allowed.has(value)))] : [];
+  const hiddenFields = normalize(req.body?.hiddenFields);
+  const configuration = { hiddenFields, requiredFields: normalize(req.body?.requiredFields).filter(field => !hiddenFields.includes(field)) };
+  try {
+    const result = await pool.query(`INSERT INTO agency_form_configurations (organization_id, entity_type, configuration, updated_at) VALUES ($1,$2,$3::jsonb,NOW()) ON CONFLICT (organization_id, entity_type) DO UPDATE SET configuration=EXCLUDED.configuration, updated_at=NOW() RETURNING configuration`, [req.auth!.organizationId, entity, JSON.stringify(configuration)]);
+    await recordAgencyAuditEvent(req, 'AGENCY_FORM_CONFIGURATION_UPDATED', entity, entity, { hiddenCount: configuration.hiddenFields.length, requiredCount: configuration.requiredFields.length });
+    return res.json({ success: true, configuration: result.rows[0].configuration });
+  } catch (error) { console.error('Failed to save agency form configuration:', error); return res.status(500).json({ success: false, error: 'Failed to save form settings.' }); }
+});
+
+app.post('/api/agency/branches', requireAgencyAdmin, requireModuleAccess('central'), async (req: Request, res: Response) => {
+  const name = String(req.body.name || '').trim();
+  const code = String(req.body.code || '').trim().toUpperCase();
+  if (!name || name.length > 150 || !/^[A-Z0-9][A-Z0-9_-]{1,29}$/.test(code)) return res.status(400).json({ success: false, error: 'Enter a branch name and a code containing 2–30 letters, numbers, dashes, or underscores.' });
+  try {
+    const result = await pool.query('INSERT INTO agency_branches (organization_id, name, code, address, phone) VALUES ($1,$2,$3,$4,$5) RETURNING id, name, code, address, phone, is_active as "isActive", created_at as "createdAt"', [req.auth!.organizationId, name, code, String(req.body.address || '').trim() || null, String(req.body.phone || '').trim() || null]);
+    await recordAgencyAuditEvent(req, 'AGENCY_BRANCH_CREATED', 'agency_branch', String(result.rows[0].id), { name, code });
+    return res.status(201).json({ success: true, branch: result.rows[0] });
+  } catch (error: any) {
+    if (error?.code === '23505') return res.status(409).json({ success: false, error: 'A branch with this name or code already exists in this agency.' });
+    console.error('Failed to create agency branch:', error); return res.status(500).json({ success: false, error: 'Failed to create branch.' });
+  }
+});
+
+app.patch('/api/agency/branches/:id/status', requireAgencyAdmin, requireModuleAccess('central'), async (req: Request, res: Response) => {
+  const isActive = req.body.isActive;
+  if (typeof isActive !== 'boolean') return res.status(400).json({ success: false, error: 'isActive must be true or false.' });
+  try {
+    const result = await pool.query('UPDATE agency_branches SET is_active=$1, updated_at=NOW() WHERE id::text=$2 AND organization_id=$3 RETURNING id, name, code, is_active as "isActive"', [isActive, req.params.id, req.auth!.organizationId]);
+    if (!result.rows[0]) return res.status(404).json({ success: false, error: 'Branch not found in this agency.' });
+    await recordAgencyAuditEvent(req, isActive ? 'AGENCY_BRANCH_ACTIVATED' : 'AGENCY_BRANCH_DEACTIVATED', 'agency_branch', String(result.rows[0].id));
+    return res.json({ success: true, branch: result.rows[0] });
+  } catch (error) { console.error('Failed to update branch status:', error); return res.status(500).json({ success: false, error: 'Failed to update branch.' }); }
+});
+
+const AGENCY_CATALOG_TYPES = new Set(['contact', 'tag', 'template', 'supply', 'authorization', 'non_admit_reason']);
+app.get('/api/agency/catalog/:type', async (req: Request, res: Response) => {
+  const type = String(req.params.type || '').toLowerCase();
+  if (!AGENCY_CATALOG_TYPES.has(type)) return res.status(404).json({ error: 'Catalog type not found.' });
+  const params: any[] = [req.auth!.organizationId, type];
+  let patientFilter = '';
+  if (type === 'authorization') {
+    const patientId = String(req.query.patientId || '');
+    if (!patientId) return res.status(400).json({ error: 'A patient must be selected to load authorizations.' });
+    const patient = await pool.query('SELECT id FROM patients WHERE organization_id = $1 AND (id::text = $2 OR mrn = $2) LIMIT 1', [req.auth!.organizationId, patientId]);
+    if (!patient.rows[0]) return res.status(404).json({ error: 'Patient not found in this agency.' });
+    params.push(patient.rows[0].id);
+    patientFilter = ' AND patient_id = $3';
+  } else {
+    patientFilter = ' AND patient_id IS NULL';
+  }
+  try {
+    const result = await pool.query(`
+      SELECT id, patient_id as "patientId", name, status, data,
+             created_at as "createdAt", updated_at as "updatedAt"
+      FROM agency_catalog_records
+      WHERE organization_id = $1 AND record_type = $2${patientFilter}
+      ORDER BY updated_at DESC, name ASC
+    `, params);
+    return res.json({ success: true, records: result.rows });
+  } catch (error) {
+    console.error('Failed to fetch agency catalog records:', error);
+    return res.status(500).json({ error: 'Failed to fetch catalog records.' });
+  }
+});
+
+app.post('/api/agency/catalog/:type', async (req: Request, res: Response) => {
+  const type = String(req.params.type || '').toLowerCase();
+  const name = String(req.body.name || '').trim();
+  const patientId = req.body.patientId ? String(req.body.patientId) : null;
+  if (!AGENCY_CATALOG_TYPES.has(type)) return res.status(404).json({ error: 'Catalog type not found.' });
+  if (!name || name.length > 255) return res.status(400).json({ error: 'A name is required.' });
+  if ((type === 'authorization') !== Boolean(patientId)) return res.status(400).json({ error: 'Authorization records require a patient; other catalog records must not include one.' });
+  if (patientId) {
+    const patient = await pool.query('SELECT id FROM patients WHERE organization_id = $1 AND (id::text = $2 OR mrn = $2) LIMIT 1', [req.auth!.organizationId, patientId]);
+    if (!patient.rows[0]) return res.status(404).json({ error: 'Patient not found in this agency.' });
+  }
+  try {
+    const result = await pool.query(`
+      INSERT INTO agency_catalog_records (organization_id, patient_id, record_type, name, status, data, created_by)
+      VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)
+      RETURNING id, patient_id as "patientId", name, status, data, created_at as "createdAt", updated_at as "updatedAt"
+    `, [req.auth!.organizationId, patientId, type, name, req.body.status || 'Active', JSON.stringify(req.body.data || {}), req.auth!.id]);
+    return res.status(201).json({ success: true, record: result.rows[0] });
+  } catch (error) {
+    console.error('Failed to create agency catalog record:', error);
+    return res.status(500).json({ error: 'Failed to create catalog record.' });
+  }
+});
+
+app.put('/api/agency/catalog/:type/:id', async (req: Request, res: Response) => {
+  const type = String(req.params.type || '').toLowerCase();
+  if (!AGENCY_CATALOG_TYPES.has(type)) return res.status(404).json({ error: 'Catalog type not found.' });
+  const name = String(req.body.name || '').trim();
+  if (!name || name.length > 255) return res.status(400).json({ error: 'A name is required.' });
+  try {
+    const result = await pool.query(`
+      UPDATE agency_catalog_records SET name = $1, status = $2, data = $3::jsonb, updated_at = NOW()
+      WHERE id::text = $4 AND organization_id = $5 AND record_type = $6
+      RETURNING id, patient_id as "patientId", name, status, data, created_at as "createdAt", updated_at as "updatedAt"
+    `, [name, req.body.status || 'Active', JSON.stringify(req.body.data || {}), req.params.id, req.auth!.organizationId, type]);
+    if (!result.rows[0]) return res.status(404).json({ error: 'Catalog record not found in this agency.' });
+    return res.json({ success: true, record: result.rows[0] });
+  } catch (error) {
+    console.error('Failed to update agency catalog record:', error);
+    return res.status(500).json({ error: 'Failed to update catalog record.' });
+  }
+});
+
+app.delete('/api/agency/catalog/:type/:id', async (req: Request, res: Response) => {
+  const type = String(req.params.type || '').toLowerCase();
+  if (!AGENCY_CATALOG_TYPES.has(type)) return res.status(404).json({ error: 'Catalog type not found.' });
+  try {
+    const result = await pool.query('DELETE FROM agency_catalog_records WHERE id::text = $1 AND organization_id = $2 AND record_type = $3 RETURNING id', [req.params.id, req.auth!.organizationId, type]);
+    if (!result.rows[0]) return res.status(404).json({ error: 'Catalog record not found in this agency.' });
+    return res.json({ success: true, id: result.rows[0].id });
+  } catch (error) {
+    console.error('Failed to delete agency catalog record:', error);
+    return res.status(500).json({ error: 'Failed to delete catalog record.' });
+  }
+});
+
+app.post('/api/agency/users', requireAgencyAdmin, requireModuleAccess('central'), async (req: Request, res: Response) => {
   const fullName = String(req.body.fullName || '').trim();
   const email = String(req.body.email || '').trim().toLowerCase();
   const role = String(req.body.role || 'clinician').trim().toLowerCase();
+  const requestedModules = Array.isArray(req.body.moduleAccess) ? req.body.moduleAccess.map((value: unknown) => String(value)) : ['central', 'home_health', 'connect'];
+  const allowedModules = new Set(['central', 'home_health', 'connect']);
   const title = String(req.body.title || 'Staff Member').trim();
   const department = String(req.body.department || 'Clinical Operations').trim();
   const mobilePhone = String(req.body.mobilePhone || '').trim();
   const permittedRoles = new Set(['staff', 'clinician']);
-  if (!fullName || fullName.length > 255 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 255 || !permittedRoles.has(role)) {
+  if (!fullName || fullName.length > 255 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 255 || !permittedRoles.has(role) || requestedModules.length === 0 || requestedModules.some((module: string) => !allowedModules.has(module))) {
     return res.status(400).json({ success: false, error: 'Enter a valid name and email, and choose an allowed agency role.' });
   }
 
@@ -386,7 +565,7 @@ app.post('/api/agency/users', requireAgencyAdmin, async (req: Request, res: Resp
       fullName,
       role,
       department,
-      ['central', 'home_health', 'connect'],
+      [...new Set(requestedModules)],
       title,
       mobilePhone || null,
     ]);
@@ -399,7 +578,7 @@ app.post('/api/agency/users', requireAgencyAdmin, async (req: Request, res: Resp
       invitationSent = true;
     } catch (error) { console.error('Agency staff invitation delivery failed:', error); }
     await recordAgencyAuditEvent(req, invitationSent ? 'AGENCY_USER_INVITATION_SENT' : 'AGENCY_USER_INVITATION_FAILED', 'user', String(createdUser.id), { role });
-    return res.status(201).json({ success: true, user: createdUser, invitationSent });
+    return res.status(201).json({ success: true, user: { ...createdUser, module_access: [...new Set(requestedModules)] }, invitationSent });
   } catch (err: any) {
     if (err?.code === '23505') return res.status(409).json({ success: false, error: 'An account with that email already exists.' });
     console.error('Failed to create agency user:', err);
@@ -407,7 +586,7 @@ app.post('/api/agency/users', requireAgencyAdmin, async (req: Request, res: Resp
   }
 });
 
-app.post('/api/agency/users/:id/invitation/resend', requireAgencyAdmin, async (req: Request, res: Response) => {
+app.post('/api/agency/users/:id/invitation/resend', requireAgencyAdmin, requireModuleAccess('central'), async (req: Request, res: Response) => {
   try {
     const found = await pool.query(`SELECT id, email, full_name FROM users WHERE id::text = $1 AND organization_id = $2 AND status = 'pending_approval' AND is_active = false AND COALESCE(is_super_admin, false) = false LIMIT 1`, [req.params.id, req.auth!.organizationId]);
     if (!found.rows.length) return res.status(404).json({ success: false, error: 'Pending agency invitation not found.' });
@@ -428,7 +607,7 @@ app.post('/api/agency/users/:id/invitation/resend', requireAgencyAdmin, async (r
   }
 });
 
-app.post('/api/agency/users/:id/reset-password', requireAgencyAdmin, async (req: Request, res: Response) => {
+app.post('/api/agency/users/:id/reset-password', requireAgencyAdmin, requireModuleAccess('central'), async (req: Request, res: Response) => {
   const temporaryPassword = crypto.randomBytes(18).toString('base64url');
   try {
     const updated = await pool.query(`
@@ -449,7 +628,7 @@ app.post('/api/agency/users/:id/reset-password', requireAgencyAdmin, async (req:
   }
 });
 
-app.patch('/api/agency/users/:id/status', requireAgencyAdmin, async (req: Request, res: Response) => {
+app.patch('/api/agency/users/:id/status', requireAgencyAdmin, requireModuleAccess('central'), async (req: Request, res: Response) => {
   const status = String(req.body.status || '').toLowerCase();
   if (!['active', 'suspended'].includes(status)) {
     return res.status(400).json({ success: false, error: 'Status must be active or suspended.' });
@@ -1411,11 +1590,13 @@ app.get('/api/orders', async (req: Request, res: Response) => {
         TO_CHAR(o.signature_date, 'YYYY-MM-DD') as "signatureDate",
         COALESCE(o.signature_time, '14:32') as "signatureTime",
         o.status,
+        COALESCE(o.print_status, 'Queued') as "printStatus",
+        COALESCE(o.physician_signature_received, false) as "physicianSignatureReceived",
         o.created_at as "createdAt"
       FROM orders o
     `;
     const params: any[] = [req.auth!.organizationId];
-    const conditions: string[] = ["(o.approval_status IS NULL OR o.approval_status = 'approved')"];
+    const conditions: string[] = [];
     conditions.push('o.organization_id = $1');
 
     if (patientId) {
@@ -1674,7 +1855,7 @@ app.get('/api/facilities', async (req: Request, res: Response) => {
         contact_person as "contactPerson", email, comments, status,
         created_at as "createdAt"
       FROM facilities
-      WHERE organization_id = $1 AND (approval_status IS NULL OR approval_status = 'approved')
+      WHERE organization_id = $1
       ORDER BY name ASC;
     `, [req.auth!.organizationId]);
     res.json(result.rows);
@@ -1687,10 +1868,12 @@ app.get('/api/facilities', async (req: Request, res: Response) => {
 app.post('/api/facilities', async (req: Request, res: Response) => {
   try {
     const { name, facilityType, addressLine1, addressLine2, city, state, zip, phone, fax, contactPerson, email, comments, status } = req.body;
-    if (!name || !addressLine1 || !city || !zip) {
-      return res.status(400).json({ error: 'Facility Name, Address, City, and Zip are required' });
-    }
     const orgId = req.auth!.organizationId;
+    if (!orgId) return res.status(400).json({ error: 'An agency is required to create a facility.' });
+    if (!String(name || '').trim()) return res.status(400).json({ error: 'Facility name is required.' });
+    const requiredFields = await getAgencyConfiguredRequiredFields(orgId, 'facility', ['address', 'city', 'zip']);
+    const values: Record<string, unknown> = { type: facilityType, address: addressLine1, city, state, zip, phone, fax, contactPerson, email, comments };
+    for (const field of requiredFields) if (!String(values[field] ?? '').trim()) return res.status(400).json({ error: `${field} is required by this agency’s facility creation settings.` });
 
     const insRes = await pool.query(`
       INSERT INTO facilities (
@@ -1743,6 +1926,16 @@ app.post('/api/facilities', async (req: Request, res: Response) => {
   }
 });
 
+app.put('/api/facilities/:id', async (req: Request, res: Response) => {
+  const b = req.body || {};
+  if (!String(b.name || '').trim() || !String(b.addressLine1 || '').trim() || !String(b.city || '').trim() || !String(b.zip || '').trim()) return res.status(400).json({ error: 'Facility Name, Address, City, and Zip are required.' });
+  try {
+    const result = await pool.query(`UPDATE facilities SET name=$1, facility_type=$2, address_line1=$3, address_line2=$4, city=$5, state=$6, zip=$7, phone=$8, fax=$9, contact_person=$10, email=$11, comments=$12, status=COALESCE($13,status) WHERE id::text=$14 AND organization_id=$15 RETURNING id, name, facility_type as "facilityType", address_line1 as "addressLine1", address_line2 as "addressLine2", city, state, zip, phone, fax, contact_person as "contactPerson", email, comments, status, created_at as "createdAt"`, [String(b.name).trim(), b.facilityType || 'Hospital', String(b.addressLine1).trim(), b.addressLine2 || '', String(b.city).trim(), String(b.state || ''), String(b.zip).trim(), b.phone || '', b.fax || '', b.contactPerson || '', b.email || '', b.comments || '', b.status || null, req.params.id, req.auth!.organizationId]);
+    if (!result.rows[0]) return res.status(404).json({ error: 'Facility not found in this agency.' });
+    return res.json(result.rows[0]);
+  } catch (err) { console.error('Error updating facility:', err); return res.status(500).json({ error: 'Failed to update facility.' }); }
+});
+
 // --- Physicians ---
 app.get('/api/physicians/npi/:npi', async (req: Request, res: Response) => {
   const npi = String(req.params.npi || '');
@@ -1773,11 +1966,11 @@ app.get('/api/physicians', async (req: Request, res: Response) => {
         credentials, npi, taxonomy_code as "taxonomyCode",
         medicaid_provider_id as "medicaidProviderId", pecos_status as "pecosStatus",
         address_line1 as "addressLine1", address_line2 as "addressLine2",
-        city, state, zip, phone, fax, email,
+        city, state, zip, middle_initial as "middleInitial", zip4, phone, fax, email,
         order_delivery_method as "orderDeliveryMethod", comments, status,
         created_at as "createdAt"
       FROM physicians
-      WHERE organization_id = $1 AND (approval_status IS NULL OR approval_status = 'approved')
+      WHERE organization_id = $1
       ORDER BY last_name ASC, first_name ASC;
     `, [req.auth!.organizationId]);
     res.json(result.rows);
@@ -1790,24 +1983,26 @@ app.get('/api/physicians', async (req: Request, res: Response) => {
 app.post('/api/physicians', async (req: Request, res: Response) => {
   try {
     const { firstName, lastName, credentials, npi, taxonomyCode, medicaidProviderId, pecosStatus, addressLine1, addressLine2, city, state, zip, phone, fax, email, orderDeliveryMethod, comments, status } = req.body;
-    if (!firstName || !lastName || !npi || !addressLine1 || !city || !zip || !phone) {
-      return res.status(400).json({ error: 'First Name, Last Name, NPI, Address, City, Zip, and Phone are required' });
-    }
     const orgId = req.auth!.organizationId;
+    if (!String(firstName || '').trim() || !String(lastName || '').trim()) return res.status(400).json({ error: 'First and last name are required.' });
+    const formConfig = await pool.query('SELECT configuration FROM agency_form_configurations WHERE organization_id=$1 AND entity_type=$2', [orgId, 'physician']);
+    const requiredFields: string[] = formConfig.rows[0]?.configuration?.requiredFields || ['npiNo', 'addressLine1', 'city', 'zip', 'phone'];
+    const values: Record<string, unknown> = { npiNo: npi, taxonomyCode, medicaidProviderId, addressLine1, addressLine2, city, state, zip, zip4: req.body.zip4, phone, orderDeliveryMethod, fax, email, comments, credentials, middleInitial: req.body.middleInitial };
+    for (const field of requiredFields) if (values[field] === undefined || values[field] === null || String(values[field]).trim() === '') return res.status(400).json({ error: `${field} is required by this agency’s physician creation settings.` });
 
     const insRes = await pool.query(`
       INSERT INTO physicians (
         organization_id, first_name, last_name, credentials, npi,
         taxonomy_code, medicaid_provider_id, pecos_status, address_line1, address_line2,
-        city, state, zip, phone, fax, email, order_delivery_method, comments, status, approval_status
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, 'pending_approval')
+        city, state, zip, phone, fax, email, order_delivery_method, comments, status, middle_initial, zip4, approval_status
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, 'pending_approval')
       RETURNING *
     `, [
       orgId, firstName.trim(), lastName.trim(), credentials || 'MD', npi.trim(),
       taxonomyCode || '', medicaidProviderId || '', pecosStatus || 'Verified',
       addressLine1.trim(), addressLine2 || '', city.trim(), state || 'MA', zip.trim(),
       phone.trim(), fax || '', email || '', orderDeliveryMethod || 'Fax Transmission',
-      comments || '', status || 'Active'
+      comments || '', status || 'Active', req.body.middleInitial || '', req.body.zip4 || ''
     ]);
     const row = insRes.rows[0];
 
@@ -1830,6 +2025,7 @@ app.post('/api/physicians', async (req: Request, res: Response) => {
       id: row.id,
       firstName: row.first_name,
       lastName: row.last_name,
+      middleInitial: row.middle_initial,
       fullName: `${row.first_name} ${row.last_name}, ${row.credentials}`,
       credentials: row.credentials,
       npi: row.npi,
@@ -1841,6 +2037,7 @@ app.post('/api/physicians', async (req: Request, res: Response) => {
       city: row.city,
       state: row.state,
       zip: row.zip,
+      zip4: row.zip4,
       phone: row.phone,
       fax: row.fax,
       email: row.email,
@@ -1855,6 +2052,16 @@ app.post('/api/physicians', async (req: Request, res: Response) => {
   }
 });
 
+app.put('/api/physicians/:id', async (req: Request, res: Response) => {
+  const b = req.body || {};
+  if (!String(b.firstName || '').trim() || !String(b.lastName || '').trim() || !/^\d{10}$/.test(String(b.npi || '')) || !String(b.addressLine1 || '').trim() || !String(b.city || '').trim() || !String(b.zip || '').trim() || !String(b.phone || '').trim()) return res.status(400).json({ error: 'First name, last name, valid NPI, address, city, zip, and phone are required.' });
+  try {
+    const result = await pool.query(`UPDATE physicians SET first_name=$1, last_name=$2, credentials=$3, npi=$4, taxonomy_code=$5, medicaid_provider_id=$6, pecos_status=$7, address_line1=$8, address_line2=$9, city=$10, state=$11, zip=$12, phone=$13, fax=$14, email=$15, order_delivery_method=$16, comments=$17, status=COALESCE($18,status) WHERE id::text=$19 AND organization_id=$20 RETURNING id, first_name as "firstName", last_name as "lastName", credentials, npi, taxonomy_code as "taxonomyCode", medicaid_provider_id as "medicaidProviderId", pecos_status as "pecosStatus", address_line1 as "addressLine1", address_line2 as "addressLine2", city, state, zip, phone, fax, email, order_delivery_method as "orderDeliveryMethod", comments, status, created_at as "createdAt"`, [String(b.firstName).trim(), String(b.lastName).trim(), b.credentials || 'MD', String(b.npi), b.taxonomyCode || '', b.medicaidProviderId || '', b.pecosStatus || 'Not Checked', String(b.addressLine1).trim(), b.addressLine2 || '', String(b.city).trim(), String(b.state || ''), String(b.zip).trim(), String(b.phone).trim(), b.fax || '', b.email || '', b.orderDeliveryMethod || 'Fax Transmission', b.comments || '', b.status || null, req.params.id, req.auth!.organizationId]);
+    if (!result.rows[0]) return res.status(404).json({ error: 'Physician not found in this agency.' });
+    return res.json(result.rows[0]);
+  } catch (err) { console.error('Error updating physician:', err); return res.status(500).json({ error: 'Failed to update physician.' }); }
+});
+
 // --- Insurance Payers ---
 app.get('/api/insurance-payers', async (req: Request, res: Response) => {
   try {
@@ -1865,7 +2072,7 @@ app.get('/api/insurance-payers', async (req: Request, res: Response) => {
         clearinghouse, billing_provider_id as "billingProviderId",
         address_line1 as "addressLine1", city, state, zip, phone, fax, email,
         contact_person as "contactPerson", requires_authorization as "requiresAuthorization",
-        notes, status, created_at as "createdAt"
+        notes, configuration, status, created_at as "createdAt"
       FROM insurance_payers
       WHERE organization_id = $1
       ORDER BY payer_name ASC;
@@ -1879,25 +2086,28 @@ app.get('/api/insurance-payers', async (req: Request, res: Response) => {
 
 app.post('/api/insurance-payers', async (req: Request, res: Response) => {
   try {
-    const { name, payerName, payerType, sourceOfPayment, clearinghouse, billingProviderId, addressLine1, city, state, zip, phone, fax, email, contactPerson, requiresAuthorization, notes, status } = req.body;
+    const { name, payerName, displayName, payerId, providerIdCode, payerType, sourceOfPayment, clearinghouse, billingProviderId, addressLine1, city, state, zip, phone, fax, email, contactPerson, requiresAuthorization, notes, status } = req.body;
     const resolvedName = (name || payerName || '').trim();
     if (!resolvedName) {
       return res.status(400).json({ error: 'Payer Name is required' });
     }
     const orgId = req.auth!.organizationId;
+    const payerRequiredFields = await getAgencyConfiguredRequiredFields(orgId || '', 'payer', ['name','payerId','providerIdCode']);
+    const payerValues: Record<string, unknown> = { name: resolvedName, displayName, payerId: payerId || billingProviderId, providerIdCode, payerType, sourceOfPayment, clearinghouse };
+    for (const field of payerRequiredFields) if (!String(payerValues[field] ?? '').trim()) return res.status(400).json({ error: `${field} is required by this agency’s payer creation settings.` });
 
     const insRes = await pool.query(`
       INSERT INTO insurance_payers (
         organization_id, payer_name, payer_type, source_of_payment, clearinghouse,
         billing_provider_id, address_line1, city, state, zip, phone, fax, email,
-        contact_person, requires_authorization, notes, status
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+        contact_person, requires_authorization, notes, configuration, status
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17::jsonb, $18)
       RETURNING *
     `, [
       orgId, resolvedName, payerType || 'Commercial / Private insurance', sourceOfPayment || '',
-      clearinghouse || 'Availity', billingProviderId || '', addressLine1 || '', city || '',
+      clearinghouse || 'Availity', billingProviderId || payerId || '', addressLine1 || '', city || '',
       state || 'MA', zip || '', phone || '', fax || '', email || '', contactPerson || '',
-      Boolean(requiresAuthorization), notes || '', status || 'Active'
+      Boolean(requiresAuthorization), notes || '', JSON.stringify({ ...(req.body.configuration || {}), displayName: displayName || '', providerIdCode: providerIdCode || '' }), status || 'Active'
     ]);
     const row = insRes.rows[0];
     res.status(201).json({
@@ -1917,6 +2127,7 @@ app.post('/api/insurance-payers', async (req: Request, res: Response) => {
       email: row.email,
       contactPerson: row.contact_person,
       requiresAuthorization: row.requires_authorization,
+      configuration: row.configuration || {},
       notes: row.notes,
       status: row.status,
       createdAt: row.created_at
@@ -1925,6 +2136,17 @@ app.post('/api/insurance-payers', async (req: Request, res: Response) => {
     console.error('Error creating insurance payer:', err);
     res.status(500).json({ error: 'Failed to create insurance payer' });
   }
+});
+
+app.put('/api/insurance-payers/:id', async (req: Request, res: Response) => {
+  const b = req.body || {};
+  const name = String(b.name || b.payerName || '').trim();
+  if (!name) return res.status(400).json({ error: 'Payer Name is required.' });
+  try {
+    const result = await pool.query(`UPDATE insurance_payers SET payer_name=$1, payer_type=$2, source_of_payment=COALESCE($3,source_of_payment), clearinghouse=$4, billing_provider_id=$5, address_line1=$6, city=$7, state=$8, zip=$9, phone=$10, fax=COALESCE($11,fax), email=COALESCE($12,email), contact_person=COALESCE($13,contact_person), requires_authorization=COALESCE($14,requires_authorization), notes=COALESCE($15,notes), configuration=$16::jsonb, status=COALESCE($17,status) WHERE id::text=$18 AND organization_id=$19 RETURNING id, payer_name as name, payer_name as "payerName", payer_type as "payerType", source_of_payment as "sourceOfPayment", clearinghouse, billing_provider_id as "billingProviderId", address_line1 as "addressLine1", city, state, zip, phone, fax, email, contact_person as "contactPerson", requires_authorization as "requiresAuthorization", notes, configuration, status, created_at as "createdAt"`, [name, b.payerType || 'Commercial / Private insurance', b.sourceOfPayment ?? null, b.clearinghouse || 'Availity', b.billingProviderId || '', b.addressLine1 || '', b.city || '', b.state || '', b.zip || '', b.phone || '', b.fax ?? null, b.email ?? null, b.contactPerson ?? null, typeof b.requiresAuthorization === 'boolean' ? b.requiresAuthorization : null, b.notes ?? null, JSON.stringify(b.configuration || {}), b.status || null, req.params.id, req.auth!.organizationId]);
+    if (!result.rows[0]) return res.status(404).json({ error: 'Payer not found in this agency.' });
+    return res.json(result.rows[0]);
+  } catch (err) { console.error('Error updating payer:', err); return res.status(500).json({ error: 'Failed to update payer.' }); }
 });
 
 // --- Pharmacies ---
@@ -1936,7 +2158,7 @@ app.get('/api/pharmacies', async (req: Request, res: Response) => {
         city, state, zip, phone, fax, contact_person as "contactPerson", email,
         comments, status, created_at as "createdAt"
       FROM pharmacies
-      WHERE organization_id = $1 AND (approval_status IS NULL OR approval_status = 'approved')
+      WHERE organization_id = $1
       ORDER BY name ASC;
     `, [req.auth!.organizationId]);
     res.json(result.rows);
@@ -1949,10 +2171,12 @@ app.get('/api/pharmacies', async (req: Request, res: Response) => {
 app.post('/api/pharmacies', async (req: Request, res: Response) => {
   try {
     const { name, addressLine1, addressLine2, city, state, zip, phone, fax, contactPerson, email, comments, status } = req.body;
-    if (!name || !addressLine1 || !city || !zip) {
-      return res.status(400).json({ error: 'Pharmacy Name, Address, City, and Zip are required' });
-    }
     const orgId = req.auth!.organizationId;
+    if (!orgId) return res.status(400).json({ error: 'An agency is required to create a pharmacy.' });
+    if (!String(name || '').trim()) return res.status(400).json({ error: 'Pharmacy name is required.' });
+    const requiredFields = await getAgencyConfiguredRequiredFields(orgId, 'pharmacy', ['address', 'city', 'zip']);
+    const values: Record<string, unknown> = { address: addressLine1, city, state, zip, phone, fax, contactPerson, email, comments };
+    for (const field of requiredFields) if (!String(values[field] ?? '').trim()) return res.status(400).json({ error: `${field} is required by this agency’s pharmacy creation settings.` });
 
     const insRes = await pool.query(`
       INSERT INTO pharmacies (
@@ -2002,6 +2226,16 @@ app.post('/api/pharmacies', async (req: Request, res: Response) => {
     console.error('Error creating pharmacy:', err);
     res.status(500).json({ error: 'Failed to create pharmacy' });
   }
+});
+
+app.put('/api/pharmacies/:id', async (req: Request, res: Response) => {
+  const b = req.body || {};
+  if (!String(b.name || '').trim() || !String(b.addressLine1 || '').trim() || !String(b.city || '').trim() || !String(b.zip || '').trim()) return res.status(400).json({ error: 'Pharmacy Name, Address, City, and Zip are required.' });
+  try {
+    const result = await pool.query(`UPDATE pharmacies SET name=$1, address_line1=$2, address_line2=$3, city=$4, state=$5, zip=$6, phone=$7, fax=$8, contact_person=$9, email=$10, comments=$11, status=$12 WHERE id::text=$13 AND organization_id=$14 RETURNING id, name, address_line1 as "addressLine1", address_line2 as "addressLine2", city, state, zip, phone, fax, contact_person as "contactPerson", email, comments, status, created_at as "createdAt"`, [String(b.name).trim(), String(b.addressLine1).trim(), b.addressLine2 || '', String(b.city).trim(), b.state || '', String(b.zip).trim(), b.phone || '', b.fax || '', b.contactPerson || '', b.email || '', b.comments || '', b.status || 'Active', req.params.id, req.auth!.organizationId]);
+    if (!result.rows[0]) return res.status(404).json({ error: 'Pharmacy not found in this agency.' });
+    return res.json(result.rows[0]);
+  } catch (err) { console.error('Error updating pharmacy:', err); return res.status(500).json({ error: 'Failed to update pharmacy.' }); }
 });
 
 // --- Infection Logs ---
@@ -2119,7 +2353,7 @@ app.post('/api/incident-logs', async (req: Request, res: Response) => {
     if (!patientId || !incidentType || !narrative || !reporterName) {
       return res.status(400).json({ error: 'Patient ID, Incident Type, Narrative, and Reporter Name are required' });
     }
-    const patRes = await pool.query('SELECT id, organization_id, first_name, last_name, mrn, attending_physician FROM patients WHERE (id::text = $1 OR mrn = $1) AND organization_id = $2 LIMIT 1', [patientId, req.auth!.organizationId]);
+    const patRes = await pool.query('SELECT id, organization_id, first_name, last_name, mrn, attending_physician, branch FROM patients WHERE (id::text = $1 OR mrn = $1) AND organization_id = $2 LIMIT 1', [patientId, req.auth!.organizationId]);
     if (patRes.rows.length === 0) return res.status(404).json({ error: 'Patient not found in this agency' });
     let resolvedPatientId = null;
     let resolvedMrn = '';
@@ -2255,6 +2489,24 @@ app.get('/api/orders', async (req: Request, res: Response) => {
     console.error('Error fetching orders:', err);
     res.status(500).json({ error: 'Failed to fetch orders' });
   }
+});
+
+app.patch('/api/orders/print-status', async (req: Request, res: Response) => {
+  const ids = Array.isArray(req.body.ids) ? req.body.ids.map((id: unknown) => String(id)).filter(Boolean) : [];
+  if (!ids.length || ids.length > 250) return res.status(400).json({ success: false, error: 'Choose between 1 and 250 orders to update.' });
+  try {
+    const result = await pool.query("UPDATE orders SET print_status='Printed' WHERE id::text = ANY($1::text[]) AND organization_id=$2 RETURNING id", [ids, req.auth!.organizationId]);
+    return res.json({ success: true, updated: result.rowCount || 0 });
+  } catch (error) { console.error('Failed to mark orders printed:', error); return res.status(500).json({ success: false, error: 'Failed to update the print queue.' }); }
+});
+
+app.patch('/api/orders/physician-signature-received', async (req: Request, res: Response) => {
+  const ids = Array.isArray(req.body.ids) ? req.body.ids.map((id: unknown) => String(id)).filter(Boolean) : [];
+  if (!ids.length || ids.length > 250) return res.status(400).json({ success: false, error: 'Choose between 1 and 250 orders to update.' });
+  try {
+    const result = await pool.query('UPDATE orders SET physician_signature_received=true, physician_signature_received_at=NOW() WHERE id::text=ANY($1::text[]) AND organization_id=$2 RETURNING id', [ids, req.auth!.organizationId]);
+    return res.json({ success: true, updated: result.rowCount || 0 });
+  } catch (error) { console.error('Failed to mark physician signatures received:', error); return res.status(500).json({ success: false, error: 'Failed to update physician signature status.' }); }
 });
 
 // POST /api/orders - Create new physician order
@@ -2503,7 +2755,7 @@ app.get('/api/facilities', async (req: Request, res: Response) => {
         contact_person as "contactPerson", email, comments, status,
         created_at as "createdAt"
       FROM facilities
-      WHERE organization_id = $1 AND (approval_status IS NULL OR approval_status = 'approved')
+      WHERE organization_id = $1
       ORDER BY name ASC;
     `, [req.auth!.organizationId]);
     res.json(result.rows);
@@ -2582,11 +2834,11 @@ app.get('/api/physicians', async (req: Request, res: Response) => {
         credentials, npi, taxonomy_code as "taxonomyCode",
         medicaid_provider_id as "medicaidProviderId", pecos_status as "pecosStatus",
         address_line1 as "addressLine1", address_line2 as "addressLine2",
-        city, state, zip, phone, fax, email,
+        city, state, zip, middle_initial as "middleInitial", zip4, phone, fax, email,
         order_delivery_method as "orderDeliveryMethod", comments, status,
         created_at as "createdAt"
       FROM physicians
-      WHERE organization_id = $1 AND (approval_status IS NULL OR approval_status = 'approved')
+      WHERE organization_id = $1
       ORDER BY last_name ASC, first_name ASC;
     `, [req.auth!.organizationId]);
     res.json(result.rows);
@@ -2745,7 +2997,7 @@ app.get('/api/pharmacies', async (req: Request, res: Response) => {
         city, state, zip, phone, fax, contact_person as "contactPerson", email,
         comments, status, created_at as "createdAt"
       FROM pharmacies
-      WHERE organization_id = $1 AND (approval_status IS NULL OR approval_status = 'approved')
+      WHERE organization_id = $1
       ORDER BY name ASC;
     `, [req.auth!.organizationId]);
     res.json(result.rows);
@@ -3056,12 +3308,14 @@ app.get('/api/patients', async (req: Request, res: Response) => {
         COALESCE(p.hospitalization_risk, false) as "hospitalizationRisk",
         COALESCE(p.infection_risk, false) as "infectionRisk",
         COALESCE(p.full_code, true) as "fullCode",
-        COALESCE(u.full_name, 'Unassigned') as "assignedNurseName"
+        COALESCE(c.name, u.full_name, 'Unassigned') as "assignedNurseName",
+        COALESCE(p.clinical_manager, '') as "clinicalManager",
+        COALESCE(p.case_manager, '') as "caseManager",
+        COALESCE(p.admission_details, '{}'::jsonb) as "admissionDetails"
       FROM patients p
       LEFT JOIN clinicians c ON p.assigned_clinician_id = c.id AND c.organization_id = p.organization_id
       LEFT JOIN users u ON c.user_id = u.id AND u.organization_id = p.organization_id
       WHERE p.organization_id = $1
-        AND (p.approval_status IS NULL OR p.approval_status = 'approved')
       ORDER BY 
         CASE WHEN p.mrn = '1061' THEN 0 ELSE 1 END,
         p.last_name, p.first_name;
@@ -3087,7 +3341,8 @@ app.get('/api/patients/:id/tasks', async (req: Request, res: Response) => {
         TO_CHAR(schedule_start, 'MM/DD/YYYY') as "scheduleStart",
         TO_CHAR(schedule_end, 'MM/DD/YYYY') as "scheduleEnd",
         assigned_to as "assignedTo",
-        COALESCE(comments, 'Not Available') as comments
+        COALESCE(comments, 'Not Available') as comments,
+        COALESCE(task_details, '{}'::jsonb) as details
       FROM patient_tasks t
       WHERE t.patient_id = $1
         AND t.organization_id = $2
@@ -3113,6 +3368,51 @@ app.post('/api/patients', async (req: Request, res: Response) => {
       : (data.serviceLine || '').toLowerCase().includes('hospice')
         ? 'hospice'
         : 'home_health';
+    const branchName = String(data.branch || '').trim();
+    if (!branchName) return res.status(400).json({ error: 'Select a branch for this patient.' });
+    const branchResult = await pool.query('SELECT name FROM agency_branches WHERE organization_id=$1 AND is_active=true AND LOWER(name)=LOWER($2) LIMIT 1', [orgId, branchName]);
+    if (!branchResult.rows[0]) return res.status(400).json({ error: 'Select an active branch belonging to this agency.' });
+    const patientFormConfig = await pool.query('SELECT configuration FROM agency_form_configurations WHERE organization_id=$1 AND entity_type=$2', [orgId, 'patient']);
+    const configuredRequired = patientFormConfig.rows[0]?.configuration?.requiredFields;
+    if (Array.isArray(configuredRequired)) {
+      const fieldValues: Record<string, unknown> = {
+        firstName: data.firstName, lastName: data.lastName, sex: data.gender, dob: data.dob,
+        middleInitial: data.admissionDetails?.middleInitial, ssn: data.admissionDetails?.ssn,
+        maritalStatus: data.admissionDetails?.maritalStatus, mobile: data.phone,
+        alternatePhone: data.altPhone || data.secondaryPhone, email: data.email,
+        clinicalManager: data.clinicalManager, caseManager: data.caseManager,
+        assignedClinician: data.assignedClinician, mrn, defaultServiceLocation: data.admissionDetails?.defaultServiceLocation,
+      };
+      for (const field of configuredRequired) {
+        if (field === 'ssn' && data.admissionDetails?.ssnUnknown === true) continue;
+        const value = fieldValues[field];
+        if (value === undefined || value === null || String(value).trim() === '') return res.status(400).json({ error: `${field} is required by this agency’s patient admission settings.` });
+      }
+    }
+
+    const resolveRosterAssignment = async (field: string) => {
+      const requested = String(data[field] || '').trim();
+      if (!requested) return null;
+      const found = await pool.query(`
+        SELECT id, name, credentials FROM clinicians
+        WHERE organization_id = $1 AND status = 'active'
+          AND (name || CASE WHEN COALESCE(credentials, '') = '' THEN '' ELSE ' · ' || credentials END) = $2
+        LIMIT 1
+      `, [orgId, requested]);
+      return found.rows[0] || null;
+    };
+    const [clinicalManager, caseManager, assignedClinician] = await Promise.all([
+      resolveRosterAssignment('clinicalManager'),
+      resolveRosterAssignment('caseManager'),
+      resolveRosterAssignment('assignedClinician'),
+    ]);
+    for (const [field, requested, resolved] of [
+      ['Clinical Manager', data.clinicalManager, clinicalManager],
+      ['Case Manager', data.caseManager, caseManager],
+      ['Assigned Clinician', data.assignedClinician, assignedClinician],
+    ] as const) {
+      if (requested && !resolved) return res.status(400).json({ error: `${field} must be selected from this agency’s active clinical roster.` });
+    }
 
     const insertRes = await pool.query(`
       INSERT INTO patients (
@@ -3120,7 +3420,8 @@ app.post('/api/patients', async (req: Request, res: Response) => {
         primary_diagnosis, phone, secondary_phone, email, address_street, address_city,
         address_state, address_zip, episode_start, episode_end, start_of_care_date,
         attending_physician, insurance_name, policy_number, primary_contact, secondary_contact,
-        fall_risk, hospitalization_risk, infection_risk, full_code, approval_status
+        fall_risk, hospitalization_risk, infection_risk, full_code, clinical_manager, case_manager,
+        assigned_clinician_id, admission_details, branch, approval_status
       ) VALUES (
         $1, $2, $3, $4, $5::date, $6, $7, 'pending_approval',
         $8, $9, $10, $11, $12, $13,
@@ -3128,7 +3429,7 @@ app.post('/api/patients', async (req: Request, res: Response) => {
         $17::date,
         $18::date,
         $19, $20, $21, $22, $23,
-        $24, $25, $26, $27, 'pending_approval'
+        $24, $25, $26, $27, $28, $29, $30, $31::jsonb, $32, 'pending_approval'
       ) RETURNING *;
     `, [
       orgId,
@@ -3157,7 +3458,12 @@ app.post('/api/patients', async (req: Request, res: Response) => {
       data.fallRisk ?? false,
       data.hospitalizationRisk ?? false,
       data.infectionRisk ?? false,
-      data.fullCode ?? true
+      data.fullCode ?? true,
+      clinicalManager ? `${clinicalManager.name}${clinicalManager.credentials ? ` · ${clinicalManager.credentials}` : ''}` : null,
+      caseManager ? `${caseManager.name}${caseManager.credentials ? ` · ${caseManager.credentials}` : ''}` : null,
+      assignedClinician?.id || null,
+      JSON.stringify(data.admissionDetails || {}),
+      branchResult.rows[0].name
     ]);
 
     const p = insertRes.rows[0];
@@ -3215,6 +3521,11 @@ app.post('/api/patients', async (req: Request, res: Response) => {
       attendingPhysician: p.attending_physician,
       insuranceName: p.insurance_name,
       policyNumber: p.policy_number,
+      clinicalManager: p.clinical_manager || '',
+      caseManager: p.case_manager || '',
+      assignedClinicianId: p.assigned_clinician_id || null,
+      branch: p.branch || branchResult.rows[0].name,
+      admissionDetails: p.admission_details || {},
       primaryContact: p.primary_contact,
       secondaryContact: p.secondary_contact,
       fallRisk: p.fall_risk,
@@ -3275,15 +3586,46 @@ app.post('/api/patients/:patientId/tasks', async (req: Request, res: Response) =
 });
 
 // DELETE /api/patients/:patientId/tasks/:taskId - Delete a chart task
+app.put('/api/patients/:patientId/tasks/:taskId', async (req: Request, res: Response) => {
+  const body = req.body || {};
+  const parseDate = (value: unknown): string | null => {
+    if (typeof value !== 'string' || !value.trim()) return null;
+    const raw = value.trim();
+    const us = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (us) return `${us[3]}-${us[1].padStart(2, '0')}-${us[2].padStart(2, '0')}`;
+    return /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : null;
+  };
+  const scheduleStart = parseDate(body.scheduleStart);
+  const scheduleEnd = parseDate(body.scheduleEnd);
+  if (body.scheduleStart && !scheduleStart || body.scheduleEnd && !scheduleEnd) return res.status(400).json({ success: false, error: 'Schedule dates must be valid dates.' });
+  try {
+    const result = await pool.query(`
+      UPDATE patient_tasks t SET
+        task_name=COALESCE($4, t.task_name), status=COALESCE($5, t.status),
+        schedule_start=COALESCE($6::date, t.schedule_start), schedule_end=COALESCE($7::date, t.schedule_end),
+        assigned_to=COALESCE($8, t.assigned_to), comments=COALESCE($9, t.comments), task_details=COALESCE($10::jsonb, t.task_details)
+      WHERE t.id::text=$1 AND t.patient_id=$2 AND t.organization_id=$3
+        AND EXISTS (SELECT 1 FROM patients p WHERE p.id::text=t.patient_id AND p.organization_id=$3)
+      RETURNING t.id, t.patient_id as "patientId", t.task_name as task, t.discipline, t.status,
+        TO_CHAR(t.schedule_start, 'MM/DD/YYYY') as "scheduleStart", TO_CHAR(t.schedule_end, 'MM/DD/YYYY') as "scheduleEnd",
+        t.assigned_to as "assignedTo", COALESCE(t.comments, '') as comments, COALESCE(t.task_details, '{}'::jsonb) as details
+    `, [req.params.taskId, req.params.patientId, req.auth!.organizationId, typeof body.task === 'string' ? body.task.trim() : null, typeof body.status === 'string' ? body.status : null, scheduleStart, scheduleEnd, typeof body.assignedTo === 'string' ? body.assignedTo : null, typeof body.comments === 'string' ? body.comments : null, JSON.stringify(body.details || body)]);
+    if (!result.rows[0]) return res.status(404).json({ success: false, error: 'Task not found for this agency patient.' });
+    return res.json({ success: true, task: result.rows[0] });
+  } catch (error) { console.error('Failed to update patient task:', error); return res.status(500).json({ success: false, error: 'Failed to update patient task.' }); }
+});
+
 app.delete('/api/patients/:patientId/tasks/:taskId', async (req: Request, res: Response) => {
   try {
     const { patientId, taskId } = req.params;
-    await pool.query(
+    const result = await pool.query(
       `DELETE FROM patient_tasks t
        WHERE t.id = $1 AND t.patient_id = $2 AND t.organization_id = $3
+         AND LOWER(TRIM(COALESCE(t.status, ''))) IN ('not yet due', 'not yet started', 'overdue')
          AND EXISTS (SELECT 1 FROM patients p WHERE p.id::text = t.patient_id AND p.organization_id = $3)`,
       [taskId, patientId, req.auth!.organizationId]
     );
+    if (!result.rowCount) return res.status(409).json({ success: false, error: 'Only not-yet-due, not-yet-started, or overdue tasks can be deleted.' });
     res.json({ success: true, taskId });
   } catch (err: any) {
     console.error('Error deleting task:', err);
@@ -4116,6 +4458,10 @@ app.post('/api/schedule/visits', async (req: Request, res: Response) => {
     const address = data.address || '';
     const notes = data.notes || '';
 
+    const configuredRequired = await getAgencyConfiguredRequiredFields(req.auth!.organizationId || '', 'schedule', ['patient','clinician','date']);
+    const configuredValues: Record<string, unknown> = { patient: data.patientId || patientName, clinician: employeeId, title: data.title, date: scheduledDate, time: timeSlot, visitType, notes };
+    for (const field of configuredRequired) if (!String(configuredValues[field] ?? '').trim()) return res.status(400).json({ error: `${field} is required by this agency’s schedule settings.` });
+
     if (!employeeId || !scheduledDate || !timeSlot || !patientName) {
       return res.status(400).json({ error: 'Please select all required fields: Clinician, Patient, Date, and Time Slot.' });
     }
@@ -4125,11 +4471,11 @@ app.post('/api/schedule/visits', async (req: Request, res: Response) => {
       SELECT v.id, v.patient_name, v.time_slot, c.name as clinician_name
       FROM visits v
       LEFT JOIN clinicians c ON v.clinician_id = c.id
-      WHERE v.clinician_id = $1
+      WHERE v.clinician_id = $1 AND v.organization_id = $4
         AND (v.scheduled_date = $2::date OR v.scheduled_start::date = $2::date)
         AND LOWER(TRIM(v.time_slot)) = LOWER(TRIM($3))
         AND v.status NOT IN ('cancelled', 'unassigned');
-    `, [employeeId, scheduledDate, timeSlot]);
+    `, [employeeId, scheduledDate, timeSlot, req.auth!.organizationId]);
 
     if (conflictRes.rows.length > 0) {
       const conflict = conflictRes.rows[0];
@@ -5671,9 +6017,13 @@ app.post('/api/reports/center/reports', async (req: Request, res: Response) => {
     const { name, categoryName, description, file } = req.body || {};
     const reportName = String(name || '').trim();
     const category = String(categoryName || '').trim();
-    if (!reportName || !category || !file?.name || !file?.base64) {
-      return res.status(400).json({ error: 'Report name, category, and an attached file are required' });
+    const requiredReportFields = await getAgencyConfiguredRequiredFields(req.auth!.organizationId || '', 'report', ['name','categoryName','file']);
+    if (requiredReportFields.includes('description') && !String(description || '').trim()) return res.status(400).json({ error: 'Description is required by this agency’s report creation settings.' });
+    if ((requiredReportFields.includes('name') && !reportName) || (requiredReportFields.includes('categoryName') && !category) || !file?.name || !file?.base64) {
+      return res.status(400).json({ error: 'Complete the required report fields and attach a report file.' });
     }
+    const savedReportName = reportName || 'Untitled Report';
+    const savedCategory = category || 'General';
     const allowedExtensions = new Set(['pdf', 'csv', 'xls', 'xlsx', 'doc', 'docx']);
     const extension = path.extname(String(file.name)).slice(1).toLowerCase();
     if (!allowedExtensions.has(extension)) {
@@ -5696,7 +6046,7 @@ app.post('/api/reports/center/reports', async (req: Request, res: Response) => {
       RETURNING id, report_name as name, category_name as "categoryName", file_name as "fileName",
         file_format as "fileFormat", file_size_bytes as "fileSizeBytes", description,
         TO_CHAR(completed_at, 'YYYY-MM-DD HH12:MI AM') as "generatedAt"
-    `, [req.auth!.organizationId, reportName, category, path.basename(String(file.name)), fileBuffer, extension.toUpperCase(), fileBuffer.length, userRes.rows[0].full_name, req.auth!.id, String(description || '').trim()]);
+    `, [req.auth!.organizationId, savedReportName, savedCategory, path.basename(String(file.name)), fileBuffer, extension.toUpperCase(), fileBuffer.length, userRes.rows[0].full_name, req.auth!.id, String(description || '').trim()]);
     res.status(201).json({ success: true, report: result.rows[0] });
   } catch (err: any) {
     console.error('Error adding report to agency catalog:', err);
@@ -6632,6 +6982,8 @@ app.post('/api/reports/generate', async (req: Request, res: Response) => {
 // ============================================================================
 
 // 1. Get all Conversations (with participants, last message, unread count)
+app.use('/api/connect', requireModuleAccess('connect'));
+
 app.get('/api/connect/conversations', async (_req: Request, res: Response) => {
   try {
     const convRes = await pool.query(`
@@ -6708,6 +7060,10 @@ app.get('/api/connect/conversations', async (_req: Request, res: Response) => {
 app.post('/api/connect/conversations', async (req: Request, res: Response) => {
   try {
     const { type, title, subtitle, patientId, patientName, participants, initialMessage } = req.body;
+    const configuredRequired = await getAgencyConfiguredRequiredFields(req.auth!.organizationId || '', 'conversation', []);
+    const configuredValues: Record<string, unknown> = { subject: title, participants: Array.isArray(participants) && participants.length ? participants : '', message: initialMessage };
+    for (const field of configuredRequired) if (!String(configuredValues[field] ?? '').trim()) return res.status(400).json({ error: `${field} is required by this agency’s conversation settings.` });
+    const conversationTitle = String(title || '').trim() || 'New Conversation';
     const conversationId = `conv-${Date.now()}`;
 
     if (patientId) {
@@ -6719,7 +7075,7 @@ app.post('/api/connect/conversations', async (req: Request, res: Response) => {
       INSERT INTO conversations (id, organization_id, type, title, subtitle, patient_id, patient_name, service_line, is_pinned, is_urgent)
       VALUES ($1, $2, $3, $4, $5, $6, $7, 'home_health', false, false)
       RETURNING *;
-    `, [conversationId, req.auth!.organizationId, type || 'direct', title, subtitle || '', patientId || null, patientName || null]);
+    `, [conversationId, req.auth!.organizationId, type || 'direct', conversationTitle, subtitle || '', patientId || null, patientName || null]);
 
     const createdConv = convResult.rows[0];
 
@@ -7056,8 +7412,9 @@ app.get('/api/planner/itinerary', async (req: Request, res: Response) => {
       LEFT JOIN clinicians c ON v.clinician_id::text = c.id::text
       LEFT JOIN patients p ON v.patient_id::text = p.id::text
       WHERE (v.scheduled_date = $1::date OR v.scheduled_start::date = $1::date)
+        AND v.organization_id = $2
       ORDER BY v.scheduled_start ASC, v.time_slot ASC;
-    `, [dateParam]);
+    `, [dateParam, req.auth!.organizationId]);
 
     res.json(result.rows);
   } catch (err: any) {
@@ -7409,8 +7766,10 @@ async function initCoreTables() {
       schedule_end DATE DEFAULT CURRENT_DATE,
       assigned_to VARCHAR(255) DEFAULT 'Unassigned Clinician',
       comments TEXT DEFAULT 'Not Available',
+      task_details JSONB NOT NULL DEFAULT '{}'::jsonb,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     );
+    ALTER TABLE patient_tasks ADD COLUMN IF NOT EXISTS task_details JSONB NOT NULL DEFAULT '{}'::jsonb;
   `);
 
   // Step 2: Backfill clinician names from users
@@ -7522,6 +7881,78 @@ async function initCoreTables() {
     ALTER TABLE patients ALTER COLUMN gender DROP NOT NULL;
 
 
+  `);
+
+  await runStep('Ensure patient admission assignments and details', `
+    ALTER TABLE patients ADD COLUMN IF NOT EXISTS clinical_manager VARCHAR(255);
+    ALTER TABLE patients ADD COLUMN IF NOT EXISTS case_manager VARCHAR(255);
+    ALTER TABLE patients ADD COLUMN IF NOT EXISTS admission_details JSONB NOT NULL DEFAULT '{}'::jsonb;
+    ALTER TABLE patients ADD COLUMN IF NOT EXISTS assigned_clinician_id UUID REFERENCES clinicians(id) ON DELETE SET NULL;
+  `);
+  await runStep('Ensure physician optional creation fields', `
+    ALTER TABLE physicians ADD COLUMN IF NOT EXISTS middle_initial VARCHAR(2);
+    ALTER TABLE physicians ADD COLUMN IF NOT EXISTS zip4 VARCHAR(4);
+  `);
+
+  await runStep('Ensure payer configuration storage', `
+    ALTER TABLE insurance_payers ADD COLUMN IF NOT EXISTS configuration JSONB NOT NULL DEFAULT '{}'::jsonb;
+  `);
+  await runStep('Ensure order print queue status', `
+    ALTER TABLE orders ADD COLUMN IF NOT EXISTS print_status VARCHAR(30) NOT NULL DEFAULT 'Queued';
+    ALTER TABLE orders ADD COLUMN IF NOT EXISTS physician_signature_received BOOLEAN NOT NULL DEFAULT false;
+    ALTER TABLE orders ADD COLUMN IF NOT EXISTS physician_signature_received_at TIMESTAMPTZ;
+  `);
+
+  await runStep('Ensure agency branch directory', `
+    CREATE TABLE IF NOT EXISTS agency_branches (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+      name VARCHAR(150) NOT NULL,
+      code VARCHAR(30) NOT NULL,
+      address TEXT,
+      phone VARCHAR(50),
+      is_active BOOLEAN NOT NULL DEFAULT true,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE (organization_id, name),
+      UNIQUE (organization_id, code)
+    );
+    CREATE INDEX IF NOT EXISTS idx_agency_branches_org ON agency_branches(organization_id, is_active);
+    INSERT INTO agency_branches (organization_id, name, code)
+    SELECT DISTINCT source.organization_id, source.branch,
+           LEFT(UPPER(REGEXP_REPLACE(source.branch, '[^A-Za-z0-9_-]', '', 'g')), 20) || '_' || UPPER(SUBSTRING(MD5(source.branch) FROM 1 FOR 6))
+    FROM (
+      SELECT organization_id, NULLIF(BTRIM(branch), '') AS branch FROM patients
+      UNION
+      SELECT organization_id, NULLIF(BTRIM(branch), '') AS branch FROM clinicians
+      UNION
+      SELECT organization_id, NULLIF(BTRIM(branch), '') AS branch FROM intake_referrals
+    ) source
+    WHERE source.branch IS NOT NULL
+    ON CONFLICT (organization_id, name) DO NOTHING;
+  `);
+
+  await runStep('Ensure agency catalog records', `
+    CREATE TABLE IF NOT EXISTS agency_catalog_records (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+      patient_id UUID REFERENCES patients(id) ON DELETE CASCADE,
+      record_type VARCHAR(40) NOT NULL,
+      name VARCHAR(255) NOT NULL,
+      status VARCHAR(40) NOT NULL DEFAULT 'Active',
+      data JSONB NOT NULL DEFAULT '{}'::jsonb,
+      created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS agency_form_configurations (
+      organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+      entity_type TEXT NOT NULL,
+      configuration JSONB NOT NULL DEFAULT '{"hiddenFields":[],"requiredFields":[]}'::jsonb,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (organization_id, entity_type)
+    );
+    CREATE INDEX IF NOT EXISTS idx_agency_catalog_owner_type ON agency_catalog_records(organization_id, record_type, patient_id);
   `);
 
   try {
@@ -7756,6 +8187,21 @@ app.delete('/api/inpatient-holds/:id', async (req: Request, res: Response) => {
     console.error('Error deleting inpatient hold:', err);
     res.status(500).json({ error: 'Failed to delete inpatient hold' });
   }
+});
+
+app.put('/api/patients/:id', async (req: Request, res: Response) => {
+  const b = req.body || {};
+  if (!String(b.firstName || '').trim() || !String(b.lastName || '').trim()) return res.status(400).json({ error: 'Patient first and last name are required.' });
+  try {
+    const branchName = typeof b.branch === 'string' ? b.branch.trim() : '';
+    if (branchName) {
+      const branch = await pool.query('SELECT name FROM agency_branches WHERE organization_id=$1 AND is_active=true AND LOWER(name)=LOWER($2) LIMIT 1', [req.auth!.organizationId, branchName]);
+      if (!branch.rows[0]) return res.status(400).json({ error: 'Select an active branch belonging to this agency.' });
+    }
+    const result = await pool.query(`UPDATE patients SET first_name=$1, last_name=$2, gender=$3, dob=$4::date, phone=$5, secondary_phone=$6, address_street=$7, address_city=$8, address_state=$9, address_zip=$10, insurance_name=$11, policy_number=$12, attending_physician=$13, primary_contact=$14, secondary_contact=$15, clinical_manager=$16, case_manager=$17, fall_risk=$18, hospitalization_risk=$19, infection_risk=$20, full_code=$21, admission_details=COALESCE($22::jsonb, admission_details), branch=COALESCE($23, branch) WHERE (id::text=$24 OR mrn=$24) AND organization_id=$25 RETURNING id, mrn, first_name as "firstName", last_name as "lastName", dob, gender, phone, secondary_phone as "secondaryPhone", address_street as street, address_city as city, address_state as state, address_zip as "zipCode", insurance_name as "insuranceName", policy_number as "policyNumber", attending_physician as "attendingPhysician", primary_contact as "primaryContact", secondary_contact as "secondaryContact", clinical_manager as "clinicalManager", case_manager as "caseManager", branch, fall_risk as "fallRisk", hospitalization_risk as "hospitalizationRisk", infection_risk as "infectionRisk", full_code as "fullCode", admission_details as "admissionDetails"`, [String(b.firstName).trim(), String(b.lastName).trim(), b.gender || 'other', b.dob || null, b.phone || '', b.secondaryPhone || null, b.street || b.addressLine1 || '', b.city || '', b.state || '', b.zipCode || '', b.insuranceName || b.insurance || '', b.policyNumber || '', b.attendingPhysician || '', b.primaryContact || '', b.secondaryContact || '', b.clinicalManager || null, b.caseManager || null, Boolean(b.fallRisk), Boolean(b.hospitalizationRisk), Boolean(b.infectionRisk), b.fullCode !== false, b.admissionDetails ? JSON.stringify(b.admissionDetails) : null, branchName || null, req.params.id, req.auth!.organizationId]);
+    if (!result.rows[0]) return res.status(404).json({ error: 'Patient not found in this agency.' });
+    return res.json(result.rows[0]);
+  } catch (error) { console.error('Failed to update agency patient:', error); return res.status(500).json({ error: 'Failed to update patient.' }); }
 });
 
 // PATCH /api/patients/:id/status - Update patient admission status (admit, non-admit, restore, delete)

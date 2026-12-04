@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   ArrowLeft,
   Search,
@@ -16,6 +16,7 @@ import {
   FileText,
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { api } from '../../services/api';
 
 interface NonAdmitReasonsViewProps {
   onBack: () => void;
@@ -50,6 +51,14 @@ export const NonAdmitReasonsView: React.FC<NonAdmitReasonsViewProps> = ({ onBack
   const [newModalOpen, setNewModalOpen] = useState(false);
   const [newReasonText, setNewReasonText] = useState('');
 
+  const loadReasons = useCallback(async () => {
+    try {
+      const records = await api.getAgencyCatalogRecords('non_admit_reason');
+      setReasonList(records.map(record => ({ id: record.id, reason: record.name, status: record.status === 'Inactive' ? 'Inactive' : 'Active', created: new Date(record.createdAt).toLocaleDateString(), modified: new Date(record.updatedAt).toLocaleDateString() })));
+    } catch (error) { showToast(error instanceof Error ? error.message : 'Could not load non-admit reasons.'); }
+  }, []);
+  useEffect(() => { void loadReasons(); }, [loadReasons]);
+
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3000);
@@ -65,7 +74,7 @@ export const NonAdmitReasonsView: React.FC<NonAdmitReasonsViewProps> = ({ onBack
     });
   }, [reasonList, selectedStatus, searchQuery]);
 
-  const totalResults = 20; // 20 total results per screenshot
+  const totalResults = reasonList.length;
   const totalPages = Math.ceil(totalResults / pageSize);
   const paginatedReasons = filteredReasons.slice(
     (currentPage - 1) * pageSize,
@@ -77,21 +86,15 @@ export const NonAdmitReasonsView: React.FC<NonAdmitReasonsViewProps> = ({ onBack
     setLogModalOpen(true);
   };
 
-  const handleAddReason = (e: React.FormEvent) => {
+  const handleAddReason = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newReasonText.trim()) return;
-    const today = new Date().toLocaleDateString('en-US');
-    const created: NonAdmitReasonItem = {
-      id: `nar-${Date.now()}`,
-      reason: newReasonText.trim(),
-      created: today,
-      modified: today,
-      status: 'Active',
-    };
-    setReasonList([created, ...reasonList]);
+    const reason = newReasonText.trim();
+    try { await api.createAgencyCatalogRecord('non_admit_reason', { name: reason, status: 'Active' }); await loadReasons(); }
+    catch (error) { showToast(error instanceof Error ? error.message : 'Could not add non-admit reason.'); return; }
     setNewReasonText('');
     setNewModalOpen(false);
-    showToast(`Added non-admit reason: ${created.reason}`);
+    showToast(`Added non-admit reason: ${reason}`);
   };
 
   const handleExportToExcel = () => {

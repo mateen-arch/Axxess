@@ -20,6 +20,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { useAgencyCreationFields } from '../../hooks/useAgencyCreationFields';
 import type { InsurancePayer } from '../../types';
 
 interface CreateInsurancePayerPageProps {
@@ -218,29 +219,30 @@ export const CreateInsurancePayerPage: React.FC<CreateInsurancePayerPageProps> =
   onPayerCreated,
 }) => {
   const { organization, addInsurancePayer } = useHealthcare();
+  const { isVisible, isRequired } = useAgencyCreationFields('payer', ['name','payerId','providerIdCode']);
 
   // Active Section
   const [activeSection, setActiveSection] = useState<SectionKey>('payer_details');
 
   // STEP 1: Contract Details
   const [hasContract, setHasContract] = useState<'Yes' | 'No'>('Yes');
-  const [contractEffectiveDate, setContractEffectiveDate] = useState<string>('2026-01-01');
-  const [contractExpirationDate, setContractExpirationDate] = useState<string>('2027-12-31');
-  const [contractDocsCount, setContractDocsCount] = useState<number>(1);
+  const [contractEffectiveDate, setContractEffectiveDate] = useState<string>('');
+  const [contractExpirationDate, setContractExpirationDate] = useState<string>('');
+  const [contractDocsCount, setContractDocsCount] = useState<number>(0);
   const [additionalDocsCount, setAdditionalDocsCount] = useState<number>(0);
 
   // Account Manager
-  const [accountManagerFirstName, setAccountManagerFirstName] = useState<string>('Cynthia');
-  const [accountManagerLastName, setAccountManagerLastName] = useState<string>('Holloway');
-  const [accountManagerPhone1, setAccountManagerPhone1] = useState<string>('800');
-  const [accountManagerPhone2, setAccountManagerPhone2] = useState<string>('555');
-  const [accountManagerPhone3, setAccountManagerPhone3] = useState<string>('0190');
-  const [accountManagerEmail, setAccountManagerEmail] = useState<string>('c.holloway@medicare-partner.com');
+  const [accountManagerFirstName, setAccountManagerFirstName] = useState<string>('');
+  const [accountManagerLastName, setAccountManagerLastName] = useState<string>('');
+  const [accountManagerPhone1, setAccountManagerPhone1] = useState<string>('');
+  const [accountManagerPhone2, setAccountManagerPhone2] = useState<string>('');
+  const [accountManagerPhone3, setAccountManagerPhone3] = useState<string>('');
+  const [accountManagerEmail, setAccountManagerEmail] = useState<string>('');
 
   // Insurance / Payer Details
   const [clearinghouse, setClearinghouse] = useState<string>('Availity');
-  const [payerName, setPayerName] = useState<string>('Medicare Part A (Traditional Fee-For-Service)');
-  const [displayName, setDisplayName] = useState<string>('Medicare A');
+  const [payerName, setPayerName] = useState<string>('');
+  const [displayName, setDisplayName] = useState<string>('');
   const [payerType, setPayerType] = useState<string>('Traditional Medicare (Part A)');
   const [sourceOfPayment, setSourceOfPayment] = useState<string>('MA - Medicare Part A');
   const [workWeekBegins, setWorkWeekBegins] = useState<'Sunday' | 'Monday'>('Sunday');
@@ -248,11 +250,11 @@ export const CreateInsurancePayerPage: React.FC<CreateInsurancePayerPageProps> =
   const [visitAuthRequired, setVisitAuthRequired] = useState<'Yes' | 'No'>('No');
 
   // Identifiers
-  const [payerId, setPayerId] = useState<string>('CMS-MED-001');
-  const [providerIdCode, setProviderIdCode] = useState<string>('1487920194');
+  const [payerId, setPayerId] = useState<string>('');
+  const [providerIdCode, setProviderIdCode] = useState<string>('');
   const [otherProviderId, setOtherProviderId] = useState<string>('');
-  const [providerSubscriberId, setProviderSubscriberId] = useState<string>('SUB-982103');
-  const [submitterId, setSubmitterId] = useState<string>('SUBMIT-AXX-01');
+  const [providerSubscriberId, setProviderSubscriberId] = useState<string>('');
+  const [submitterId, setSubmitterId] = useState<string>('');
   const [timelyFilingDays, setTimelyFilingDays] = useState<string>('365');
   const [autoBillingLookBackDays, setAutoBillingLookBackDays] = useState<string>('60');
 
@@ -348,7 +350,7 @@ export const CreateInsurancePayerPage: React.FC<CreateInsurancePayerPageProps> =
 
   // Validation
   const isSection1Complete = Boolean(
-    payerName.trim() && displayName.trim() && payerId.trim() && providerIdCode.trim()
+    payerName.trim() && (!isVisible('displayName') || !isRequired('displayName') || displayName.trim()) && (!isVisible('payerId') || !isRequired('payerId') || payerId.trim()) && (!isVisible('providerIdCode') || !isRequired('providerIdCode') || providerIdCode.trim())
   );
   const isSection2Complete = Boolean(addressFormat && dateFormat && nameFormat);
   const isSection3Complete = feeRates.length > 0;
@@ -366,7 +368,7 @@ export const CreateInsurancePayerPage: React.FC<CreateInsurancePayerPageProps> =
     );
   };
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     if (!isSection1Complete || !isSection2Complete) {
       setShowErrors(true);
       setActiveSection('payer_details');
@@ -376,14 +378,12 @@ export const CreateInsurancePayerPage: React.FC<CreateInsurancePayerPageProps> =
     const newPayer: InsurancePayer = {
       id: `payer-${Date.now()}`,
       payerName: payerName.trim(),
+      displayName: displayName.trim(),
       payerType,
       payerId: payerId.trim(),
-      addressLine1: 'PO Box 6744',
-      city: 'Lawrence',
-      state: 'KS',
-      zip: '66044',
-      phone: `(${accountManagerPhone1}) ${accountManagerPhone2}-${accountManagerPhone3}`,
-      contactName: `${accountManagerFirstName} ${accountManagerLastName}`,
+      providerIdCode: providerIdCode.trim(),
+      addressLine1: '', city: '', state: '', zip: '', phone: '',
+      contactName: [accountManagerFirstName, accountManagerLastName].filter(Boolean).join(' '),
       status: 'Active',
       createdAt: new Date().toISOString(),
       billingInfo: {
@@ -438,9 +438,15 @@ export const CreateInsurancePayerPage: React.FC<CreateInsurancePayerPageProps> =
         codeField81c: '',
         codeField81d: '',
       },
-    };
+    } as InsurancePayer;
 
-    addInsurancePayer(newPayer);
+    try {
+      await addInsurancePayer(newPayer);
+    } catch (error: any) {
+      setShowErrors(true);
+      console.error('Failed to save insurance payer:', error);
+      return;
+    }
     setIsSuccess(true);
     setTimeout(() => {
       onPayerCreated?.();
@@ -789,7 +795,7 @@ export const CreateInsurancePayerPage: React.FC<CreateInsurancePayerPageProps> =
                 </h2>
 
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  <div className="space-y-1.5">
+                  {isVisible('clearinghouse') && <div className="space-y-1.5">
                     <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">Clearinghouse</label>
                     <select
                       value={clearinghouse}
@@ -800,35 +806,37 @@ export const CreateInsurancePayerPage: React.FC<CreateInsurancePayerPageProps> =
                         <option key={c} value={c}>{c}</option>
                       ))}
                     </select>
-                  </div>
+                  </div>}
 
-                  <div className="space-y-1.5 sm:col-span-2">
+                  {isVisible('name') && <div className="space-y-1.5 sm:col-span-2">
                     <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
                       Insurance/Payer Name <span className="text-rose-600">*</span>
                     </label>
                     <input
                       type="text"
+                      required={isRequired('name')}
                       value={payerName}
                       onChange={(e) => setPayerName(e.target.value)}
                       placeholder="e.g. Medicare Traditional Part A"
                       className="w-full h-10 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-medium text-slate-900 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
                     />
-                  </div>
+                  </div>}
 
-                  <div className="space-y-1.5">
+                  {isVisible('displayName') && <div className="space-y-1.5">
                     <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
                       Display Name <span className="text-rose-600">*</span>
                     </label>
                     <input
                       type="text"
+                      required={isRequired('displayName')}
                       value={displayName}
                       onChange={(e) => setDisplayName(e.target.value)}
                       placeholder="e.g. Medicare A"
                       className="w-full h-10 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-medium text-slate-900 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
                     />
-                  </div>
+                  </div>}
 
-                  <div className="space-y-1.5">
+                  {isVisible('payerType') && <div className="space-y-1.5">
                     <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">Insurance/Payer Type</label>
                     <select
                       value={payerType}
@@ -839,9 +847,9 @@ export const CreateInsurancePayerPage: React.FC<CreateInsurancePayerPageProps> =
                         <option key={t} value={t}>{t}</option>
                       ))}
                     </select>
-                  </div>
+                  </div>}
 
-                  <div className="space-y-1.5">
+                  {isVisible('sourceOfPayment') && <div className="space-y-1.5">
                     <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">Source of Payment</label>
                     <select
                       value={sourceOfPayment}
@@ -852,7 +860,7 @@ export const CreateInsurancePayerPage: React.FC<CreateInsurancePayerPageProps> =
                         <option key={s} value={s}>{s}</option>
                       ))}
                     </select>
-                  </div>
+                  </div>}
 
                   <div className="space-y-1.5">
                     <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">Work Week Begins</label>
@@ -908,29 +916,31 @@ export const CreateInsurancePayerPage: React.FC<CreateInsurancePayerPageProps> =
 
                 {/* Identifiers Grid */}
                 <div className="mt-5 border-t border-pearl-100 dark:border-charcoal-700 pt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                  <div className="space-y-1.5">
+                  {isVisible('payerId') && <div className="space-y-1.5">
                     <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
                       Insurance/Payer ID <span className="text-rose-600">*</span>
                     </label>
                     <input
                       type="text"
+                      required={isRequired('payerId')}
                       value={payerId}
                       onChange={(e) => setPayerId(e.target.value)}
                       className="w-full h-10 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-medium text-slate-900 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
                     />
-                  </div>
+                  </div>}
 
-                  <div className="space-y-1.5">
+                  {isVisible('providerIdCode') && <div className="space-y-1.5">
                     <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
                       Provider ID / Code <span className="text-rose-600">*</span>
                     </label>
                     <input
                       type="text"
+                      required={isRequired('providerIdCode')}
                       value={providerIdCode}
                       onChange={(e) => setProviderIdCode(e.target.value)}
                       className="w-full h-10 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-medium text-slate-900 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
                     />
-                  </div>
+                  </div>}
 
                   <div className="space-y-1.5">
                     <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">Other Provider ID</label>

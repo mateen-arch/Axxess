@@ -62,8 +62,52 @@ export const api = {
     if (!res.ok) throw new Error(data.error || 'Failed to fetch agency users');
     return data as { success: boolean; users: Array<{
       id: string; full_name: string; email: string; role: string; title: string;
-      department: string; status: string; is_active: boolean; mobile_phone: string | null; created_at: string;
+      department: string; status: string; is_active: boolean; mobile_phone: string | null; module_access: string[]; created_at: string;
     }> };
+  },
+
+  async createAgencyClinician(data: { name: string; title: string; credentials: string; discipline: string }) {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/agency/clinicians`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    const result = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(result.error || 'Failed to add clinical roster member');
+    return result as { success: boolean; clinician: { id: string; name: string; title: string; credentials: string; discipline: string; status: string } };
+  },
+
+  async getAgencyCatalogRecords(type: 'contact' | 'tag' | 'template' | 'supply' | 'authorization' | 'non_admit_reason', patientId?: string) {
+    const params = type === 'authorization' ? `?patientId=${encodeURIComponent(patientId || '')}` : '';
+    const res = await authorizedFetch(`${API_BASE_URL}/api/agency/catalog/${type}${params}`);
+    const result = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(result.error || `Failed to load ${type} records`);
+    return result.records as Array<{ id: string; patientId?: string | null; name: string; status: string; data: Record<string, any>; createdAt: string; updatedAt: string }>;
+  },
+
+  async createAgencyCatalogRecord(type: 'contact' | 'tag' | 'template' | 'supply' | 'authorization' | 'non_admit_reason', record: { name: string; status?: string; patientId?: string; data?: Record<string, any> }) {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/agency/catalog/${type}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(record),
+    });
+    const result = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(result.error || `Failed to create ${type}`);
+    return result.record;
+  },
+
+  async updateAgencyCatalogRecord(type: 'contact' | 'tag' | 'template' | 'supply' | 'authorization' | 'non_admit_reason', id: string, record: { name: string; status?: string; data?: Record<string, any> }) {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/agency/catalog/${type}/${encodeURIComponent(id)}`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(record),
+    });
+    const result = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(result.error || `Failed to update ${type}`);
+    return result.record;
+  },
+
+  async deleteAgencyCatalogRecord(type: 'contact' | 'tag' | 'template' | 'supply' | 'authorization' | 'non_admit_reason', id: string) {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/agency/catalog/${type}/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    const result = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(result.error || `Failed to delete ${type}`);
+    return result;
   },
 
   async getAgencyAuditLogs(limit = 50) {
@@ -76,7 +120,42 @@ export const api = {
     }> };
   },
 
-  async createAgencyUser(payload: { fullName: string; email: string; role: string; title?: string; department?: string; mobilePhone?: string }) {
+  async getAgencyBranches() {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/agency/branches`);
+    const result = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(result.error || 'Failed to load agency branches');
+    return result as { success: boolean; branches: Array<{ id: string; name: string; code: string; address?: string | null; phone?: string | null; isActive: boolean; createdAt: string }> };
+  },
+
+  async getAgencyFormConfig(entity: string) {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/agency/form-configs/${encodeURIComponent(entity)}`);
+    const result = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(result.error || 'Failed to load creation form settings');
+    return result as { success: boolean; configured: boolean; configuration: { hiddenFields: string[]; requiredFields: string[] } };
+  },
+
+  async saveAgencyFormConfig(entity: string, configuration: { hiddenFields: string[]; requiredFields: string[] }) {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/agency/form-configs/${encodeURIComponent(entity)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(configuration) });
+    const result = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(result.error || 'Failed to save creation form settings');
+    return result as { success: boolean; configuration: { hiddenFields: string[]; requiredFields: string[] } };
+  },
+
+  async createAgencyBranch(payload: { name: string; code: string; address?: string; phone?: string }) {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/agency/branches`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+    const result = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(result.error || 'Failed to create agency branch');
+    return result as { success: boolean; branch: { id: string; name: string; code: string; isActive: boolean } };
+  },
+
+  async setAgencyBranchStatus(id: string, isActive: boolean) {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/agency/branches/${encodeURIComponent(id)}/status`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ isActive }) });
+    const result = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(result.error || 'Failed to update agency branch');
+    return result;
+  },
+
+  async createAgencyUser(payload: { fullName: string; email: string; role: string; title?: string; department?: string; mobilePhone?: string; moduleAccess?: string[] }) {
     const res = await authorizedFetch(`${API_BASE_URL}/api/agency/users`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -173,6 +252,13 @@ export const api = {
     return res.json();
   },
 
+  async updateFacility(id: string, data: any) {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/facilities/${encodeURIComponent(id)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+    const result = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(result.error || 'Failed to update facility');
+    return result;
+  },
+
   // Physicians
 
   async getPhysicians() {
@@ -192,6 +278,13 @@ export const api = {
       throw new Error(err.error || 'Failed to create physician');
     }
     return res.json();
+  },
+
+  async updatePhysician(id: string, data: any) {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/physicians/${encodeURIComponent(id)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+    const result = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(result.error || 'Failed to update physician');
+    return result;
   },
 
   async lookupPhysicianNpi(npi: string) {
@@ -233,6 +326,13 @@ export const api = {
     return res.json();
   },
 
+  async updateInsurancePayer(id: string, data: any) {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/insurance-payers/${encodeURIComponent(id)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+    const result = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(result.error || 'Failed to update insurance payer');
+    return result;
+  },
+
   // Pharmacies
 
   async getPharmacies() {
@@ -252,6 +352,13 @@ export const api = {
       throw new Error(err.error || 'Failed to create pharmacy');
     }
     return res.json();
+  },
+
+  async updatePharmacy(id: string, data: any) {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/pharmacies/${encodeURIComponent(id)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+    const result = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(result.error || 'Failed to update pharmacy');
+    return result;
   },
 
   // Infection Logs
@@ -477,6 +584,27 @@ export const api = {
     const res = await authorizedFetch(`${API_BASE_URL}/api/patients`);
     if (!res.ok) throw new Error('Failed to fetch patients');
     return res.json();
+  },
+
+  async updatePatient(id: string, data: any) {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/patients/${encodeURIComponent(id)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+    const result = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(result.error || 'Failed to update patient');
+    return result;
+  },
+
+  async markOrdersPrinted(ids: string[]) {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/orders/print-status`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids }) });
+    const result = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(result.error || 'Failed to mark orders as printed');
+    return result as { success: boolean; updated: number };
+  },
+
+  async markPhysicianSignaturesReceived(ids: string[]) {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/orders/physician-signature-received`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids }) });
+    const result = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(result.error || 'Failed to update physician signature status');
+    return result as { success: boolean; updated: number };
   },
 
   // Face-to-Face Encounters
@@ -865,6 +993,15 @@ export const api = {
     });
     if (!res.ok) throw new Error('Failed to create patient task');
     return res.json();
+  },
+
+  async updatePatientTask(patientId: string, taskId: string, taskData: any) {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/patients/${encodeURIComponent(patientId)}/tasks/${encodeURIComponent(taskId)}`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(taskData),
+    });
+    const result = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(result.error || 'Failed to update patient task');
+    return result.task;
   },
 
   // Face-to-Face Encounters

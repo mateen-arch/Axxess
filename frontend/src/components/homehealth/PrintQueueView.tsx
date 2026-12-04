@@ -13,6 +13,7 @@ import {
   Check,
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { api } from '../../services/api';
 
 interface PrintQueueViewProps {
   onBack: () => void;
@@ -37,9 +38,9 @@ export const PrintQueueView: React.FC<PrintQueueViewProps> = ({
   onBack,
   onSelectPatient,
 }) => {
-  const { organization } = useHealthcare();
+  const { organization, orders, patients, refreshDashboardData } = useHealthcare();
 
-  const [itemsList, setItemsList] = useState<PrintQueueItem[]>(SAMPLE_PRINT_QUEUE);
+  const itemsList = useMemo<PrintQueueItem[]>(() => orders.filter(order => order.status === 'Created' && order.printStatus !== 'Printed').map(order => ({ id: order.id, patientName: order.patientName, eventDate: order.date, task: order.summaryTitle || order.orderType, status: order.status, userName: order.clinicianSignature || 'Unassigned', branch: patients.find(patient => patient.id === order.patientId || patient.mrn === order.patientId)?.branch || '' })), [orders, patients]);
   const [selectedBranch, setSelectedBranch] = useState('All');
   const [startDate, setStartDate] = useState('2026-11-01');
   const [endDate, setEndDate] = useState('2026-11-08');
@@ -86,15 +87,14 @@ export const PrintQueueView: React.FC<PrintQueueViewProps> = ({
     });
   }, [itemsList, selectedBranch, searchQuery]);
 
-  const handleMarkAsPrinted = () => {
+  const handleMarkAsPrinted = async () => {
     if (selectedIds.size === 0) {
       showToast('Please select at least one item to mark as printed.');
       return;
     }
-    const count = selectedIds.size;
-    setItemsList((prev) => prev.filter((i) => !selectedIds.has(i.id)));
-    setSelectedIds(new Set());
-    showToast(`Marked ${count} item(s) as printed and removed from queue.`);
+    const ids = Array.from(selectedIds);
+    try { const result = await api.markOrdersPrinted(ids); setSelectedIds(new Set()); await refreshDashboardData(); showToast(`Marked ${result.updated} order(s) as printed.`); }
+    catch (error) { showToast(error instanceof Error ? error.message : 'Could not update the print queue.'); }
   };
 
   const handleExportToExcel = () => {

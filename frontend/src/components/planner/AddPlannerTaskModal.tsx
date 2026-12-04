@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { X, Calendar } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
 import { PlannerTaskItem } from '../../types/connectAndPlanner';
+import { useAgencyCreationFields } from '../../hooks/useAgencyCreationFields';
 
 interface AddPlannerTaskModalProps {
   isOpen: boolean;
@@ -15,13 +16,14 @@ export const AddPlannerTaskModal: React.FC<AddPlannerTaskModalProps> = ({
   onSuccess
 }) => {
   const { patients, clinicians, addPlannerTask } = useHealthcare();
+  const { isVisible, isRequired } = useAgencyCreationFields('schedule', ['patient','clinician','date','title']);
 
   const [selectedPatientId, setSelectedPatientId] = useState(patients[0]?.id || '');
   const [title, setTitle] = useState('');
   const [taskType, setTaskType] = useState<PlannerTaskItem['taskType']>('visit');
   const [discipline, setDiscipline] = useState('Nursing');
   const [assignedClinicianId, setAssignedClinicianId] = useState(clinicians[0]?.id || '');
-  const [dueDate, setDueDate] = useState('2026-11-07');
+  const [dueDate, setDueDate] = useState(() => { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`; });
   const [dueTime, setDueTime] = useState('10:00 AM');
   const [priority, setPriority] = useState<PlannerTaskItem['priority']>('routine');
   const [notes, setNotes] = useState('');
@@ -29,12 +31,17 @@ export const AddPlannerTaskModal: React.FC<AddPlannerTaskModalProps> = ({
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const patient = patients.find(p => p.id === selectedPatientId) || patients[0];
     const clinician = clinicians.find(c => c.id === assignedClinicianId);
+    if ((isVisible('patient') && isRequired('patient') && !patient) || (isVisible('clinician') && isRequired('clinician') && !clinician) || (isVisible('date') && isRequired('date') && !dueDate) || (isVisible('title') && isRequired('title') && !title.trim())) {
+      onSuccess('Select an agency patient and clinician before scheduling.');
+      return;
+    }
 
-    addPlannerTask({
+    try {
+      await addPlannerTask({
       patientId: patient.id,
       patientName: `${patient.lastName}, ${patient.firstName}`,
       patientMrn: patient.mrn,
@@ -51,10 +58,13 @@ export const AddPlannerTaskModal: React.FC<AddPlannerTaskModalProps> = ({
       notes,
       billable,
       qCode: 'Q5001'
-    });
+      });
 
-    onSuccess(`New planner task "${title || discipline + ' Encounter'}" scheduled successfully!`);
-    onClose();
+      onSuccess(`New planner task "${title || discipline + ' Encounter'}" scheduled successfully!`);
+      onClose();
+    } catch (error: any) {
+      onSuccess(error?.message || 'The task could not be saved. Please try again.');
+    }
   };
 
   return (
@@ -86,7 +96,7 @@ export const AddPlannerTaskModal: React.FC<AddPlannerTaskModalProps> = ({
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="p-5 space-y-4 overflow-y-auto">
           {/* Patient Selector */}
-          <div>
+          {isVisible('patient') && <div>
             <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
               Select Patient <span className="text-rose-500">*</span>
             </label>
@@ -101,25 +111,25 @@ export const AddPlannerTaskModal: React.FC<AddPlannerTaskModalProps> = ({
                 </option>
               ))}
             </select>
-          </div>
+          </div>}
 
           {/* Task Title */}
-          <div>
+          {isVisible('title') && <div>
             <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
               Task Title / Purpose <span className="text-rose-500">*</span>
             </label>
             <input
               type="text"
-              required
+              required={isRequired('title')}
               placeholder="e.g. 60-Day Recertification Assessment & Care Plan Review"
               value={title}
               onChange={e => setTitle(e.target.value)}
               className="w-full px-3 py-2 text-xs rounded-xl border border-pearl-300 dark:border-charcoal-600 bg-white dark:bg-charcoal-800 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-hidden focus:border-rose-500 shadow-2xs"
             />
-          </div>
+          </div>}
 
           {/* Two-Column Grid: Task Type & Discipline */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {isVisible('visitType') && <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Task Category</label>
               <select
@@ -150,11 +160,11 @@ export const AddPlannerTaskModal: React.FC<AddPlannerTaskModalProps> = ({
                 <option value="Home Health Aide">Home Health Aide (HHA / CNA)</option>
               </select>
             </div>
-          </div>
+          </div>}
 
           {/* Two-Column Grid: Assigned Clinician & Due Date */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
+          {(isVisible('clinician') || isVisible('date')) && <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {isVisible('clinician') && <div>
               <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Assigned Clinician</label>
               <select
                 value={assignedClinicianId}
@@ -167,18 +177,19 @@ export const AddPlannerTaskModal: React.FC<AddPlannerTaskModalProps> = ({
                   </option>
                 ))}
               </select>
-            </div>
+            </div>}
 
-            <div>
+            {isVisible('date') && <div>
               <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Due Date</label>
               <input
                 type="date"
+                required={isRequired('date')}
                 value={dueDate}
                 onChange={e => setDueDate(e.target.value)}
                 className="w-full px-3 py-2 text-xs rounded-xl border border-pearl-300 dark:border-charcoal-600 bg-white dark:bg-charcoal-800 text-slate-900 dark:text-white font-mono focus:outline-hidden focus:border-rose-500 shadow-2xs"
               />
-            </div>
-          </div>
+            </div>}
+          </div>}
 
           {/* Two-Column: Priority & Billable */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -210,7 +221,7 @@ export const AddPlannerTaskModal: React.FC<AddPlannerTaskModalProps> = ({
           </div>
 
           {/* Notes */}
-          <div>
+          {isVisible('notes') && <div>
             <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">Clinical Notes & Instructions</label>
             <textarea
               rows={2}
@@ -219,7 +230,7 @@ export const AddPlannerTaskModal: React.FC<AddPlannerTaskModalProps> = ({
               onChange={e => setNotes(e.target.value)}
               className="w-full px-3 py-2 text-xs rounded-xl border border-pearl-300 dark:border-charcoal-600 bg-white dark:bg-charcoal-800 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-hidden focus:border-rose-500 shadow-2xs"
             />
-          </div>
+          </div>}
 
           {/* Footer Actions */}
           <div className="flex items-center justify-end gap-3 pt-4 border-t border-pearl-200 dark:border-charcoal-700">

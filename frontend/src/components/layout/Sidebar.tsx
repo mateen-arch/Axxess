@@ -400,6 +400,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       icon: ChartLineUp,
       color: '#E11D48',
     },
+    ...(['admin', 'agency_admin', 'administrator'].includes((authUser?.role || '').toLowerCase()) ? [{ id: 'agency-admin', label: 'Agency Administration', icon: Buildings, color: '#E11D48' }] : []),
   ];
 
   // Connect Nav Items

@@ -102,13 +102,13 @@ interface HealthcareContextType {
   incidentLogs: IncidentLog[];
   addIncidentLog: (log: Omit<IncidentLog, 'id' | 'createdAt'>) => Promise<any> | void;
   faceToFaceEncounters: FaceToFaceEncounter[];
-  addFaceToFaceEncounter: (encounter: Omit<FaceToFaceEncounter, 'id' | 'createdAt'>) => void;
+  addFaceToFaceEncounter: (encounter: Omit<FaceToFaceEncounter, 'id' | 'createdAt'>) => Promise<any>;
   facilities: Facility[];
-  addFacility: (facility: Omit<Facility, 'id' | 'createdAt'>) => void;
+  addFacility: (facility: Omit<Facility, 'id' | 'createdAt'>) => Promise<any>;
   pharmacies: Pharmacy[];
-  addPharmacy: (pharmacy: Omit<Pharmacy, 'id' | 'createdAt'>) => void;
+  addPharmacy: (pharmacy: Omit<Pharmacy, 'id' | 'createdAt'>) => Promise<any>;
   insurancePayers: InsurancePayer[];
-  addInsurancePayer: (payer: Omit<InsurancePayer, 'id' | 'createdAt'>) => void;
+  addInsurancePayer: (payer: Omit<InsurancePayer, 'id' | 'createdAt'>) => Promise<any>;
   patients: Patient[];
   visits: ScheduledVisit[];
   announcements: AnnouncementItem[];
@@ -161,7 +161,7 @@ interface HealthcareContextType {
   setIsCommandPaletteOpen: (open: boolean) => void;
   activeVideo: AnnouncementItem | null;
   setActiveVideo: (announcement: AnnouncementItem | null) => void;
-  addNewPatient: (patient: Omit<Patient, 'id' | 'mrn'> & { mrn?: string }) => Promise<any> | void;
+  addNewPatient: (patient: Omit<Patient, 'id' | 'mrn'> & { mrn?: string; clinicalManager?: string; caseManager?: string; assignedClinician?: string }) => Promise<any> | void;
   addNewInquiry: (inquiry: Omit<Inquiry, 'id'>) => Promise<void> | void;
   updateInquiry: (id: string, inquiry: Partial<Inquiry>) => Promise<void> | void;
   addNewReferral: (referral: Omit<Referral, 'id'>) => Promise<void> | void;
@@ -199,7 +199,7 @@ interface HealthcareContextType {
   fetchMessagesForConversation: (convId: string) => Promise<void>;
   refreshConnectConversations: () => Promise<void>;
   plannerTasks: PlannerTaskItem[];
-  addPlannerTask: (task: Omit<PlannerTaskItem, 'id'>) => void;
+  addPlannerTask: (task: Omit<PlannerTaskItem, 'id'>) => Promise<PlannerTaskItem>;
   updatePlannerTaskStage: (taskId: string, stage: PlannerTaskStage) => void;
   deletePlannerTask: (taskId: string) => void;
   activeCallModal: { isOpen: boolean; contactName: string; callType: 'audio' | 'video' } | null;
@@ -446,7 +446,7 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       const [
         orgRes, metricsRes, msgRes, annRes, inqRes, refRes,
         patRes, clinRes, visitsRes, unassignedRes, huvSfvRes, schedStatsRes,
-        connectConvRes, connectCallLogsRes, episodesRes, commNotesRes, ordersRes, incidentLogsRes
+        connectConvRes, connectCallLogsRes, episodesRes, commNotesRes, ordersRes, incidentLogsRes, faceToFaceRes
       ] = await Promise.allSettled([
         api.getOrganization(),
         api.getDashboardMetrics(),
@@ -466,6 +466,7 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         api.getCommunicationNotes(),
         api.getOrders(),
         api.getIncidentLogs(),
+        api.getFaceToFaceEncounters(),
       ]);
 
       if (connectConvRes.status === 'fulfilled' && Array.isArray(connectConvRes.value)) {
@@ -581,6 +582,9 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
       if (incidentLogsRes.status === 'fulfilled' && Array.isArray(incidentLogsRes.value)) {
         setIncidentLogs(incidentLogsRes.value);
+      }
+      if (faceToFaceRes.status === 'fulfilled' && Array.isArray(faceToFaceRes.value)) {
+        setFaceToFaceEncounters(faceToFaceRes.value);
       }
     } catch (err) {
       console.error('[HealthcareContext] Error fetching dashboard data from backend:', err);
@@ -771,23 +775,7 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       );
     } catch (err) {
       console.error('Failed to send message:', err);
-      // Fallback local append
-      const newMessage: ChatMessage = {
-        id: `msg-${Date.now()}`,
-        senderId: 'current-user',
-        senderName: 'Hilder M., RN',
-        senderRole: 'Clinical Supervisor',
-        isCurrentUser: true,
-        content,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        date: 'Today',
-        isRead: true,
-        attachment
-      };
-      setMessagesMap(prev => ({
-        ...prev,
-        [conversationId]: [...(prev[conversationId] || []), newMessage]
-      }));
+      throw err;
     }
   };
 
@@ -817,24 +805,30 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   };
 
   const addCallLog = async (call: Omit<CallLogItem, 'id'>) => {
-    try {
-      const logged = await api.logConnectCall(call);
-      setCallLogs(prev => [logged, ...prev]);
-    } catch {
-      const fallback: CallLogItem = {
-        ...call,
-        id: `call-${Date.now()}`
-      };
-      setCallLogs(prev => [fallback, ...prev]);
-    }
+    const logged = await api.logConnectCall(call);
+    setCallLogs(prev => [logged, ...prev]);
+    return logged;
   };
 
-  const addPlannerTask = (task: Omit<PlannerTaskItem, 'id'>) => {
-    const newTask: PlannerTaskItem = {
-      ...task,
-      id: `plan-${Date.now()}`
-    };
+  const addPlannerTask = async (task: Omit<PlannerTaskItem, 'id'>) => {
+    if (!task.patientId || !task.assignedClinicianId) {
+      throw new Error('Select a patient and clinician before scheduling this task.');
+    }
+    const savedVisit = await api.createScheduleVisit({
+      employeeId: task.assignedClinicianId,
+      patientId: task.patientId,
+      patientName: task.patientName,
+      serviceLine: task.serviceLine,
+      visitType: task.title,
+      scheduledDate: task.dueDate,
+      timeSlot: task.dueTime,
+      notes: task.notes,
+    });
+    const newTask: PlannerTaskItem = { ...task, id: String(savedVisit.id) };
     setPlannerTasks(prev => [newTask, ...prev]);
+    setEmployeeVisits(prev => [savedVisit, ...prev]);
+    void refreshDashboardData();
+    return newTask;
   };
 
   const updatePlannerTaskStage = (taskId: string, stage: PlannerTaskStage) => {
@@ -867,7 +861,7 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       refreshDashboardData();
     } catch (err) {
       console.error('Failed to update visit status:', err);
-      setEmployeeVisits(prev => prev.map(v => v.id === id ? { ...v, status } : v));
+      throw err;
     }
   };
 
@@ -878,7 +872,7 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       refreshDashboardData();
     } catch (err) {
       console.error('Failed to delete visit:', err);
-      setEmployeeVisits(prev => prev.filter(v => v.id !== id));
+      throw err;
     }
   };
 
@@ -888,30 +882,7 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       refreshDashboardData();
     } catch (err) {
       console.error('Failed to assign visit:', err);
-      const visit = unassignedVisits.find(v => v.id === visitId);
-      const clinician = clinicians.find(c => c.id === clinicianId);
-      if (!visit || !clinician) return;
-      const dateObj = new Date(visit.scheduledDate + 'T00:00:00');
-      const dayOfWeek = isNaN(dateObj.getDay()) ? 3 : dateObj.getDay();
-      const newEmpVisit: EmployeeVisit = {
-        id: `evst-${Date.now()}`,
-        employeeId: clinician.id,
-        employeeName: clinician.name,
-        patientName: visit.patientName,
-        patientMrn: visit.patientMrn,
-        visitType: visit.task,
-        serviceLine: visit.serviceLine,
-        dayOfWeek,
-        date: visit.scheduledDate,
-        timeSlot: visit.timeSlot,
-        status: 'scheduled',
-        locationType: 'home',
-        evvStatus: 'pending',
-        address: visit.patientAddress,
-        notes: visit.notes
-      };
-      setEmployeeVisits(prev => [newEmpVisit, ...prev]);
-      setUnassignedVisits(prev => prev.filter(v => v.id !== visitId));
+      throw err;
     }
   };
 
@@ -932,7 +903,7 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       refreshDashboardData();
     } catch (err) {
       console.error('Failed to delete unassigned visit:', err);
-      setUnassignedVisits(prev => prev.filter(v => v.id !== visitId));
+      throw err;
     }
   };
 
@@ -977,9 +948,7 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       return created;
     } catch (err) {
       console.error('[HealthcareContext] Failed to save message to database:', err);
-      const fallback: MessageItem = { ...message, id: `msg-${Date.now()}` };
-      setMessages(prev => [fallback, ...prev]);
-      return fallback;
+      throw err;
     }
   };
 
@@ -1005,9 +974,7 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       return created;
     } catch (err) {
       console.error('[HealthcareContext] Failed to save episode to database:', err);
-      const fallback = { ...episode, id: `episode-${Date.now()}` };
-      setHomeHealthEpisodes(prev => [fallback, ...prev]);
-      return fallback;
+      throw err;
     }
   };
 
@@ -1018,10 +985,8 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       refreshDashboardData();
       return created;
     } catch (err) {
-      console.error('[HealthcareContext] Failed to create communication note via API, falling back to local:', err);
-      const fallback = { ...note, id: `note-${Date.now()}` };
-      setCommunicationNotes(prev => [fallback, ...prev]);
-      return fallback;
+      console.error('[HealthcareContext] Failed to create communication note:', err);
+      throw err;
     }
   };
 
@@ -1032,10 +997,8 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       refreshDashboardData();
       return created;
     } catch (err) {
-      console.error('[HealthcareContext] Failed to create order via API, falling back to local:', err);
-      const fallback = { ...order, id: `order-${Date.now()}`, createdAt: new Date().toISOString() };
-      setOrders(prev => [fallback, ...prev]);
-      return fallback;
+      console.error('[HealthcareContext] Failed to create order:', err);
+      throw err;
     }
   };
 
@@ -1046,34 +1009,49 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       refreshDashboardData();
       return created;
     } catch (err) {
-      console.error('[HealthcareContext] Failed to create incident log via API, falling back to local:', err);
-      const fallback: IncidentLog = { ...log, id: `inc-${Date.now()}`, createdAt: new Date().toISOString() };
-      setIncidentLogs(prev => [fallback, ...prev]);
-      return fallback;
+      console.error('[HealthcareContext] Failed to create incident log:', err);
+      throw err;
     }
   };
 
-  const addFaceToFaceEncounter = (encounter: Omit<FaceToFaceEncounter, 'id' | 'createdAt'>) => {
-    const localDate = new Date().toISOString();
-    setFaceToFaceEncounters(prev => [{ ...encounter, id: `f2f-${Date.now()}`, createdAt: localDate }, ...prev]);
+  const addFaceToFaceEncounter = async (encounter: Omit<FaceToFaceEncounter, 'id' | 'createdAt'>) => {
+    const created = await api.createFaceToFaceEncounter(encounter);
+    setFaceToFaceEncounters(prev => [created, ...prev]);
+    return created;
   };
 
-  const addFacility = (facility: Omit<Facility, 'id' | 'createdAt'>) => {
-    const localDate = new Date().toISOString();
-    setFacilities(prev => [{ ...facility, id: `fac-${Date.now()}`, createdAt: localDate }, ...prev]);
+  const addFacility = async (facility: Omit<Facility, 'id' | 'createdAt'>) => {
+    const created = await api.createFacility({
+      ...facility,
+      contactPerson: [facility.contactFirstName, facility.contactLastName].filter(Boolean).join(' '),
+      comments: facility.comment,
+    });
+    setFacilities(prev => [created, ...prev.filter(item => item.id !== created.id)]);
+    return created;
   };
 
-  const addPharmacy = (pharmacy: Omit<Pharmacy, 'id' | 'createdAt'>) => {
-    const localDate = new Date().toISOString();
-    setPharmacies(prev => [{ ...pharmacy, id: `pharm-${Date.now()}`, createdAt: localDate }, ...prev]);
+  const addPharmacy = async (pharmacy: Omit<Pharmacy, 'id' | 'createdAt'>) => {
+    const created = await api.createPharmacy({
+      ...pharmacy,
+      contactPerson: [pharmacy.contactFirstName, pharmacy.contactLastName].filter(Boolean).join(' '),
+      comments: pharmacy.comment,
+    });
+    setPharmacies(prev => [created, ...prev.filter(item => item.id !== created.id)]);
+    return created;
   };
 
-  const addInsurancePayer = (payer: Omit<InsurancePayer, 'id' | 'createdAt'>) => {
-    const localDate = new Date().toISOString();
-    setInsurancePayers(prev => [{ ...payer, id: `payer-${Date.now()}`, createdAt: localDate }, ...prev]);
+  const addInsurancePayer = async (payer: Omit<InsurancePayer, 'id' | 'createdAt'>) => {
+    const created = await api.createInsurancePayer({
+      ...payer,
+      billingProviderId: (payer as any).payerId || (payer as any).billingProviderId,
+      contactPerson: (payer as any).contactName || (payer as any).contactPerson,
+      configuration: { ...((payer as any).billingInfo || {}), ...((payer as any).configuration || {}), displayName: (payer as any).displayName || '', providerIdCode: (payer as any).providerIdCode || '' },
+    });
+    setInsurancePayers(prev => [created, ...prev.filter(item => item.id !== created.id)]);
+    return created;
   };
 
-  const addNewPatient = async (newPatData: Omit<Patient, 'id' | 'mrn'> & { mrn?: string }) => {
+  const addNewPatient = async (newPatData: Omit<Patient, 'id' | 'mrn'> & { mrn?: string; clinicalManager?: string; caseManager?: string; assignedClinician?: string }) => {
     try {
       const created = await api.createPatient(newPatData);
       setPatients(prev => [created, ...prev]);
@@ -1081,16 +1059,7 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       return created;
     } catch (err) {
       console.error('Failed to create patient in database:', err);
-      const id = `pat-${Date.now()}`;
-      const { mrn: requestedMrnValue, ...patientData } = newPatData;
-      const requestedMrn = requestedMrnValue?.trim();
-      const mrn = requestedMrn || `MRN-${Math.floor(10000 + Math.random() * 90000)}`;
-      const newPat: Patient = {
-        id,
-        mrn,
-        ...patientData
-      };
-      setPatients(prev => [newPat, ...prev]);
+      throw err;
     }
   };
 
@@ -1101,9 +1070,7 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       refreshDashboardData();
     } catch (err) {
       console.error('Failed to create inquiry in database:', err);
-      // Fallback optimistic
-      const newInq: Inquiry = { id: `inq-${Date.now()}`, ...inquiryData };
-      setInquiries(prev => [newInq, ...prev]);
+      throw err;
     }
   };
 
@@ -1125,8 +1092,7 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       refreshDashboardData();
     } catch (err) {
       console.error('Failed to create referral in database:', err);
-      const newRef: Referral = { id: `ref-${Date.now()}`, ...referralData };
-      setReferrals(prev => [newRef, ...prev]);
+      throw err;
     }
   };
 

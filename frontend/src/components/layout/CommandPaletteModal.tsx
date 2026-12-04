@@ -7,8 +7,15 @@ export const CommandPaletteModal: React.FC = () => {
     isCommandPaletteOpen,
     setIsCommandPaletteOpen,
     patients,
+    orders,
+    clinicians,
+    conversations,
     setSelectedPatient,
-    setActiveNavTab
+    setActiveNavTab,
+    setCurrentWebsite,
+    setHomeHealthTab,
+    setActiveConversationId,
+    setConnectModule,
   } = useHealthcare();
 
   const [query, setQuery] = useState('');
@@ -32,10 +39,13 @@ export const CommandPaletteModal: React.FC = () => {
   if (!isCommandPaletteOpen) return null;
 
   const filteredPatients = patients.filter(p =>
-    `${p.firstName} ${p.lastName} ${p.mrn} ${p.primaryDiagnosis}`
+    `${p.firstName} ${p.lastName} ${p.mrn} ${p.primaryDiagnosis} ${p.branch || ''} ${JSON.stringify(p.admissionDetails || {})}`
       .toLowerCase()
       .includes(query.toLowerCase())
   );
+  const filteredOrders = orders.filter(order => `${order.patientName} ${order.patientId} ${order.attendingPhysician} ${order.summaryTitle} ${order.orderType} ${order.status}`.toLowerCase().includes(query.toLowerCase()));
+  const filteredPeople = clinicians.filter(person => `${person.name} ${person.credentials} ${person.title} ${person.discipline || ''} ${person.branch || ''}`.toLowerCase().includes(query.toLowerCase()));
+  const filteredConversations = conversations.filter(conversation => `${conversation.title} ${conversation.subtitle} ${conversation.patientName || ''} ${conversation.participants.map(person => person.name).join(' ')}`.toLowerCase().includes(query.toLowerCase()));
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center pt-24 px-4 bg-slate-900/40 dark:bg-black/60 backdrop-blur-sm animate-fadeIn">
@@ -128,6 +138,8 @@ export const CommandPaletteModal: React.FC = () => {
                   key={patient.id}
                   onClick={() => {
                     setSelectedPatient(patient);
+                    setCurrentWebsite('central');
+                    setActiveNavTab('patients');
                     setIsCommandPaletteOpen(false);
                   }}
                   className="w-full flex items-center justify-between p-2.5 rounded-xl hover:bg-slate-50 dark:hover:bg-charcoal-800 text-left transition-colors border border-transparent hover:border-slate-200 dark:hover:border-charcoal-700"
@@ -153,6 +165,19 @@ export const CommandPaletteModal: React.FC = () => {
               ))}
             </div>
           </div>
+          {query.trim() && <div>
+            <div className="px-3 mb-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Matching Orders ({filteredOrders.length})</div>
+            <div className="space-y-1">{filteredOrders.slice(0, 12).map(order => <button key={order.id} onClick={() => { const patient = patients.find(p => p.id === order.patientId || p.mrn === order.patientId); if (patient) setSelectedPatient(patient); setCurrentWebsite('home_health'); setHomeHealthTab('orders-management'); setIsCommandPaletteOpen(false); }} className="flex w-full items-center justify-between rounded-xl border border-transparent p-2.5 text-left text-xs hover:border-slate-200 hover:bg-slate-50 dark:hover:border-charcoal-700 dark:hover:bg-charcoal-800"><span className="font-bold">{order.summaryTitle || order.orderType} · {order.patientName}</span><span className="text-slate-500">{order.status} · {order.id.slice(0, 8)}</span></button>)}</div>
+          </div>}
+          {query.trim() && <div>
+            <div className="px-3 mb-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Matching Conversations ({filteredConversations.length})</div>
+            <div className="space-y-1">{filteredConversations.slice(0, 8).map(conversation => <button key={conversation.id} onClick={() => { setActiveConversationId(conversation.id); setConnectModule('connect'); setCurrentWebsite('connect'); setIsCommandPaletteOpen(false); }} className="flex w-full items-center justify-between rounded-xl border border-transparent p-2.5 text-left text-xs hover:border-slate-200 hover:bg-slate-50 dark:hover:border-charcoal-700 dark:hover:bg-charcoal-800"><span className="font-bold">{conversation.title}</span><span className="text-slate-500">{conversation.patientName || conversation.subtitle}</span></button>)}</div>
+          </div>}
+          {query.trim() && <div>
+            <div className="px-3 mb-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Matching Clinicians ({filteredPeople.length})</div>
+            <div className="space-y-1">{filteredPeople.slice(0, 8).map(person => <button key={person.id} onClick={() => { setCurrentWebsite('home_health'); setHomeHealthTab('list-users'); setIsCommandPaletteOpen(false); }} className="flex w-full items-center justify-between rounded-xl border border-transparent p-2.5 text-left text-xs hover:border-slate-200 hover:bg-slate-50 dark:hover:border-charcoal-700 dark:hover:bg-charcoal-800"><span className="font-bold">{person.name}{person.credentials ? `, ${person.credentials}` : ''}</span><span className="text-slate-500">{person.title} · {person.branch}</span></button>)}</div>
+          </div>}
+          {query.trim() && filteredPatients.length === 0 && filteredOrders.length === 0 && filteredConversations.length === 0 && filteredPeople.length === 0 && <div className="px-3 py-5 text-center text-xs text-slate-500">No matching patients, orders, conversations, or clinicians were found in this agency.</div>}
         </div>
 
         {/* Footer shortcuts */}

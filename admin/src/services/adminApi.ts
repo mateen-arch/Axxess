@@ -69,7 +69,7 @@ export const adminApi = {
     return request('/support-access/end', { method: 'POST', body: JSON.stringify({}) });
   },
 
-  async getAgencies(): Promise<{ success: boolean; agencies: Array<{ id: string; name: string; code: string; is_active: boolean; admin_count: number; patient_count: number; first_admin_id?: string | null; first_admin_email?: string | null; first_admin_status?: string | null }> }> {
+  async getAgencies(): Promise<{ success: boolean; agencies: Array<{ id: string; name: string; code: string; is_active: boolean; user_count: number; branch_count: number; patient_count: number; first_admin_id?: string | null; first_admin_email?: string | null; first_admin_status?: string | null }> }> {
     return request('/agencies');
   },
 

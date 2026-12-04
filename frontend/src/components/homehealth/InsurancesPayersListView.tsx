@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   ArrowLeft,
   Search,
@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { api } from '../../services/api';
 
 interface InsurancesPayersListViewProps {
   onBack: () => void;
@@ -51,6 +52,22 @@ export const InsurancesPayersListView: React.FC<InsurancesPayersListViewProps> =
   // Logs modal
   const [selectedLogsPayer, setSelectedLogsPayer] = useState<string | null>(null);
 
+  const loadPayers = useCallback(async () => {
+    try {
+      const records = await api.getInsurancePayers();
+      setPayers((Array.isArray(records) ? records : []).map((p: any) => ({
+        id: String(p.id), name: p.name || p.payerName || '', payerId: p.billingProviderId || '',
+        invoiceType: p.payerType || '', billType: p.sourceOfPayment || '',
+        status: p.status === 'Inactive' ? 'Inactive' : 'Active',
+      })));
+    } catch (error) {
+      console.error('Failed to load insurance payers:', error);
+      showToast('Could not load insurance payers. Please refresh.');
+    }
+  }, []);
+
+  useEffect(() => { void loadPayers(); }, [loadPayers]);
+
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3000);
@@ -71,7 +88,7 @@ export const InsurancesPayersListView: React.FC<InsurancesPayersListViewProps> =
     });
   }, [payers, selectedStatus, searchQuery]);
 
-  const totalResults = 38; // Authentic screenshot total
+  const totalResults = filteredPayers.length;
   const totalPages = Math.ceil(totalResults / pageSize);
   const paginatedPayers = filteredPayers.slice(
     (currentPage - 1) * pageSize,
@@ -158,7 +175,7 @@ export const InsurancesPayersListView: React.FC<InsurancesPayersListViewProps> =
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
           <button
             type="button"
-            onClick={() => showToast('Insurance / Payers refreshed.')}
+            onClick={() => void loadPayers()}
             className="flex h-8 items-center gap-1.5 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-bold text-slate-700 shadow-2xs transition hover:border-pearl-300 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-200 cursor-pointer"
           >
             <RefreshCw size={13} />

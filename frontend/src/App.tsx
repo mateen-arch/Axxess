@@ -14,7 +14,7 @@ import { AcceptInvitationPage } from './components/auth/AcceptInvitationPage';
 import './styles/modern-ui.css';
 
 const MainAppContent: React.FC = () => {
-  const { authUser, isAuthChecking, currentWebsite } = useHealthcare();
+  const { authUser, isAuthChecking, currentWebsite, setCurrentWebsite } = useHealthcare();
 
   const invitationMatch = window.location.pathname.match(/^\/invite\/([^/]+)\/?$/);
   if (invitationMatch) return <AcceptInvitationPage token={decodeURIComponent(invitationMatch[1])} />;
@@ -31,8 +31,13 @@ const MainAppContent: React.FC = () => {
     return <ModulesAuthPage />;
   }
 
+  const allowedApps = authUser.moduleAccess || ['central', 'home_health', 'connect'];
+  const effectiveWebsite = currentWebsite === 'hub'
+    ? 'hub'
+    : allowedApps.includes(currentWebsite) ? currentWebsite : allowedApps[0] || 'central';
+
   const renderCurrentWebsite = () => {
-    switch (currentWebsite) {
+    switch (effectiveWebsite) {
       case 'hub':
         return <CareOrbitHubLanding />;
       case 'central':

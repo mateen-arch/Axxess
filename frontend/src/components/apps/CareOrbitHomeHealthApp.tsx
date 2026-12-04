@@ -349,6 +349,7 @@ export const CareOrbitHomeHealthApp: React.FC = () => {
         .join(' · '),
       phone: text('mobile'),
       altPhone: text('alternatePhone') || undefined,
+      email: text('email') || undefined,
       address: {
         street: [text('primaryAddress1'), text('primaryAddress2')].filter(Boolean).join(', '),
         city: text('primaryCity'),
@@ -357,6 +358,9 @@ export const CareOrbitHomeHealthApp: React.FC = () => {
       },
       admissionDate: localDate,
       assignedNurseName: text('assignedClinician') || undefined,
+      clinicalManager: text('clinicalManager'),
+      caseManager: text('caseManager'),
+      assignedClinician: text('assignedClinician'),
       organization: organization.name,
       branch: text('branch'),
       startOfCareDate: text('startOfCareDate'),

@@ -120,6 +120,7 @@ export interface PatientChartTask {
   comments?: string; // Yellow sticky note
   returnReason?: string; // Red sticky note
   attachmentsCount?: number;
+  details?: Record<string, unknown>;
 }
 
 export interface ScheduledVisit {
@@ -270,6 +271,8 @@ export interface HomeHealthOrder {
   signatureDate: string;
   signatureTime: string;
   status: 'Draft' | 'Created';
+  printStatus?: 'Queued' | 'Printed' | string;
+  physicianSignatureReceived?: boolean;
   createdAt: string;
 }
 

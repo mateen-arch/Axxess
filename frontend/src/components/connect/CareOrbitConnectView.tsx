@@ -205,6 +205,7 @@ export const CareOrbitConnectView: React.FC = () => {
       refreshConnectConversations();
     } catch (err) {
       console.error('Failed to send message to database:', err);
+      setMessagesByConv(prev => ({ ...prev, [convId]: (prev[convId] || []).filter(message => message.id !== optimisticMsg.id) }));
     }
   };
 
@@ -241,6 +242,7 @@ export const CareOrbitConnectView: React.FC = () => {
       refreshConnectConversations();
     } catch (err) {
       console.error('Failed to send quick reply:', err);
+      setMessagesByConv(prev => ({ ...prev, [convId]: (prev[convId] || []).filter(message => message.id !== optimisticMsg.id) }));
     }
   };
 

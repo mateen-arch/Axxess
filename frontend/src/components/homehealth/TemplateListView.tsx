@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   ArrowLeft,
   Search,
@@ -14,6 +14,7 @@ import {
   Save,
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { api } from '../../services/api';
 
 interface TemplateListViewProps {
   onBack: () => void;
@@ -42,6 +43,14 @@ export const TemplateListView: React.FC<TemplateListViewProps> = ({ onBack }) =>
   const [newName, setNewName] = useState('');
   const [newText, setNewText] = useState('');
 
+  const loadTemplates = useCallback(async () => {
+    try {
+      const records = await api.getAgencyCatalogRecords('template');
+      setTemplateList(records.map(record => ({ id: record.id, name: record.name, text: record.data.text || '', created: new Date(record.createdAt).toLocaleDateString('en-US'), modified: new Date(record.updatedAt).toLocaleDateString('en-US') })));
+    } catch (error) { showToast(error instanceof Error ? error.message : 'Failed to load templates.'); }
+  }, []);
+  useEffect(() => { void loadTemplates(); }, [loadTemplates]);
+
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3000);
@@ -67,45 +76,35 @@ export const TemplateListView: React.FC<TemplateListViewProps> = ({ onBack }) =>
     setEditText('');
   };
 
-  const handleSaveEdit = (id: string) => {
+  const handleSaveEdit = async (id: string) => {
     if (!editName.trim()) {
       showToast('Template name cannot be empty.');
       return;
     }
-    const today = new Date().toLocaleDateString('en-US');
-    setTemplateList((prev) =>
-      prev.map((t) =>
-        t.id === id ? { ...t, name: editName.trim(), text: editText, modified: today } : t
-      )
-    );
+    try { await api.updateAgencyCatalogRecord('template', id, { name: editName.trim(), data: { text: editText } }); await loadTemplates(); }
+    catch (error) { showToast(error instanceof Error ? error.message : 'Failed to update template.'); return; }
     setEditingTemplateId(null);
     showToast('Template updated successfully.');
   };
 
-  const handleDelete = (id: string, name: string) => {
+  const handleDelete = async (id: string, name: string) => {
     if (confirm(`Are you sure you want to delete template "${name}"?`)) {
-      setTemplateList((prev) => prev.filter((t) => t.id !== id));
+      try { await api.deleteAgencyCatalogRecord('template', id); await loadTemplates(); }
+      catch (error) { showToast(error instanceof Error ? error.message : 'Failed to delete template.'); return; }
       if (editingTemplateId === id) handleCancelEdit();
       showToast(`Template "${name}" deleted.`);
     }
   };
 
-  const handleCreateTemplate = (e: React.FormEvent) => {
+  const handleCreateTemplate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newName.trim()) return;
-    const today = new Date().toLocaleDateString('en-US');
-    const created: TemplateItem = {
-      id: `tmpl-${Date.now()}`,
-      name: newName.trim(),
-      created: today,
-      modified: today,
-      text: newText,
-    };
-    setTemplateList([created, ...templateList]);
+    try { await api.createAgencyCatalogRecord('template', { name: newName.trim(), data: { text: newText } }); await loadTemplates(); }
+    catch (error) { showToast(error instanceof Error ? error.message : 'Failed to create template.'); return; }
     setIsNewTemplateModalOpen(false);
     setNewName('');
     setNewText('');
-    showToast(`Created template: ${created.name}`);
+    showToast(`Created template: ${newName.trim()}`);
   };
 
   const handleExportToExcel = () => {
@@ -180,7 +179,7 @@ export const TemplateListView: React.FC<TemplateListViewProps> = ({ onBack }) =>
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
           <button
             type="button"
-            onClick={() => showToast('Templates refreshed.')}
+            onClick={() => void loadTemplates()}
             className="flex h-8 items-center gap-1.5 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-bold text-slate-700 shadow-2xs transition hover:border-pearl-300 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-200 cursor-pointer"
           >
             <RefreshCw size={13} />

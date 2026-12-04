@@ -27,6 +27,7 @@ import {
   Upload
 } from 'lucide-react';
 import { api } from '../../services/api';
+import { useAgencyCreationFields } from '../../hooks/useAgencyCreationFields';
 
 interface ReportCenterViewProps {
   onBack?: () => void;
@@ -71,6 +72,7 @@ export const ReportCenterView: React.FC<ReportCenterViewProps> = ({
   onNavigate,
   brandTitle = 'CareOrbit Home Health'
 }) => {
+  const { isVisible, isRequired } = useAgencyCreationFields('report', ['name','categoryName','file']);
   // State
   const [categories, setCategories] = useState<ReportCategory[]>([]);
   const [reports, setReports] = useState<ReportItem[]>([]);
@@ -125,10 +127,11 @@ export const ReportCenterView: React.FC<ReportCenterViewProps> = ({
   const handleAddReport = async (event: React.FormEvent) => {
     event.preventDefault();
     setAddReportError('');
-    if (!reportFile) {
-      setAddReportError('Attach a report file to continue.');
+    if ((isVisible('file') && isRequired('file') && !reportFile) || (isVisible('name') && isRequired('name') && !reportName.trim()) || (isVisible('categoryName') && isRequired('categoryName') && !reportCategory.trim())) {
+      setAddReportError('Complete the required report fields and attach its file.');
       return;
     }
+    if (!reportFile) { setAddReportError('Attach a report file to continue.'); return; }
     if (reportFile.size > 20 * 1024 * 1024) {
       setAddReportError('The attached file must be 20 MB or smaller.');
       return;
@@ -620,9 +623,9 @@ export const ReportCenterView: React.FC<ReportCenterViewProps> = ({
               <div><h2 id="add-report-title" className="text-base font-black">Add agency report</h2><p className="mt-1 text-xs text-slate-500">Attach a report file to this agency’s catalog.</p></div>
               <button type="button" onClick={() => setIsAddReportOpen(false)} aria-label="Close" className="rounded-lg p-1 text-slate-500 hover:bg-pearl-100"><X size={18} /></button>
             </div>
-            <label className="block text-xs font-bold">Report name<input autoFocus required maxLength={255} value={reportName} onChange={(e) => setReportName(e.target.value)} className="mt-1.5 h-10 w-full rounded-lg border border-pearl-200 bg-white px-3 text-sm font-medium outline-none focus:border-rose-500 dark:border-charcoal-700 dark:bg-charcoal-800" /></label>
-            <label className="block text-xs font-bold">Category<input required maxLength={100} list="report-category-options" value={reportCategory} onChange={(e) => setReportCategory(e.target.value)} placeholder="For example, Clinical Compliance" className="mt-1.5 h-10 w-full rounded-lg border border-pearl-200 bg-white px-3 text-sm font-medium outline-none focus:border-rose-500 dark:border-charcoal-700 dark:bg-charcoal-800" /><datalist id="report-category-options">{categories.map((category) => <option key={category.id} value={category.name} />)}</datalist></label>
-            <label className="block text-xs font-bold">Description<textarea rows={3} maxLength={2000} value={reportDescription} onChange={(e) => setReportDescription(e.target.value)} className="mt-1.5 w-full rounded-lg border border-pearl-200 bg-white p-3 text-sm font-medium outline-none focus:border-rose-500 dark:border-charcoal-700 dark:bg-charcoal-800" /></label>
+            {isVisible('name') && <label className="block text-xs font-bold">Report name<input autoFocus required={isRequired('name')} maxLength={255} value={reportName} onChange={(e) => setReportName(e.target.value)} className="mt-1.5 h-10 w-full rounded-lg border border-pearl-200 bg-white px-3 text-sm font-medium outline-none focus:border-rose-500 dark:border-charcoal-700 dark:bg-charcoal-800" /></label>}
+            {isVisible('categoryName') && <label className="block text-xs font-bold">Category<select required={isRequired('categoryName')} value={reportCategory} onChange={(e) => setReportCategory(e.target.value)} className="mt-1.5 h-10 w-full rounded-lg border border-pearl-200 bg-white px-3 text-sm font-medium outline-none focus:border-rose-500 dark:border-charcoal-700 dark:bg-charcoal-800"><option value="">Select a report category</option>{categories.map((category) => <option key={category.id} value={category.name}>{category.name}</option>)}</select></label>}
+            {isVisible('description') && <label className="block text-xs font-bold">Description<textarea rows={3} maxLength={2000} value={reportDescription} onChange={(e) => setReportDescription(e.target.value)} className="mt-1.5 w-full rounded-lg border border-pearl-200 bg-white p-3 text-sm font-medium outline-none focus:border-rose-500 dark:border-charcoal-700 dark:bg-charcoal-800" /></label>}
             <div><label className="block text-xs font-bold">Attach report file <span className="font-normal text-slate-500">(PDF, CSV, XLS, XLSX, DOC, DOCX; max 20 MB)</span></label><label className="mt-1.5 flex min-h-20 cursor-pointer items-center gap-3 rounded-xl border border-dashed border-pearl-300 bg-pearl-50 px-4 py-3 text-xs text-slate-600 hover:border-rose-400 dark:border-charcoal-600 dark:bg-charcoal-800 dark:text-slate-300"><Upload size={18} className="text-rose-600" /><span className="min-w-0 flex-1 truncate">{reportFile?.name || 'Choose a report file'}</span><input type="file" accept=".pdf,.csv,.xls,.xlsx,.doc,.docx,application/pdf,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={(e) => setReportFile(e.target.files?.[0] || null)} className="sr-only" /></label></div>
             {addReportError && <p role="alert" className="text-xs font-semibold text-rose-600">{addReportError}</p>}
             <div className="flex justify-end gap-2 border-t border-pearl-200 pt-3 dark:border-charcoal-700"><button type="button" onClick={() => setIsAddReportOpen(false)} className="h-9 rounded-lg border border-pearl-200 px-4 text-xs font-bold dark:border-charcoal-700">Cancel</button><button type="submit" disabled={isSavingReport} className="h-9 rounded-lg bg-rose-600 px-4 text-xs font-bold text-white disabled:opacity-60">{isSavingReport ? 'Saving…' : 'Add report'}</button></div>

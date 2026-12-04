@@ -11,6 +11,7 @@ export interface AuthenticatedPrincipal {
   organizationId: string | null;
   isSuperAdmin: boolean;
   mustChangePassword: boolean;
+  moduleAccess: string[];
 }
 
 declare global {
@@ -29,7 +30,7 @@ async function resolveActivePrincipal(req: Request): Promise<AuthenticatedPrinci
 
   // The database remains authoritative for role, status, and agency membership.
   const result = await pool.query(
-    `SELECT u.id, u.email, u.full_name, u.role, u.organization_id, u.is_super_admin, u.must_change_password,
+    `SELECT u.id, u.email, u.full_name, u.role, u.organization_id, u.is_super_admin, u.must_change_password, u.module_access,
             u.status, u.is_active, o.is_active AS organization_is_active
      FROM users u
      LEFT JOIN organizations o ON o.id = u.organization_id
@@ -49,6 +50,7 @@ async function resolveActivePrincipal(req: Request): Promise<AuthenticatedPrinci
     organizationId: user.organization_id ? String(user.organization_id) : null,
     isSuperAdmin: Boolean(user.is_super_admin) || user.role === 'super_admin',
     mustChangePassword: Boolean(user.must_change_password) || Boolean(payload.mustChangePassword),
+    moduleAccess: Array.isArray(user.module_access) ? user.module_access : ['central', 'home_health', 'connect'],
   };
 }
 
@@ -79,6 +81,13 @@ export function requireAgencyAdmin(req: Request, res: Response, next: NextFuncti
     return res.status(403).json({ success: false, error: 'Agency administrator access is required.' });
   }
   return next();
+}
+
+export function requireModuleAccess(moduleName: 'central' | 'home_health' | 'connect') {
+  return (req: Request, res: Response, next: NextFunction) => {
+    if (!req.auth?.moduleAccess?.includes(moduleName)) return res.status(403).json({ success: false, error: `This account does not have ${moduleName.replace('_', ' ')} workspace access.` });
+    return next();
+  };
 }
 
 export async function requirePlatformAdmin(req: Request, res: Response, next: NextFunction) {

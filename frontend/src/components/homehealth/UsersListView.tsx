@@ -33,15 +33,18 @@ export interface UserListItem {
 }
 
 export const UsersListView: React.FC<UsersListViewProps> = ({ onBack }) => {
-  const { organization, authUser } = useHealthcare();
+  const { organization, authUser, refreshDashboardData } = useHealthcare();
   const isAgencyAdmin = ['admin', 'agency_admin', 'administrator'].includes((authUser?.role || '').toLowerCase());
 
   const [users, setUsers] = useState<UserListItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isCreating, setIsCreating] = useState(false);
+  const [isCreatingRosterEntry, setIsCreatingRosterEntry] = useState(false);
+  const [rosterIsSaving, setRosterIsSaving] = useState(false);
+  const [rosterForm, setRosterForm] = useState({ name: '', title: 'Registered Nurse', credentials: 'RN', discipline: 'Nursing' });
   const [isSaving, setIsSaving] = useState(false);
   const [credential, setCredential] = useState<{ name: string; email: string; password: string } | null>(null);
-  const [form, setForm] = useState({ fullName: '', email: '', role: 'clinician', title: '', department: 'Clinical Operations', mobilePhone: '' });
+  const [form, setForm] = useState({ fullName: '', email: '', role: 'clinician', title: '', department: 'Clinical Operations', mobilePhone: '', moduleAccess: ['central', 'home_health', 'connect'] as string[] });
   const [selectedStatus, setSelectedStatus] = useState<'Active' | 'Inactive' | 'Invitation Pending' | 'All'>('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
@@ -80,7 +83,7 @@ export const UsersListView: React.FC<UsersListViewProps> = ({ onBack }) => {
     setIsSaving(true);
     try {
       const response = await api.createAgencyUser(form);
-      setForm({ fullName: '', email: '', role: 'clinician', title: '', department: 'Clinical Operations', mobilePhone: '' });
+      setForm({ fullName: '', email: '', role: 'clinician', title: '', department: 'Clinical Operations', mobilePhone: '', moduleAccess: ['central', 'home_health', 'connect'] });
       setIsCreating(false);
       showToast(response.invitationSent ? `Invitation emailed to ${response.user.email}.` : 'Account created, but the invitation could not be emailed. Configure email delivery and resend it.');
       await loadUsers();
@@ -88,6 +91,22 @@ export const UsersListView: React.FC<UsersListViewProps> = ({ onBack }) => {
       showToast(error instanceof Error ? error.message : 'Failed to create agency user.');
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handleCreateRosterEntry = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setRosterIsSaving(true);
+    try {
+      const response = await api.createAgencyClinician(rosterForm);
+      setRosterForm({ name: '', title: 'Registered Nurse', credentials: 'RN', discipline: 'Nursing' });
+      setIsCreatingRosterEntry(false);
+      await refreshDashboardData();
+      showToast(`${response.clinician.name} added to ${organization.name}'s clinical roster.`);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Failed to add roster member.');
+    } finally {
+      setRosterIsSaving(false);
     }
   };
 
@@ -302,6 +321,14 @@ export const UsersListView: React.FC<UsersListViewProps> = ({ onBack }) => {
 
             {/* Right Actions */}
             <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+              {isAgencyAdmin && <button
+                type="button"
+                onClick={() => setIsCreatingRosterEntry(current => !current)}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-3.5 text-xs font-bold text-rose-700 shadow-sm transition hover:bg-rose-50 dark:border-rose-900 dark:bg-charcoal-800 dark:text-rose-300"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                {isCreatingRosterEntry ? 'Close Roster Form' : 'Add Clinical Roster Member'}
+              </button>}
               <button
                 type="button"
                 onClick={() => setIsCreating((current) => !current)}
@@ -322,6 +349,18 @@ export const UsersListView: React.FC<UsersListViewProps> = ({ onBack }) => {
           </div>
         </div>
 
+        {isCreatingRosterEntry && isAgencyAdmin && <form onSubmit={handleCreateRosterEntry} className="rounded-2xl border border-rose-200 bg-white p-4 shadow-sm dark:border-rose-900/60 dark:bg-charcoal-800">
+          <div className="mb-1 text-sm font-black">Add a clinical roster member for {organization.name}</div>
+          <p className="mb-3 text-[11px] text-slate-500">Roster members appear in the patient admission fields for Clinical Manager, Case Manager, and Assign to Clinician. This does not create a login account.</p>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <label className="space-y-1 text-[11px] font-bold text-slate-600 dark:text-slate-300">Full name<input required maxLength={255} value={rosterForm.name} onChange={event => setRosterForm(current => ({ ...current, name: event.target.value }))} className="w-full rounded-lg border border-pearl-300 bg-white px-3 py-2 text-xs dark:border-charcoal-600 dark:bg-charcoal-750" /></label>
+            <label className="space-y-1 text-[11px] font-bold text-slate-600 dark:text-slate-300">Roster title<select value={rosterForm.title} onChange={event => setRosterForm(current => ({ ...current, title: event.target.value }))} className="w-full rounded-lg border border-pearl-300 bg-white px-3 py-2 text-xs dark:border-charcoal-600 dark:bg-charcoal-750"><option>Clinical Manager</option><option>Case Manager</option><option>Registered Nurse</option><option>Licensed Practical Nurse</option><option>Physical Therapist</option><option>Occupational Therapist</option><option>Speech Therapist</option><option>Medical Social Worker</option><option>Home Health Aide</option><option>Other Clinician</option></select></label>
+            <label className="space-y-1 text-[11px] font-bold text-slate-600 dark:text-slate-300">Credentials<input maxLength={40} value={rosterForm.credentials} onChange={event => setRosterForm(current => ({ ...current, credentials: event.target.value }))} placeholder="RN, PT, MSW…" className="w-full rounded-lg border border-pearl-300 bg-white px-3 py-2 text-xs dark:border-charcoal-600 dark:bg-charcoal-750" /></label>
+            <label className="space-y-1 text-[11px] font-bold text-slate-600 dark:text-slate-300">Discipline<select value={rosterForm.discipline} onChange={event => setRosterForm(current => ({ ...current, discipline: event.target.value }))} className="w-full rounded-lg border border-pearl-300 bg-white px-3 py-2 text-xs dark:border-charcoal-600 dark:bg-charcoal-750"><option>Nursing</option><option>Physical Therapy</option><option>Occupational Therapy</option><option>Speech Therapy</option><option>Medical Social Work</option><option>Home Health Aide</option><option>Other</option></select></label>
+          </div>
+          <button disabled={rosterIsSaving} className="mt-3 rounded-lg bg-rose-700 px-4 py-2 text-xs font-bold text-white disabled:opacity-60">{rosterIsSaving ? 'Adding…' : 'Add to clinical roster'}</button>
+        </form>}
+
         {credential && <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 dark:border-emerald-900 dark:bg-emerald-950/30">
           <div className="flex items-center gap-2 text-xs font-black text-emerald-800 dark:text-emerald-300"><Shield size={15} /> Temporary password for {credential.name}</div>
           <div className="mt-1 text-xs text-emerald-800/80 dark:text-emerald-300/80">Share securely. It is shown only in this session and must be changed at sign-in.</div>
@@ -338,6 +377,7 @@ export const UsersListView: React.FC<UsersListViewProps> = ({ onBack }) => {
             <label className="space-y-1 text-[11px] font-bold text-slate-600 dark:text-slate-300">Department<input maxLength={100} value={form.department} onChange={event => setForm(current => ({ ...current, department: event.target.value }))} className="w-full rounded-lg border border-pearl-300 bg-white px-3 py-2 text-xs dark:border-charcoal-600 dark:bg-charcoal-750" /></label>
             <label className="space-y-1 text-[11px] font-bold text-slate-600 dark:text-slate-300">Mobile phone<input maxLength={50} value={form.mobilePhone} onChange={event => setForm(current => ({ ...current, mobilePhone: event.target.value }))} className="w-full rounded-lg border border-pearl-300 bg-white px-3 py-2 text-xs dark:border-charcoal-600 dark:bg-charcoal-750" /></label>
           </div>
+          <fieldset className="mt-4"><legend className="text-[11px] font-bold text-slate-600 dark:text-slate-300">Workspace access</legend><div className="mt-2 flex flex-wrap gap-4">{[['central','CareOrbit Central'],['home_health','CareOrbit Home Health'],['connect','CareOrbit Connect']].map(([value,label]) => <label key={value} className="flex items-center gap-2 text-xs"><input type="checkbox" checked={form.moduleAccess.includes(value)} onChange={event => setForm(current => ({ ...current, moduleAccess: event.target.checked ? [...current.moduleAccess, value] : current.moduleAccess.filter(module => module !== value) }))} />{label}</label>)}</div><p className="mt-1 text-[10px] text-slate-500">Select one or more workspaces the invited account may open.</p></fieldset>
           <p className="mt-3 text-[11px] text-slate-500">The new account belongs only to this agency. The invitee receives a single-use email link to set their password.</p>
           <button disabled={isSaving} className="mt-3 rounded-lg bg-rose-700 px-4 py-2 text-xs font-bold text-white disabled:opacity-60">{isSaving ? 'Creating…' : 'Create account'}</button>
         </form>}

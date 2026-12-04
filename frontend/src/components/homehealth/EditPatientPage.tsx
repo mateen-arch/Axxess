@@ -17,6 +17,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { api } from '../../services/api';
 
 interface EditPatientPageProps {
   patientId: string;
@@ -52,7 +53,7 @@ export const EditPatientPage: React.FC<EditPatientPageProps> = ({
   onBack,
   onSave,
 }) => {
-  const { organization, patients } = useHealthcare();
+  const { organization, patients, refreshDashboardData } = useHealthcare();
 
   // Find target patient
   const targetPatient = patients.find((p) => p.id === patientId || p.mrn === patientId);
@@ -60,6 +61,7 @@ export const EditPatientPage: React.FC<EditPatientPageProps> = ({
 
   const [activeSection, setActiveSection] = useState<SectionId>('demographics');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState('');
 
   // Form states prefilled based on screenshot and target patient
   const [firstName, setFirstName] = useState(
@@ -101,42 +103,86 @@ export const EditPatientPage: React.FC<EditPatientPageProps> = ({
 
   // Pharmacy Section
   const [pharmacy, setPharmacy] = useState('');
+  const [physicianOptions, setPhysicianOptions] = useState<Array<{ id: string; name: string }>>([]);
+  const [payerOptions, setPayerOptions] = useState<Array<{ id: string; name: string }>>([]);
+  const [pharmacyOptions, setPharmacyOptions] = useState<Array<{ id: string; name: string }>>([]);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([api.getPhysicians(), api.getInsurancePayers(), api.getPharmacies()]).then(([physicians, payers, pharmacies]: any[]) => {
+      if (!active) return;
+      setPhysicianOptions(physicians.map((p: any) => ({ id: p.id, name: p.fullName || `${p.firstName} ${p.lastName}, ${p.credentials || ''}`.replace(/, $/, '') })));
+      setPayerOptions(payers.map((p: any) => ({ id: p.id, name: p.name || p.payerName })));
+      setPharmacyOptions(pharmacies.map((p: any) => ({ id: p.id, name: p.name })));
+    }).catch(() => { if (active) setSaveError('Could not load this agency’s physician, payer, and pharmacy choices.'); });
+    api.getPatients().then((rows: any[]) => {
+      const p = rows.find(row => String(row.id) === String(patientId) || String(row.mrn) === String(patientId));
+      if (!active || !p) return;
+      setFirstName(p.firstName || ''); setLastName(p.lastName || ''); setSex((String(p.gender || 'other').toLowerCase() === 'male' ? 'Male' : String(p.gender || '').toLowerCase() === 'female' ? 'Female' : 'Other'));
+      setDob(p.dob ? String(p.dob).slice(0, 10) : ''); setMobilePhone(p.phone || ''); setAlternatePhone(p.secondaryPhone || '');
+      setAddressLine1(p.street || p.address?.street || ''); setCity(p.city || p.address?.city || ''); setStateVal(p.state || p.address?.state || ''); setZipCode(p.zipCode || p.address?.zipCode || '');
+      setPrimaryInsurance(p.insuranceName || ''); setPolicyNumber(p.policyNumber || ''); setAttendingPhysician(p.attendingPhysician || '');
+      setPharmacy(String(p.admissionDetails?.pharmacy || ''));
+      setMiddleInitial(String(p.admissionDetails?.middleInitial || ''));
+      setSsn(String(p.admissionDetails?.ssn || '')); setSsnUnknown(p.admissionDetails?.ssnUnknown !== false);
+      setMaritalStatus(String(p.admissionDetails?.maritalStatus || 'Single'));
+      setAddressLine2(String(p.admissionDetails?.addressLine2 || '')); setZipPlus4(String(p.admissionDetails?.zipPlus4 || '')); setCounty(String(p.admissionDetails?.county || ''));
+      setSameMailingAddress(p.admissionDetails?.sameMailingAddress !== false); setMailingAddress1(String(p.admissionDetails?.mailingAddress1 || ''));
+    }).catch(error => { if (active) setSaveError(error instanceof Error ? error.message : 'Could not load patient.'); });
+    return () => { active = false; };
+  }, [patientId]);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3000);
   };
 
-  const handleSaveAndExit = () => {
-    showToast(`Patient ${lastName}, ${firstName} saved successfully.`);
-    if (onSave) {
-      onSave({
+  const persistPatient = async () => {
+    setSaveError('');
+    try {
+      const saved = await api.updatePatient(patientId, {
         id: patientId,
         firstName,
         lastName,
-        sex,
+        gender: sex.toLowerCase(),
         dob,
-        mobilePhone,
-        addressLine1,
+        phone: mobilePhone,
+        secondaryPhone: alternatePhone,
+        street: addressLine1,
         city,
         state: stateVal,
         zipCode,
-        insurance: primaryInsurance,
+        insuranceName: primaryInsurance,
         policyNumber,
+        attendingPhysician,
+        primaryContact: targetPatientData?.primaryContact || '',
+        secondaryContact: targetPatientData?.secondaryContact || '',
+        clinicalManager: targetPatientData?.clinicalManager || '',
+        caseManager: targetPatientData?.caseManager || '',
+        fallRisk: targetPatientData?.fallRisk || false,
+        hospitalizationRisk: targetPatientData?.hospitalizationRisk || false,
+        infectionRisk: targetPatientData?.infectionRisk || false,
+        fullCode: targetPatientData?.fullCode !== false,
+        admissionDetails: { ...(targetPatientData?.admissionDetails || {}), middleInitial, ssn: ssnUnknown ? '' : ssn, ssnUnknown, maritalStatus, addressLine2, zipPlus4, county, sameMailingAddress, mailingAddress1, pharmacy },
       });
-    }
-    setTimeout(() => {
-      onBack();
-    }, 1000);
+      await refreshDashboardData();
+      onSave?.(saved);
+      return true;
+    } catch (error) { setSaveError(error instanceof Error ? error.message : 'Could not save patient changes.'); return false; }
   };
 
-  const handleSaveAndContinue = () => {
+  const handleSaveAndExit = async () => {
+    if (await persistPatient()) { showToast(`Patient ${lastName}, ${firstName} saved successfully.`); setTimeout(onBack, 500); }
+  };
+
+  const handleSaveAndContinue = async () => {
+    if (!(await persistPatient())) return;
     const currentIndex = SECTIONS.findIndex((s) => s.id === activeSection);
     if (currentIndex < SECTIONS.length - 1) {
       setActiveSection(SECTIONS[currentIndex + 1].id);
       showToast('Changes saved. Moved to next section.');
     } else {
-      handleSaveAndExit();
+      showToast(`Patient ${lastName}, ${firstName} saved successfully.`); setTimeout(onBack, 500);
     }
   };
 
@@ -149,6 +195,7 @@ export const EditPatientPage: React.FC<EditPatientPageProps> = ({
           <span>{toastMessage}</span>
         </div>
       )}
+      {saveError && <div role="alert" className="fixed bottom-20 right-6 z-50 max-w-lg rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700 shadow-xl">{saveError}</div>}
 
       {/* 1. Contextual Header Strip */}
       <div className="flex min-h-[56px] shrink-0 items-center justify-between gap-3 border-b border-pearl-200/90 bg-white/80 px-4 py-2.5 backdrop-blur-xl dark:border-charcoal-700/80 dark:bg-charcoal-900/80 sm:px-6">
@@ -536,12 +583,11 @@ export const EditPatientPage: React.FC<EditPatientPageProps> = ({
                     <label className="mb-1 block text-[11px] font-bold text-slate-600 dark:text-slate-300">
                       Primary Insurance / Payer:
                     </label>
-                    <input
-                      type="text"
+                    <select
                       value={primaryInsurance}
                       onChange={(e) => setPrimaryInsurance(e.target.value)}
                       className="h-9 w-full rounded-xl border border-pearl-300 bg-white px-3 text-xs text-slate-800 shadow-2xs focus:border-rose-500 focus:outline-none dark:border-charcoal-600 dark:bg-charcoal-700 dark:text-slate-100"
-                    />
+                    ><option value="">Select payer</option>{payerOptions.map(item => <option key={item.id} value={item.name}>{item.name}</option>)}</select>
                   </div>
                   <div>
                     <label className="mb-1 block text-[11px] font-bold text-slate-600 dark:text-slate-300">
@@ -568,18 +614,19 @@ export const EditPatientPage: React.FC<EditPatientPageProps> = ({
                   <label className="mb-1 block text-[11px] font-bold text-slate-600 dark:text-slate-300">
                     Attending Physician:
                   </label>
-                  <input
-                    type="text"
+                  <select
                     value={attendingPhysician}
                     onChange={(e) => setAttendingPhysician(e.target.value)}
                     className="h-9 w-full rounded-xl border border-pearl-300 bg-white px-3 text-xs text-slate-800 shadow-2xs focus:border-rose-500 focus:outline-none dark:border-charcoal-600 dark:bg-charcoal-700 dark:text-slate-100"
-                  />
+                  ><option value="">Select physician</option>{physicianOptions.map(item => <option key={item.id} value={item.name}>{item.name}</option>)}</select>
                 </div>
               </div>
             )}
 
+            {activeSection === 'pharmacy' && <div className="rounded-2xl border border-pearl-200/80 bg-white/95 p-6 shadow-sm dark:border-charcoal-700/80 dark:bg-charcoal-800/95"><h2 className="mb-3 border-b border-pearl-200 pb-3 text-base font-extrabold dark:border-charcoal-700">Patient Pharmacy</h2><label className="mb-1 block text-[11px] font-bold text-slate-600 dark:text-slate-300">Preferred Pharmacy</label><select value={pharmacy} onChange={event => setPharmacy(event.target.value)} className="h-9 w-full rounded-xl border border-pearl-300 bg-white px-3 text-xs dark:border-charcoal-600 dark:bg-charcoal-700"><option value="">Select pharmacy</option>{pharmacyOptions.map(item => <option key={item.id} value={item.name}>{item.name}</option>)}</select></div>}
+
             {/* Other Sections Placeholder Card */}
-            {!['demographics', 'payers', 'physicians'].includes(activeSection) && (
+            {!['demographics', 'payers', 'physicians', 'pharmacy'].includes(activeSection) && (
               <div className="rounded-2xl border border-pearl-200/80 bg-white/95 p-6 shadow-sm backdrop-blur-md dark:border-charcoal-700/80 dark:bg-charcoal-800/95 space-y-4">
                 <h2 className="text-base font-extrabold text-slate-900 dark:text-white border-b border-pearl-200 pb-3 dark:border-charcoal-700 capitalize">
                   {activeSection.replace('-', ' ')}

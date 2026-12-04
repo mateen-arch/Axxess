@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   ArrowLeft,
   Search,
@@ -14,6 +14,7 @@ import {
   Pill,
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { api } from '../../services/api';
 
 interface PharmaciesListViewProps {
   onBack: () => void;
@@ -46,6 +47,22 @@ export const PharmaciesListView: React.FC<PharmaciesListViewProps> = ({
   const [pageSize, setPageSize] = useState(10);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
+  const loadPharmacies = useCallback(async () => {
+    try {
+      const records = await api.getPharmacies();
+      setPharmacies((Array.isArray(records) ? records : []).map((p: any) => ({
+        id: String(p.id), name: p.name || '',
+        address: [p.addressLine1, p.addressLine2, p.city, p.state, p.zip].filter(Boolean).join(', '),
+        phone: p.phone || '', fax: p.fax || '', status: p.status === 'Inactive' ? 'Inactive' : 'Active',
+      })));
+    } catch (error) {
+      console.error('Failed to load pharmacies:', error);
+      showToast('Could not load pharmacies. Please refresh.');
+    }
+  }, []);
+
+  useEffect(() => { void loadPharmacies(); }, [loadPharmacies]);
+
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3000);
@@ -66,7 +83,7 @@ export const PharmaciesListView: React.FC<PharmaciesListViewProps> = ({
     });
   }, [pharmacies, selectedStatus, searchQuery]);
 
-  const totalResults = 122; // Authentic screenshot total
+  const totalResults = filteredPharmacies.length;
   const totalPages = Math.ceil(totalResults / pageSize);
   const paginatedPharmacies = filteredPharmacies.slice(
     (currentPage - 1) * pageSize,
@@ -153,7 +170,7 @@ export const PharmaciesListView: React.FC<PharmaciesListViewProps> = ({
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
           <button
             type="button"
-            onClick={() => showToast('Pharmacies refreshed.')}
+            onClick={() => void loadPharmacies()}
             className="flex h-8 items-center gap-1.5 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-bold text-slate-700 shadow-2xs transition hover:border-pearl-300 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-200 cursor-pointer"
           >
             <RefreshCw size={13} />

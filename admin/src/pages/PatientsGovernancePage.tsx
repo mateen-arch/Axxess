@@ -250,16 +250,14 @@ export const PatientsGovernancePage: React.FC = () => {
                         </div>
                       </td>
 
-                      {/* Service & Branch */}
+                      {/* Agency, service line, and branch are distinct fields. */}
                       <td className="py-3.5 px-4">
-                        <div className="font-semibold text-slate-800 dark:text-slate-200 capitalize">
-                          {p.service_line?.replace('_', ' ')}
-                        </div>
+                        <div className="font-semibold text-slate-800 dark:text-slate-200">{p.agency_name || 'Unassigned agency'}</div>
+                        <div className="text-[10px] text-slate-500 capitalize">Service: {p.service_line?.replace(/_/g, ' ') || 'Unspecified'}</div>
                         <div className="text-[10px] text-slate-400 flex items-center gap-1">
                           <Building2 size={10} />
-                          {p.branch || 'Main Branch'}
+                          {p.branch || 'Branch not assigned'}
                         </div>
-                        <div className="text-[10px] font-bold text-rose-600 dark:text-rose-400">Agency: {p.agency_name || 'Unassigned'}</div>
                       </td>
 
                       {/* Diagnosis */}
