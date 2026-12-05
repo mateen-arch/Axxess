@@ -12,12 +12,14 @@ import { VideoModal } from './components/video/VideoModal';
 import { ModulesAuthPage } from './components/auth/ModulesAuthPage';
 import { AcceptInvitationPage } from './components/auth/AcceptInvitationPage';
 import './styles/modern-ui.css';
+import { DemoRequestPage } from './components/portal/DemoRequestPage';
 
 const MainAppContent: React.FC = () => {
   const { authUser, isAuthChecking, currentWebsite, setCurrentWebsite } = useHealthcare();
 
   const invitationMatch = window.location.pathname.match(/^\/invite\/([^/]+)\/?$/);
   if (invitationMatch) return <AcceptInvitationPage token={decodeURIComponent(invitationMatch[1])} />;
+  if (window.location.pathname.replace(/\/+$/,'') === '/book-demo') return <DemoRequestPage />;
 
   if (isAuthChecking) {
     return (

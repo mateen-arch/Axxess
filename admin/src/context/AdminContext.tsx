@@ -8,7 +8,9 @@ export type AdminTab =
   | 'patients'
   | 'modules' 
   | 'audit' 
-  | 'settings';
+  | 'settings'
+  | 'support'
+  | 'operations';
 
 interface Toast {
   id: string;
@@ -50,6 +52,8 @@ const ADMIN_TAB_ROUTES: Record<AdminTab, string> = {
   modules: '/modules',
   audit: '/audit',
   settings: '/settings',
+  support: '/support',
+  operations: '/operations',
 };
 
 function parseAdminTabFromPath(pathname: string): AdminTab {

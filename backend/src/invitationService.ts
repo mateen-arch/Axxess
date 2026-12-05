@@ -20,11 +20,11 @@ export function hashInvitationToken(token: string) {
 }
 
 export async function createInvitationRecord(client: InvitationQuery, input: {
-  organizationId: string;
+  organizationId: string | null;
   userId: string;
   email: string;
   invitedById: string;
-  invitationType: 'agency_admin' | 'agency_staff';
+  invitationType: 'agency_admin' | 'agency_staff' | 'platform_user';
 }) {
   const token = crypto.randomBytes(32).toString('base64url');
   await client.query(`

@@ -38,6 +38,21 @@ app.get('/', (_req: Request, res: Response) => {
   });
 });
 
+app.post('/api/public/demo-inquiries', async (req: Request,res: Response) => {
+  const fields=['firstName','lastName','email','phone','country','state','companyName'];
+  const values=Object.fromEntries(fields.map(field=>[field,String(req.body?.[field]||'').trim()]));
+  const missing=fields.filter(field=>!values[field]);
+  if(missing.length)return res.status(400).json({success:false,error:`Complete all required fields: ${missing.join(', ')}.`});
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email))return res.status(400).json({success:false,error:'Enter a valid business email.'});
+  try {
+    const result=await pool.query(`INSERT INTO platform_inquiries(first_name,last_name,email,phone,country,state,company_name,job_title)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id,created_at`,[values.firstName,values.lastName,values.email,values.phone,values.country,values.state,values.companyName,String(req.body.jobTitle||'').trim()||null]);
+    const item=result.rows[0];
+    await pool.query("INSERT INTO platform_notifications(type,title,body,entity_type,entity_id) VALUES('new_website_inquiry','New website demo inquiry',$1,'inquiry',$2)",[`${values.companyName} requested a CareOrbit demonstration.`,String(item.id)]);
+    return res.status(201).json({success:true,inquiry:{id:item.id,createdAt:item.created_at}});
+  }catch(error){console.error('Failed to save public demo inquiry:',error);return res.status(500).json({success:false,error:'Could not submit your demo request. Please try again.'});}
+});
+
 // =====================================================================
 // AUTHENTICATION ENDPOINTS (CareOrbit Central, Home Health, Connect)
 // =====================================================================
@@ -146,14 +161,15 @@ app.post('/api/auth/accept-invitation', async (req: Request, res: Response) => {
     await waitForTenantSchema();
     await client.query('BEGIN');
     const found = await client.query(`
-      SELECT i.id AS invitation_id, i.organization_id, i.target_user_id, i.email,
+      SELECT i.id AS invitation_id, i.organization_id, i.invitation_type, i.target_user_id, i.email,
              u.full_name, u.role, o.name AS agency_name, o.is_active AS agency_active
       FROM user_invitations i
-      JOIN users u ON u.id = i.target_user_id AND u.organization_id = i.organization_id
-      JOIN organizations o ON o.id = i.organization_id
+      JOIN users u ON u.id = i.target_user_id AND u.organization_id IS NOT DISTINCT FROM i.organization_id
+      LEFT JOIN organizations o ON o.id = i.organization_id
       WHERE i.token_hash = $1 AND i.accepted_at IS NULL AND i.revoked_at IS NULL
         AND i.expires_at > NOW() AND LOWER(i.email) = LOWER(u.email)
-        AND u.status = 'pending_approval' AND u.is_active = false AND o.is_active = true
+        AND u.status = 'pending_approval' AND u.is_active = false
+        AND ((i.invitation_type='platform_user' AND i.organization_id IS NULL AND u.platform_role_id IS NOT NULL AND o.id IS NULL) OR (i.invitation_type<>'platform_user' AND o.is_active = true))
       FOR UPDATE OF i, u
     `, [hashInvitationToken(token)]);
     if (!found.rows.length) {
@@ -163,7 +179,7 @@ app.post('/api/auth/accept-invitation', async (req: Request, res: Response) => {
     accepted = found.rows[0];
     const updated = await client.query(`
       UPDATE users SET password_hash = $1, status = 'active', is_active = true, must_change_password = false
-      WHERE id = $2 AND organization_id = $3 AND status = 'pending_approval' AND is_active = false
+      WHERE id = $2 AND organization_id IS NOT DISTINCT FROM $3::uuid AND status = 'pending_approval' AND is_active = false
       RETURNING id
     `, [hashPassword(password), accepted.target_user_id, accepted.organization_id]);
     if (!updated.rows.length) throw new Error('Invitation account state changed');
@@ -177,7 +193,7 @@ app.post('/api/auth/accept-invitation', async (req: Request, res: Response) => {
     client.release();
   }
   try {
-    await withTenantDatabaseContext({ organizationId: String(accepted.organization_id) }, () => pool.query(`
+    if (accepted.organization_id) await withTenantDatabaseContext({ organizationId: String(accepted.organization_id) }, () => pool.query(`
       INSERT INTO admin_audit_logs (organization_id, actor_id, actor_role, admin_name, admin_email, action, module, entity_type, entity_id, details, ip_address)
       VALUES ($1, $2, $3, $4, $5, 'AGENCY_INVITATION_ACCEPTED', 'agency_access', 'user', $2, '{}'::jsonb, $6)
     `, [accepted.organization_id, accepted.target_user_id, accepted.role, accepted.full_name, accepted.email, req.ip || 'unknown']));
@@ -447,6 +463,61 @@ app.patch('/api/agency/branches/:id/status', requireAgencyAdmin, requireModuleAc
     await recordAgencyAuditEvent(req, isActive ? 'AGENCY_BRANCH_ACTIVATED' : 'AGENCY_BRANCH_DEACTIVATED', 'agency_branch', String(result.rows[0].id));
     return res.json({ success: true, branch: result.rows[0] });
   } catch (error) { console.error('Failed to update branch status:', error); return res.status(500).json({ success: false, error: 'Failed to update branch.' }); }
+});
+
+app.get('/api/central/support-tickets', requireAgencyAdmin, requireModuleAccess('central'), async (req: Request, res: Response) => {
+  try {
+    const tickets = await pool.query(`SELECT t.id, t.subject, t.category, t.priority, t.status, t.description, t.resolution,
+      t.created_at as "createdAt", t.updated_at as "updatedAt", u.full_name as "createdBy",
+      (SELECT COUNT(*)::int FROM platform_support_replies r WHERE r.ticket_id=t.id AND r.internal=false) as "replyCount"
+      FROM platform_support_tickets t LEFT JOIN users u ON u.id=t.created_by WHERE t.organization_id=$1
+      ORDER BY t.updated_at DESC`, [req.auth!.organizationId]);
+    return res.json({ success: true, tickets: tickets.rows });
+  } catch (error) { console.error('Failed to load Central support tickets:', error); return res.status(500).json({ error: 'Failed to load support tickets.' }); }
+});
+
+app.post('/api/central/support-tickets', requireAgencyAdmin, requireModuleAccess('central'), async (req: Request, res: Response) => {
+  const subject = String(req.body.subject || '').trim();
+  const description = String(req.body.description || '').trim();
+  const category = String(req.body.category || '').trim();
+  if (!subject || !description || !category) return res.status(400).json({ error: 'Subject, issue category, and description are required.' });
+  try {
+    const created = await pool.query(`INSERT INTO platform_support_tickets (organization_id, created_by, subject, category, priority, description)
+      VALUES ($1,$2,$3,$4,$5,$6) RETURNING id, subject, category, priority, status, description, created_at as "createdAt", updated_at as "updatedAt"`,
+      [req.auth!.organizationId, req.auth!.id, subject, category, req.body.priority || 'normal', description]);
+    const actor = await pool.query('SELECT full_name FROM users WHERE id=$1', [req.auth!.id]);
+    await pool.query(`INSERT INTO platform_notifications (type,title,body,organization_id,entity_type,entity_id)
+      VALUES ('new_support_ticket',$1,$2,$3,'support_ticket',$4)`, [`New support ticket: ${subject}`, `${actor.rows[0]?.full_name || 'Agency administrator'} submitted a support ticket.`, req.auth!.organizationId, String(created.rows[0].id)]);
+    await recordAgencyAuditEvent(req, 'SUPPORT_TICKET_CREATED', 'support_ticket', String(created.rows[0].id), { category, priority: req.body.priority || 'normal' });
+    return res.status(201).json({ success: true, ticket: created.rows[0] });
+  } catch (error) { console.error('Failed to create support ticket:', error); return res.status(500).json({ error: 'Failed to create support ticket.' }); }
+});
+
+app.get('/api/central/support-tickets/:id', requireAgencyAdmin, requireModuleAccess('central'), async (req: Request, res: Response) => {
+  try {
+    const ticket = await pool.query(`SELECT id, subject, category, priority, status, description, resolution, created_at as "createdAt", updated_at as "updatedAt"
+      FROM platform_support_tickets WHERE id::text=$1 AND organization_id=$2`, [req.params.id, req.auth!.organizationId]);
+    if (!ticket.rows[0]) return res.status(404).json({ error: 'Support ticket not found.' });
+    const replies = await pool.query(`SELECT id, author_name as "authorName", body, internal, created_at as "createdAt" FROM platform_support_replies
+      WHERE ticket_id=$1 AND internal=false ORDER BY created_at`, [ticket.rows[0].id]);
+    return res.json({ success: true, ticket: ticket.rows[0], replies: replies.rows });
+  } catch (error) { console.error('Failed to load support ticket:', error); return res.status(500).json({ error: 'Failed to load support ticket.' }); }
+});
+
+app.post('/api/central/support-tickets/:id/replies', requireAgencyAdmin, requireModuleAccess('central'), async (req: Request, res: Response) => {
+  const body = String(req.body.body || '').trim();
+  if (!body) return res.status(400).json({ error: 'Reply text is required.' });
+  try {
+    const owned = await pool.query('SELECT id,status FROM platform_support_tickets WHERE id::text=$1 AND organization_id=$2', [req.params.id, req.auth!.organizationId]);
+    if (!owned.rows[0]) return res.status(404).json({ error: 'Support ticket not found.' });
+    if (['closed','resolved'].includes(String(owned.rows[0].status).toLowerCase())) return res.status(409).json({ error: 'This ticket is closed for replies.' });
+    const user = await pool.query('SELECT full_name FROM users WHERE id=$1', [req.auth!.id]);
+    const reply = await pool.query(`INSERT INTO platform_support_replies (ticket_id,author_id,author_name,body) VALUES ($1,$2,$3,$4)
+      RETURNING id, author_name as "authorName", body, internal, created_at as "createdAt"`, [owned.rows[0].id, req.auth!.id, user.rows[0]?.full_name || req.auth!.email, body]);
+    await pool.query("UPDATE platform_support_tickets SET status=CASE WHEN status='waiting_for_response' THEN 'in_progress' ELSE status END,updated_at=NOW() WHERE id=$1", [owned.rows[0].id]);
+    await pool.query("INSERT INTO platform_notifications (type,title,body,organization_id,entity_type,entity_id) VALUES ('support_ticket_update','Agency replied to a support ticket',$1,$2,'support_ticket',$3)", [String(req.params.id), req.auth!.organizationId, String(req.params.id)]);
+    return res.status(201).json({ success: true, reply: reply.rows[0] });
+  } catch (error) { console.error('Failed to reply to support ticket:', error); return res.status(500).json({ error: 'Failed to send reply.' }); }
 });
 
 const AGENCY_CATALOG_TYPES = new Set(['contact', 'tag', 'template', 'supply', 'authorization', 'non_admit_reason']);
@@ -7953,6 +8024,98 @@ async function initCoreTables() {
       PRIMARY KEY (organization_id, entity_type)
     );
     CREATE INDEX IF NOT EXISTS idx_agency_catalog_owner_type ON agency_catalog_records(organization_id, record_type, patient_id);
+  `);
+
+  await runStep('Ensure platform business management tables', `
+    CREATE TABLE IF NOT EXISTS platform_support_tickets (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(), organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+      created_by UUID REFERENCES users(id) ON DELETE SET NULL, subject VARCHAR(255) NOT NULL, category VARCHAR(100) NOT NULL,
+      priority VARCHAR(30) NOT NULL DEFAULT 'normal', status VARCHAR(40) NOT NULL DEFAULT 'open', description TEXT NOT NULL,
+      assigned_to UUID REFERENCES users(id) ON DELETE SET NULL, resolution TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS platform_support_replies (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(), ticket_id UUID NOT NULL REFERENCES platform_support_tickets(id) ON DELETE CASCADE,
+      author_id UUID REFERENCES users(id) ON DELETE SET NULL, author_name TEXT NOT NULL, body TEXT NOT NULL,
+      internal BOOLEAN NOT NULL DEFAULT false, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS platform_inquiries (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(), first_name TEXT NOT NULL, last_name TEXT NOT NULL, email TEXT NOT NULL,
+      phone TEXT NOT NULL, country TEXT NOT NULL, state TEXT NOT NULL, company_name TEXT NOT NULL, job_title TEXT,
+      assigned_to UUID REFERENCES users(id) ON DELETE SET NULL, status VARCHAR(40) NOT NULL DEFAULT 'new', details JSONB NOT NULL DEFAULT '{}'::jsonb,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS platform_inquiry_followups (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(), inquiry_id UUID NOT NULL REFERENCES platform_inquiries(id) ON DELETE CASCADE,
+      author_id UUID REFERENCES users(id) ON DELETE SET NULL, note TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS platform_demos (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(), inquiry_id UUID NOT NULL REFERENCES platform_inquiries(id) ON DELETE CASCADE,
+      scheduled_at TIMESTAMPTZ NOT NULL, assigned_to UUID REFERENCES users(id) ON DELETE SET NULL, meeting_link TEXT,
+      status VARCHAR(40) NOT NULL DEFAULT 'scheduled', notes TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS platform_roles (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(), name VARCHAR(100) NOT NULL UNIQUE, description TEXT NOT NULL DEFAULT '',
+      permissions JSONB NOT NULL DEFAULT '{}'::jsonb, is_enabled BOOLEAN NOT NULL DEFAULT true, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS platform_role_id UUID REFERENCES platform_roles(id) ON DELETE SET NULL;
+    CREATE TABLE IF NOT EXISTS platform_role_assignments (
+      user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      role_id UUID NOT NULL REFERENCES platform_roles(id) ON DELETE CASCADE,
+      assigned_by UUID REFERENCES users(id) ON DELETE SET NULL,
+      assigned_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY(user_id,role_id)
+    );
+    CREATE TABLE IF NOT EXISTS platform_subscription_plans (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(), name VARCHAR(150) NOT NULL UNIQUE, description TEXT NOT NULL DEFAULT '',
+      monthly_price NUMERIC(12,2) NOT NULL DEFAULT 0, annual_price NUMERIC(12,2) NOT NULL DEFAULT 0, currency VARCHAR(3) NOT NULL DEFAULT 'USD',
+      panels JSONB NOT NULL DEFAULT '[]'::jsonb, max_users INTEGER, max_branches INTEGER, storage_limit_gb NUMERIC(12,2),
+      features JSONB NOT NULL DEFAULT '[]'::jsonb, trial_days INTEGER NOT NULL DEFAULT 0, status VARCHAR(30) NOT NULL DEFAULT 'active', archived_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS platform_subscriptions (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(), organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+      plan_id UUID REFERENCES platform_subscription_plans(id) ON DELETE SET NULL, status VARCHAR(30) NOT NULL DEFAULT 'active',
+      starts_at DATE, ends_at DATE, cancelled_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS platform_payments (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(), organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+      subscription_id UUID REFERENCES platform_subscriptions(id) ON DELETE SET NULL, transaction_id TEXT NOT NULL,
+      amount NUMERIC(12,2) NOT NULL, currency VARCHAR(3) NOT NULL DEFAULT 'USD', status VARCHAR(30) NOT NULL DEFAULT 'pending',
+      paid_at TIMESTAMPTZ, details JSONB NOT NULL DEFAULT '{}'::jsonb, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), UNIQUE(transaction_id)
+    );
+    CREATE TABLE IF NOT EXISTS platform_notifications (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(), type VARCHAR(80) NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL DEFAULT '',
+      organization_id UUID REFERENCES organizations(id) ON DELETE CASCADE, entity_type TEXT, entity_id TEXT,
+      is_read BOOLEAN NOT NULL DEFAULT false, is_deleted BOOLEAN NOT NULL DEFAULT false, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS platform_settings (
+      key TEXT PRIMARY KEY, value JSONB NOT NULL DEFAULT '{}'::jsonb, updated_by UUID REFERENCES users(id) ON DELETE SET NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS legal_name TEXT;
+    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS display_name TEXT;
+    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS logo_url TEXT;
+    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS website TEXT;
+    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS business_registration_number TEXT;
+    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS tax_id TEXT;
+    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS owner_name TEXT;
+    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS country TEXT;
+    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS state TEXT;
+    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS city TEXT;
+    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS zip_code TEXT;
+    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS agency_type TEXT;
+    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS healthcare_services JSONB NOT NULL DEFAULT '[]'::jsonb;
+    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS business_license_number TEXT;
+    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS license_expiry_date DATE;
+    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS panel_access JSONB NOT NULL DEFAULT '["central","home_health"]'::jsonb;
+    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS agency_status VARCHAR(30) NOT NULL DEFAULT 'active';
+    INSERT INTO platform_roles (name, description, permissions) VALUES
+      ('Platform Owner','Complete platform access','{"*":{"view":true,"create":true,"edit":true,"delete":true,"manage":true}}'),
+      ('Sales Manager','Manage website inquiries, follow-ups, and demos','{"sales":{"view":true,"create":true,"edit":true,"manage":true}}'),
+      ('Sales Executive','Manage assigned inquiries and demos','{"sales":{"view":true,"edit":true}}'),
+      ('Finance Manager','Manage plans, payments, invoices, and financial reports','{"finance":{"view":true,"create":true,"edit":true,"manage":true}}'),
+      ('Support Manager','Manage support tickets and customer support','{"support":{"view":true,"create":true,"edit":true,"manage":true}}'),
+      ('Support Executive','Respond to assigned support tickets','{"support":{"view":true,"edit":true}}'),
+      ('Operations Manager','Manage agency onboarding and platform coordination','{"operations":{"view":true,"create":true,"edit":true,"manage":true}}')
+    ON CONFLICT (name) DO NOTHING;
   `);
 
   try {

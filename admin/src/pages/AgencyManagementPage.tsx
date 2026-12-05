@@ -22,7 +22,7 @@ export const AgencyManagementPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [form, setForm] = useState({ name: '', code: '', adminName: '', email: '' });
+  const [form, setForm] = useState({ name: '', code: '', adminName: '', email: '', legalName: '', website: '', businessRegistrationNumber: '', taxId: '', phone: '', country: '', state: '', city: '', address: '', zipCode: '', agencyType: '', businessLicenseNumber: '', licenseExpiryDate: '', panelAccess: ['central', 'home_health'] as string[] });
 
   const loadAgencies = useCallback(async () => {
     setLoading(true);
@@ -44,7 +44,7 @@ export const AgencyManagementPage: React.FC = () => {
     try {
       const result = await adminApi.createAgency(form);
       setCreating(false);
-      setForm({ name: '', code: '', adminName: '', email: '' });
+      setForm({ name: '', code: '', adminName: '', email: '', legalName: '', website: '', businessRegistrationNumber: '', taxId: '', phone: '', country: '', state: '', city: '', address: '', zipCode: '', agencyType: '', businessLicenseNumber: '', licenseExpiryDate: '', panelAccess: ['central', 'home_health'] });
       showToast(result.invitationSent ? 'Agency created and administrator invitation emailed.' : 'Agency created. Invitation email could not be sent.', result.invitationSent ? 'success' : 'error');
       await loadAgencies();
     } catch (error) {
@@ -99,7 +99,11 @@ export const AgencyManagementPage: React.FC = () => {
           ] as const).map(([key, label, placeholder]) => <label key={key} className="space-y-1.5 text-xs font-bold text-slate-600 dark:text-slate-300">
             {label}<input required type={key === 'email' ? 'email' : 'text'} value={form[key]} onChange={event => setForm(current => ({ ...current, [key]: event.target.value }))} placeholder={placeholder} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-900 outline-none focus:border-rose-400 dark:border-charcoal-700 dark:bg-charcoal-900 dark:text-white" />
           </label>)}
+          {([
+            ['legalName', 'Legal business name'], ['website', 'Website'], ['businessRegistrationNumber', 'Business registration number'], ['taxId', 'Tax ID'], ['phone', 'Business phone'], ['country', 'Country'], ['state', 'State / province'], ['city', 'City'], ['address', 'Street address'], ['zipCode', 'ZIP / postal code'], ['agencyType', 'Agency type'], ['businessLicenseNumber', 'Business license number'], ['licenseExpiryDate', 'License expiry date'],
+          ] as const).map(([key, label]) => <label key={key} className="space-y-1.5 text-xs font-bold text-slate-600 dark:text-slate-300">{label}<input type={key === 'licenseExpiryDate' ? 'date' : 'text'} value={form[key]} onChange={event => setForm(current => ({ ...current, [key]: event.target.value }))} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-900 outline-none focus:border-rose-400 dark:border-charcoal-700 dark:bg-charcoal-900 dark:text-white" /></label>)}
         </div>
+        <fieldset className="mt-4"><legend className="text-xs font-bold text-slate-600 dark:text-slate-300">Initial panel access</legend><div className="mt-2 flex flex-wrap gap-4 text-xs">{[['central','CareOrbit Central'],['home_health','Home Health'],['home_care','Home Care']].map(([value,label])=><label key={value} className="flex items-center gap-2"><input type="checkbox" checked={form.panelAccess.includes(value)} onChange={event=>setForm(current=>({...current,panelAccess:event.target.checked?[...current.panelAccess,value]:current.panelAccess.filter(panel=>panel!==value)}))}/>{label}</label>)}</div></fieldset>
         <p className="mt-3 text-xs text-slate-500">The first admin will receive a 24-hour, single-use email link to set their password.</p>
         <button disabled={saving} className="mt-4 rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60">{saving ? 'Creating…' : 'Create agency and admin'}</button>
       </form>}

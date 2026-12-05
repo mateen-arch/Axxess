@@ -11,6 +11,8 @@ import {
   MessageSquare,
   ExternalLink,
   LogOut,
+  LifeBuoy,
+  Settings2,
 } from 'lucide-react';
 import { useAdmin, AdminTab } from '../../context/AdminContext';
 import { SystemModuleKey } from '../../types/admin';
@@ -35,6 +37,8 @@ export const AdminSidebar: React.FC = () => {
       { id: 'modules', label: 'Platform Modules', icon: Layers },
       { id: 'audit', label: 'Audit Trail', icon: FileClock },
       { id: 'settings', label: 'System Settings', icon: Sliders },
+      { id: 'support', label: 'Support Tickets', icon: LifeBuoy },
+      { id: 'operations', label: 'Platform Operations', icon: Settings2 },
     ];
 
   const modulesList: Array<{ id: SystemModuleKey; label: string; icon: React.ElementType; color: string }> = [

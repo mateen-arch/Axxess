@@ -10,6 +10,8 @@ import { ModulesManagementPage } from './pages/ModulesManagementPage';
 import { AuditLogsPage } from './pages/AuditLogsPage';
 import { SystemSettingsPage } from './pages/SystemSettingsPage';
 import { AdminLoginPage } from './pages/AdminLoginPage';
+import { SupportTicketsPage } from './pages/SupportTicketsPage';
+import { PlatformOperationsPage } from './pages/PlatformOperationsPage';
 
 const AdminLayout: React.FC = () => {
   const { activeTab } = useAdmin();
@@ -20,6 +22,8 @@ const AdminLayout: React.FC = () => {
       case 'modules': return <ModulesManagementPage />;
       case 'audit': return <AuditLogsPage />;
       case 'settings': return <SystemSettingsPage />;
+      case 'support': return <SupportTicketsPage />;
+      case 'operations': return <PlatformOperationsPage />;
       case 'overview':
       default: return <OverviewPage />;
     }

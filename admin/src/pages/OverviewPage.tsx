@@ -6,7 +6,7 @@ import { DashboardStats, AdminAuditLog, ModuleConfig, SystemModuleKey } from '..
 
 export const OverviewPage: React.FC = () => {
   const { setActiveTab, setSelectedModule, refreshTrigger, showToast } = useAdmin();
-  const [stats, setStats] = useState<DashboardStats | null>(null);
+  const [stats, setStats] = useState<(DashboardStats & { platformBusiness?: any; recentTickets?: any[]; recentInquiries?: any[]; upcomingDemos?: any[] }) | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => { void loadDashboard(); }, [refreshTrigger]);
@@ -55,6 +55,14 @@ export const OverviewPage: React.FC = () => {
           <div className="mt-2 text-2xl font-black text-slate-950 dark:text-white">{isLoading ? '—' : metric.value.toLocaleString()}</div>
         </article>;
       })}
+    </section>
+
+    <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      {[["Agency branches",stats?.platformBusiness?.branches],["Active subscriptions",stats?.platformBusiness?.active_subscriptions],["Subscriptions expiring in 30 days",stats?.platformBusiness?.expiring_subscriptions],["Month-to-date revenue",stats?.platformBusiness?.month_revenue],["Open support tickets",stats?.platformBusiness?.open_support_tickets],["New website inquiries",stats?.platformBusiness?.new_inquiries],["Upcoming demos",stats?.platformBusiness?.upcoming_demos]].map(([label,value])=><article key={String(label)} className="rounded-2xl border border-pearl-200 bg-white p-4 dark:border-charcoal-700 dark:bg-charcoal-850"><div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">{label}</div><div className="mt-2 text-2xl font-black">{isLoading?'—':value??0}</div></article>)}
+    </section>
+
+    <section className="grid gap-4 xl:grid-cols-3">
+      {[["Recent support tickets",stats?.recentTickets?.map(t=>`${t.agency_name}: ${t.subject} · ${t.status}`)],["Recent website inquiries",stats?.recentInquiries?.map(i=>`${i.first_name} ${i.last_name} · ${i.company_name} · ${i.status}`)],["Upcoming demos",stats?.upcomingDemos?.map(d=>`${d.first_name} ${d.last_name} · ${new Date(d.scheduled_at).toLocaleString()}`)]].map(([title,items])=><article key={String(title)} className="rounded-2xl border border-pearl-200 bg-white p-4 dark:border-charcoal-700 dark:bg-charcoal-850"><h3 className="text-sm font-black">{title}</h3><div className="mt-3 space-y-2">{(items as string[]|undefined)?.length?(items as string[]).map((item,index)=><p key={index} className="border-t border-pearl-100 pt-2 text-xs text-slate-600 dark:border-charcoal-700 dark:text-slate-300">{item}</p>):<p className="text-xs text-slate-500">No records.</p>}</div></article>)}
     </section>
 
     <section className="overflow-hidden rounded-2xl border border-pearl-200 bg-white dark:border-charcoal-700 dark:bg-charcoal-850">

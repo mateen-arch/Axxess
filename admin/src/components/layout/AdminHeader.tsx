@@ -9,6 +9,8 @@ const pageInfo: Record<AdminTab, { title: string; subtitle: string }> = {
   modules: { title: 'Platform Modules', subtitle: 'Manage platform-wide availability and maintenance status' },
   audit: { title: 'Audit Trail', subtitle: 'Review platform and agency administration events' },
   settings: { title: 'System Health', subtitle: 'Check platform service availability and your administrator session' },
+  support: { title: 'Support Tickets', subtitle: 'Review and respond to agency support requests' },
+  operations: { title: 'Platform Operations', subtitle: 'Manage branches, access, roles, sales, subscriptions, and settings' },
 };
 
 export const AdminHeader: React.FC = () => {

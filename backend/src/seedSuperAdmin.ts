@@ -159,13 +159,16 @@ export async function initSuperAdminDatabase() {
         target_user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         email VARCHAR(255) NOT NULL,
         invited_by_id VARCHAR(100) NOT NULL,
-        invitation_type VARCHAR(30) NOT NULL CHECK (invitation_type IN ('agency_admin', 'agency_staff')),
+        invitation_type VARCHAR(30) NOT NULL CHECK (invitation_type IN ('agency_admin', 'agency_staff', 'platform_user')),
         token_hash VARCHAR(64) NOT NULL UNIQUE,
         expires_at TIMESTAMPTZ NOT NULL,
         accepted_at TIMESTAMPTZ,
         revoked_at TIMESTAMPTZ,
         created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
       );
+      ALTER TABLE user_invitations ALTER COLUMN organization_id DROP NOT NULL;
+      ALTER TABLE user_invitations DROP CONSTRAINT IF EXISTS user_invitations_invitation_type_check;
+      ALTER TABLE user_invitations ADD CONSTRAINT user_invitations_invitation_type_check CHECK (invitation_type IN ('agency_admin','agency_staff','platform_user'));
       CREATE INDEX IF NOT EXISTS idx_user_invitations_user_pending
         ON user_invitations(target_user_id, expires_at DESC)
         WHERE accepted_at IS NULL AND revoked_at IS NULL;

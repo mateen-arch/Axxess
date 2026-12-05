@@ -98,6 +98,11 @@ export async function requirePlatformAdmin(req: Request, res: Response, next: Ne
       return res.status(401).json({ success: false, error: 'Authentication required or session expired.' });
     }
     if (!principal.isSuperAdmin || principal.role !== 'super_admin') {
+      const platformRole = await pool.query('SELECT r.permissions FROM users u JOIN platform_roles r ON r.id=u.platform_role_id WHERE u.id=$1 AND r.is_enabled=true', [principal.id]).catch(() => ({ rows: [] }));
+      if (platformRole.rows.length) {
+        req.auth = { ...principal, isSuperAdmin: true, moduleAccess: ['platform_admin'] };
+        return withTenantDatabaseContext({ platformAdmin: true }, next);
+      }
       return res.status(403).json({ success: false, error: 'Platform administrator access is required.' });
     }
     req.auth = principal;
@@ -106,4 +111,26 @@ export async function requirePlatformAdmin(req: Request, res: Response, next: Ne
     console.error('Failed to resolve platform admin session:', error);
     return res.status(500).json({ success: false, error: 'Unable to verify administrator access.' });
   }
+}
+
+export async function requirePlatformPermission(req: Request, res: Response, next: NextFunction) {
+  try {
+    // requirePlatformAdmin marks an assigned platform staff session as allowed
+    // to enter this router. Only the actual super-admin role bypasses the
+    // permission matrix; assigned staff must still be checked per domain.
+    if (req.auth?.role === 'super_admin') return next();
+    const result = await pool.query('SELECT r.permissions FROM users u JOIN platform_roles r ON r.id=u.platform_role_id WHERE u.id=$1 AND r.is_enabled=true', [req.auth?.id]);
+    const permissions = result.rows[0]?.permissions || {};
+    const path = req.path.toLowerCase();
+    const domain = path.startsWith('/support-tickets') ? 'support'
+      : path.startsWith('/inquiries') || path.startsWith('/demos') ? 'sales'
+      : path.startsWith('/plans') || path.startsWith('/subscriptions') || path.startsWith('/payments') ? 'finance'
+      : path.startsWith('/roles') || path.startsWith('/users') ? 'roles'
+      : path.startsWith('/notifications') || path.startsWith('/settings') ? 'settings'
+      : path.startsWith('/agencies') || path.startsWith('/branches') ? 'operations'
+      : 'platform';
+    const action = req.method === 'GET' ? 'view' : req.method === 'POST' ? 'create' : req.method === 'DELETE' ? 'delete' : 'edit';
+    if (permissions?.['*']?.[action] || permissions?.[domain]?.[action] || permissions?.[domain]?.manage) return next();
+    return res.status(403).json({ success:false,error:`Your platform role does not allow ${action} access to ${domain}.` });
+  } catch (error) { console.error('Failed to verify platform role permissions:',error); return res.status(500).json({success:false,error:'Could not verify platform permissions.'}); }
 }

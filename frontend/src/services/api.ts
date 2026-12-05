@@ -148,6 +148,34 @@ export const api = {
     return result as { success: boolean; branch: { id: string; name: string; code: string; isActive: boolean } };
   },
 
+  async getCentralSupportTickets() {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/central/support-tickets`);
+    const result = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(result.error || 'Failed to load support tickets');
+    return result;
+  },
+
+  async createCentralSupportTicket(payload: { subject: string; category: string; priority: string; description: string }) {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/central/support-tickets`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+    const result = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(result.error || 'Failed to create support ticket');
+    return result;
+  },
+
+  async getCentralSupportTicket(id: string) {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/central/support-tickets/${encodeURIComponent(id)}`);
+    const result = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(result.error || 'Failed to load support ticket');
+    return result;
+  },
+
+  async replyToCentralSupportTicket(id: string, body: string) {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/central/support-tickets/${encodeURIComponent(id)}/replies`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body }) });
+    const result = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(result.error || 'Failed to send reply');
+    return result;
+  },
+
   async setAgencyBranchStatus(id: string, isActive: boolean) {
     const res = await authorizedFetch(`${API_BASE_URL}/api/agency/branches/${encodeURIComponent(id)}/status`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ isActive }) });
     const result = await res.json().catch(() => ({}));

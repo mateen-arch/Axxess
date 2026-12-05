@@ -8,6 +8,7 @@ import {
   ChartLineUp,
   ChatCenteredText,
   CheckSquare,
+  Lifebuoy,
   ClipboardText,
   NotePencil,
   Sparkle,
@@ -400,6 +401,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       icon: ChartLineUp,
       color: '#E11D48',
     },
+    { id: 'support-tickets', label: 'Support Tickets', icon: Lifebuoy, color: '#E11D48' },
     ...(['admin', 'agency_admin', 'administrator'].includes((authUser?.role || '').toLowerCase()) ? [{ id: 'agency-admin', label: 'Agency Administration', icon: Buildings, color: '#E11D48' }] : []),
   ];
 

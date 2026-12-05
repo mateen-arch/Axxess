@@ -73,7 +73,7 @@ export const adminApi = {
     return request('/agencies');
   },
 
-  async createAgency(payload: { name: string; code: string; adminName: string; email: string }): Promise<{
+  async createAgency(payload: Record<string, unknown> & { name: string; code: string; adminName: string; email: string }): Promise<{
     success: boolean;
     agency: { id: string; name: string; code: string; is_active: boolean };
     admin: { id: string; email: string; full_name: string; role: string };
@@ -91,6 +91,31 @@ export const adminApi = {
       method: 'PATCH', body: JSON.stringify({ isActive }),
     });
   },
+
+  async getSupportTickets(filters?: { search?: string; status?: string; agencyId?: string }) {
+    const params = new URLSearchParams();
+    if (filters?.search) params.set('search', filters.search);
+    if (filters?.status) params.set('status', filters.status);
+    if (filters?.agencyId) params.set('agencyId', filters.agencyId);
+    return request<{ success: boolean; tickets: any[] }>(`/support-tickets?${params.toString()}`);
+  },
+  async getSupportAssignees() { return request<{ success: boolean; assignees: Array<{id:string;full_name:string;email:string}> }>('/support-tickets/assignees'); },
+
+  async getSupportTicket(id: string) { return request<{ success: boolean; ticket: any; replies: any[] }>(`/support-tickets/${encodeURIComponent(id)}`); },
+
+  async updateSupportTicket(id: string, payload: { status?: string; priority?: string; assignedTo?: string | null; resolution?: string; reply?: string; internalNote?: string }) {
+    return request<{ success: boolean; ticket: any }>(`/support-tickets/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(payload) });
+  },
+
+  async getPlatformResource(resource: string) { return request<any>(`/${resource}`); },
+  async createPlatformResource(resource: string,payload: any) { return request<any>(`/${resource}`,{method:'POST',body:JSON.stringify(payload)}); },
+  async updatePlatformResource(resource: string,id: string,payload: any) { return request<any>(`/${resource}/${encodeURIComponent(id)}`,{method:'PUT',body:JSON.stringify(payload)}); },
+  async patchPlatformResource(resource: string,id: string,payload: any) { return request<any>(`/${resource}/${encodeURIComponent(id)}`,{method:'PATCH',body:JSON.stringify(payload)}); },
+  async assignAgencySubscription(agencyId:string,payload:any) { return request<any>(`/agencies/${encodeURIComponent(agencyId)}/subscriptions`,{method:'POST',body:JSON.stringify(payload)}); },
+  async updateAgencyPanels(agencyId:string,panels:string[]) { return request<any>(`/agencies/${encodeURIComponent(agencyId)}/panels`,{method:'PATCH',body:JSON.stringify({panels})}); },
+  async invitePlatformUser(payload:any) { return request<any>('/platform-users',{method:'POST',body:JSON.stringify(payload)}); },
+  async patchPlatformUserRole(id:string,roleId:string|null) { return request<any>(`/platform-users/${encodeURIComponent(id)}/role`,{method:'PATCH',body:JSON.stringify({roleId})}); },
+  async savePlatformSetting(key:string,value:unknown) { return request<any>(`/settings/${encodeURIComponent(key)}`,{method:'PUT',body:JSON.stringify({value})}); },
 
   // 0. Super Admin Auth
   async loginAdmin(email: string, password: string): Promise<{
