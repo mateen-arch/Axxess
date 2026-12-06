@@ -677,7 +677,11 @@ async function ensureAgencyColumns() {
     `ALTER TABLE organizations ADD COLUMN IF NOT EXISTS panel_access JSONB NOT NULL DEFAULT '["central","home_health"]'::jsonb`,
   ];
   for (const sql of statements) {
-    await pool.query(sql);
+    try {
+      await pool.query(sql);
+    } catch {
+      // Ignore DDL permission errors when running as restricted app DB user
+    }
   }
   agencyColumnsEnsured = true;
 }
@@ -686,15 +690,76 @@ adminRouter.get('/agencies', async (_req: Request, res: Response) => {
   try {
     await ensureAgencyColumns();
 
+    const [colRes, tblRes] = await Promise.all([
+      pool.query(
+        `SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'organizations'`
+      ),
+      pool.query(
+        `SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_name IN ('agency_branches', 'platform_subscriptions', 'platform_subscription_plans', 'patients')`
+      ),
+    ]);
+
+    const orgCols = new Set<string>(colRes.rows.map((r: any) => String(r.column_name)));
+    const tables = new Set<string>(tblRes.rows.map((r: any) => String(r.table_name)));
+
+    const col = (name: string, fallback = 'NULL') => (orgCols.has(name) ? `o.${name}` : `${fallback} AS ${name}`);
+    const statusExpr = orgCols.has('status') && orgCols.has('agency_status')
+      ? `COALESCE(NULLIF(o.status, ''), NULLIF(o.agency_status, ''), CASE WHEN o.is_active THEN 'active' ELSE 'inactive' END)`
+      : orgCols.has('agency_status')
+      ? `COALESCE(NULLIF(o.agency_status, ''), CASE WHEN o.is_active THEN 'active' ELSE 'inactive' END)`
+      : orgCols.has('status')
+      ? `COALESCE(NULLIF(o.status, ''), CASE WHEN o.is_active THEN 'active' ELSE 'inactive' END)`
+      : `CASE WHEN o.is_active THEN 'active' ELSE 'inactive' END`;
+
+    const officialEmailExpr = orgCols.has('official_email')
+      ? `COALESCE(o.official_email, first_admin.email)`
+      : `first_admin.email`;
+
+    const branchJoin = tables.has('agency_branches')
+      ? `LEFT JOIN LATERAL (SELECT COUNT(*)::int AS cnt FROM agency_branches b WHERE b.organization_id = o.id) bc ON true`
+      : `LEFT JOIN LATERAL (SELECT 0::int AS cnt) bc ON true`;
+
+    const patientJoin = tables.has('patients')
+      ? `LEFT JOIN LATERAL (SELECT COUNT(*)::int AS cnt FROM patients p WHERE p.organization_id = o.id) pc ON true`
+      : `LEFT JOIN LATERAL (SELECT 0::int AS cnt) pc ON true`;
+
+    const subJoin = tables.has('platform_subscriptions')
+      ? `LEFT JOIN LATERAL (
+           SELECT s.id, s.plan_id, s.status, s.starts_at, s.ends_at, ${
+             tables.has('platform_subscription_plans') ? 'pl.name' : 'NULL::text'
+           } AS plan_name
+           FROM platform_subscriptions s
+           ${tables.has('platform_subscription_plans') ? 'LEFT JOIN platform_subscription_plans pl ON pl.id = s.plan_id' : ''}
+           WHERE s.organization_id = o.id
+           ORDER BY s.created_at DESC LIMIT 1
+         ) sub ON true`
+      : `LEFT JOIN LATERAL (
+           SELECT NULL::uuid AS id, NULL::uuid AS plan_id, NULL::text AS status, NULL::date AS starts_at, NULL::date AS ends_at, NULL::text AS plan_name
+         ) sub ON true`;
+
     const result = await pool.query(`
       SELECT o.id, o.name, o.code, o.is_active,
-             COALESCE(NULLIF(o.status, ''), NULLIF(o.agency_status, ''), CASE WHEN o.is_active THEN 'active' ELSE 'inactive' END) AS agency_status,
-             o.legal_name, o.display_name, o.logo_url, o.website,
-             o.business_registration_number, o.tax_id, o.owner_name,
-             COALESCE(o.official_email, first_admin.email) AS official_email,
-             o.phone, o.country, o.state, o.city, o.address,
-             o.zip_code, o.agency_type, o.healthcare_services, o.business_license_number, o.license_expiry_date,
-             o.panel_access, o.created_at,
+             ${statusExpr} AS agency_status,
+             ${col('legal_name', 'NULL::text')},
+             ${col('display_name', 'NULL::text')},
+             ${col('logo_url', 'NULL::text')},
+             ${col('website', 'NULL::text')},
+             ${col('business_registration_number', 'NULL::text')},
+             ${col('tax_id', 'NULL::text')},
+             ${col('owner_name', 'NULL::text')},
+             ${officialEmailExpr} AS official_email,
+             ${col('phone', 'NULL::text')},
+             ${col('country', 'NULL::text')},
+             ${col('state', 'NULL::text')},
+             ${col('city', 'NULL::text')},
+             ${col('address', 'NULL::text')},
+             ${col('zip_code', 'NULL::text')},
+             ${col('agency_type', 'NULL::text')},
+             ${col('healthcare_services', `'[]'::jsonb`)},
+             ${col('business_license_number', 'NULL::text')},
+             ${col('license_expiry_date', 'NULL::date')},
+             ${col('panel_access', `'["central","home_health"]'::jsonb`)},
+             o.created_at,
              COALESCE(uc.cnt, 0)::int AS user_count,
              COALESCE(bc.cnt, 0)::int AS branch_count,
              COALESCE(pc.cnt, 0)::int AS patient_count,
@@ -712,23 +777,13 @@ adminRouter.get('/agencies', async (_req: Request, res: Response) => {
       LEFT JOIN LATERAL (
         SELECT COUNT(*)::int AS cnt FROM users u WHERE u.organization_id = o.id AND COALESCE(u.is_super_admin, false) = false
       ) uc ON true
-      LEFT JOIN LATERAL (
-        SELECT COUNT(*)::int AS cnt FROM agency_branches b WHERE b.organization_id = o.id
-      ) bc ON true
-      LEFT JOIN LATERAL (
-        SELECT COUNT(*)::int AS cnt FROM patients p WHERE p.organization_id = o.id
-      ) pc ON true
+      ${branchJoin}
+      ${patientJoin}
       LEFT JOIN LATERAL (
         SELECT id, full_name, email, status FROM users WHERE organization_id = o.id AND role = 'admin'
           AND COALESCE(is_super_admin, false) = false ORDER BY created_at ASC LIMIT 1
       ) first_admin ON true
-      LEFT JOIN LATERAL (
-        SELECT s.id, s.plan_id, s.status, s.starts_at, s.ends_at, pl.name AS plan_name
-        FROM platform_subscriptions s
-        LEFT JOIN platform_subscription_plans pl ON pl.id = s.plan_id
-        WHERE s.organization_id = o.id
-        ORDER BY s.created_at DESC LIMIT 1
-      ) sub ON true
+      ${subJoin}
       ORDER BY o.created_at DESC NULLS LAST, o.name ASC
     `);
     res.json({ success: true, agencies: result.rows });
