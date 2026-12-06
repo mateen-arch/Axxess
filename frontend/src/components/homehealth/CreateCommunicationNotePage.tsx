@@ -25,6 +25,7 @@ import type { Patient } from '../../types';
 interface CreateCommunicationNotePageProps {
   onBack: () => void;
   onNoteCreated?: () => void;
+  onNewPhysician?: () => void;
 }
 
 const templateOptions = [
@@ -63,6 +64,7 @@ function getCurrentTimeFormatted(): string {
 export const CreateCommunicationNotePage: React.FC<CreateCommunicationNotePageProps> = ({
   onBack,
   onNoteCreated,
+  onNewPhysician,
 }) => {
   const {
     organization,
@@ -101,6 +103,42 @@ export const CreateCommunicationNotePage: React.FC<CreateCommunicationNotePagePr
   const [showErrors, setShowErrors] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [messageRecipientIds, setMessageRecipientIds] = useState<Set<string>>(new Set());
+  const physicianBoxRef = React.useRef<HTMLDivElement>(null);
+  const todayStr = getTodayFormatted();
+
+  // Agency staff recipients (live from database via clinicians directory)
+  const messageRecipients = useMemo(
+    () =>
+      clinicians
+        .filter((c) => c.name && String(c.name).trim())
+        .map((c, idx) => ({
+          id: String(c.id || `recip-${idx}`),
+          name: String(c.name),
+          role: c.credentials || c.title || 'Staff',
+        })),
+    [clinicians]
+  );
+
+  const toggleMessageRecipient = (id: string) => {
+    setMessageRecipientIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  // Close physician dropdown when clicking outside
+  React.useEffect(() => {
+    const handler = (event: MouseEvent) => {
+      if (physicianBoxRef.current && !physicianBoxRef.current.contains(event.target as Node)) {
+        setShowPhysicianDropdown(false);
+      }
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, []);
 
   // Selected Patient Object
   const selectedPatient = useMemo<Patient | undefined>(() => {
@@ -209,8 +247,10 @@ export const CreateCommunicationNotePage: React.FC<CreateCommunicationNotePagePr
     if (!episodeAssociated) errs.episode = 'Associated Episode is required';
     if (!communicationText.trim()) errs.text = 'Communication text is required';
     if (!staffSignature.trim()) errs.signature = 'Staff signature is required';
+    if (noteDate > todayStr) errs.date = 'Future dates are not allowed';
+    if (sendAsMessage && messageRecipientIds.size === 0) errs.recipients = 'Select at least one recipient for the message';
     return errs;
-  }, [selectedPatientId, episodeAssociated, communicationText, staffSignature]);
+  }, [selectedPatientId, episodeAssociated, communicationText, staffSignature, noteDate, todayStr, sendAsMessage, messageRecipientIds]);
 
   const isValid = Object.keys(errors).length === 0;
 
@@ -261,6 +301,10 @@ export const CreateCommunicationNotePage: React.FC<CreateCommunicationNotePagePr
           patientName,
           body: communicationText.trim(),
           regardingPatientId: selectedPatientId,
+          recipientNames: messageRecipients
+            .filter((r) => messageRecipientIds.has(r.id))
+            .map((r) => `${r.name} ${r.role}`.trim()),
+          recipientIds: Array.from(messageRecipientIds),
         } as any);
       }
 
@@ -586,8 +630,9 @@ export const CreateCommunicationNotePage: React.FC<CreateCommunicationNotePagePr
                     </label>
                     <input
                       type="date"
+                      max={todayStr}
                       value={noteDate}
-                      onChange={(e) => setNoteDate(e.target.value)}
+                      onChange={(e) => setNoteDate(e.target.value > todayStr ? todayStr : e.target.value)}
                       className="h-10 w-full rounded-xl border border-pearl-200 bg-white dark:border-charcoal-700 dark:bg-charcoal-800 px-3.5 text-xs font-medium text-slate-900 dark:text-slate-100 shadow-2xs outline-none transition focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
                     />
                   </div>
@@ -599,7 +644,7 @@ export const CreateCommunicationNotePage: React.FC<CreateCommunicationNotePagePr
                     <label className="pt-2 text-xs font-bold text-slate-700 dark:text-slate-200">
                       Physician:
                     </label>
-                    <div className="space-y-3 relative">
+                    <div className="space-y-3 relative" ref={physicianBoxRef}>
                       <div className="relative flex items-center">
                         <Search size={15} className="absolute left-3 text-slate-400" />
                         <input
@@ -635,7 +680,11 @@ export const CreateCommunicationNotePage: React.FC<CreateCommunicationNotePagePr
 
                       <button
                         type="button"
-                        onClick={() => setShowNewPhysicianModal(true)}
+                        onClick={() => {
+                          setShowPhysicianDropdown(false);
+                          if (onNewPhysician) onNewPhysician();
+                          else setShowNewPhysicianModal(true);
+                        }}
                         className="inline-flex h-9 items-center justify-center gap-1.5 w-full rounded-xl border border-pearl-200 bg-pearl-50 px-4 text-xs font-bold text-slate-700 shadow-2xs transition hover:border-rose-300 hover:text-rose-700 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-200"
                       >
                         <Plus size={14} />
@@ -716,8 +765,55 @@ export const CreateCommunicationNotePage: React.FC<CreateCommunicationNotePagePr
                   </div>
                 </label>
                 <p className="mt-1 ml-6 text-[11px] text-slate-500 dark:text-slate-400">
-                  When checked, a copy of this communication will automatically be dispatched to the care-team inbox.
+                  When checked, choose the care-team members who will receive a copy of this communication as a message.
                 </p>
+
+                {sendAsMessage && (
+                  <div className="mt-3 ml-6 rounded-xl border border-pearl-200 dark:border-charcoal-700 bg-pearl-50/60 dark:bg-charcoal-800/50 p-3">
+                    <div className="mb-2 flex items-center justify-between text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                      <span>Send to ({messageRecipientIds.size} selected)</span>
+                      {messageRecipients.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setMessageRecipientIds(
+                              messageRecipientIds.size === messageRecipients.length
+                                ? new Set()
+                                : new Set(messageRecipients.map((r) => r.id))
+                            )
+                          }
+                          className="text-rose-600 hover:underline"
+                        >
+                          {messageRecipientIds.size === messageRecipients.length ? 'Clear all' : 'Select all'}
+                        </button>
+                      )}
+                    </div>
+                    {messageRecipients.length === 0 ? (
+                      <p className="text-[11px] text-slate-500">No staff members found in your agency.</p>
+                    ) : (
+                      <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 max-h-48 overflow-y-auto">
+                        {messageRecipients.map((r) => (
+                          <label
+                            key={r.id}
+                            className="flex cursor-pointer items-center gap-2 rounded-lg border border-pearl-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 dark:border-charcoal-700 dark:bg-charcoal-850 dark:text-slate-200"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={messageRecipientIds.has(r.id)}
+                              onChange={() => toggleMessageRecipient(r.id)}
+                              className="h-3.5 w-3.5 rounded accent-rose-600"
+                            />
+                            <span className="truncate">{r.name}</span>
+                            <span className="ml-auto text-[10px] text-slate-400">{r.role}</span>
+                          </label>
+                        ))}
+                      </div>
+                    )}
+                    {showErrors && errors.recipients && (
+                      <p className="mt-2 text-[11px] font-semibold text-rose-600">{errors.recipients}</p>
+                    )}
+                  </div>
+                )}
               </div>
             </section>
 
@@ -762,8 +858,9 @@ export const CreateCommunicationNotePage: React.FC<CreateCommunicationNotePagePr
                   </label>
                   <input
                     type="date"
+                    max={todayStr}
                     value={signatureDate}
-                    onChange={(e) => setSignatureDate(e.target.value)}
+                    onChange={(e) => setSignatureDate(e.target.value > todayStr ? todayStr : e.target.value)}
                     className="h-10 w-full rounded-xl border border-pearl-200 bg-white dark:border-charcoal-700 dark:bg-charcoal-800 px-3.5 text-xs font-medium text-slate-900 dark:text-slate-100 shadow-2xs outline-none transition focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
                   />
                 </div>

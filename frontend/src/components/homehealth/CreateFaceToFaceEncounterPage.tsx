@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   ArrowLeft,
   Calendar,
@@ -12,34 +12,46 @@ import {
   AlertTriangle,
   Stethoscope,
   Info,
+  Plus,
   Sparkles,
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { api } from '../../services/api';
 import type { FaceToFaceEncounter } from '../../types';
 
 interface CreateFaceToFaceEncounterPageProps {
   onBack: () => void;
   onEncounterCreated?: () => void;
+  onNewPhysician?: () => void;
 }
 
-const DEFAULT_PHYSICIANS = [
-  { id: 'dr-gupta', name: 'Dr. Anita Gupta, MD', npi: '1487920194', phone: '(978) 555-0182', fax: '(978) 555-0199' },
-  { id: 'dr-chen', name: 'Dr. Michael Chen, MD', npi: '1928374651', phone: '(978) 555-0144', fax: '(978) 555-0149' },
-  { id: 'dr-patel', name: 'Dr. Sarah Patel, DO', npi: '1192837462', phone: '(978) 555-0165', fax: '(978) 555-0169' },
-  { id: 'dr-adams', name: 'Dr. John Adams, MD', npi: '1728394012', phone: '(978) 555-0111', fax: '(978) 555-0119' },
-  { id: 'dr-ross', name: 'Dr. Emily Ross, MD', npi: '1839201948', phone: '(978) 555-0133', fax: '(978) 555-0139' },
-];
+type F2FPatientStatus = 'All' | 'Active' | 'Discharged' | 'Pending' | 'NonAdmit';
+
+interface PhysicianOption {
+  id: string;
+  name: string;
+  npi: string;
+}
+
+function mapRecordStatus(raw?: string): Exclude<F2FPatientStatus, 'All'> {
+  const s = String(raw || '').toLowerCase().trim();
+  if (s === 'discharged') return 'Discharged';
+  if (s.includes('pending')) return 'Pending';
+  if (s === 'non_admit' || s === 'non-admit' || s === 'nonadmit' || s === 'declined') return 'NonAdmit';
+  return 'Active';
+}
 
 export const CreateFaceToFaceEncounterPage: React.FC<CreateFaceToFaceEncounterPageProps> = ({
   onBack,
   onEncounterCreated,
+  onNewPhysician,
 }) => {
   const { patients, homeHealthEpisodes, addFaceToFaceEncounter, organization } = useHealthcare();
 
-  const [patientStatus, setPatientStatus] = useState<'Active' | 'Discharged'>('Active');
+  const [patientStatus, setPatientStatus] = useState<F2FPatientStatus>('All');
   const [patientId, setPatientId] = useState<string>('');
   const [episodeAssociated, setEpisodeAssociated] = useState<string>('');
-  const [physician, setPhysician] = useState<string>('Dr. Anita Gupta, MD');
+  const [physician, setPhysician] = useState<string>('');
   const [requestDate, setRequestDate] = useState<string>(new Date().toISOString().split('T')[0]);
   const [certifyingType, setCertifyingType] = useState<
     'POC Certifying Physician' | 'Non POC Certifying Physician'
@@ -50,15 +62,45 @@ export const CreateFaceToFaceEncounterPage: React.FC<CreateFaceToFaceEncounterPa
   const [isSuccess, setIsSuccess] = useState<boolean>(false);
   const [physicianSearchQuery, setPhysicianSearchQuery] = useState<string>('');
   const [showPhysicianDropdown, setShowPhysicianDropdown] = useState<boolean>(false);
+  const [agencyPhysicians, setAgencyPhysicians] = useState<PhysicianOption[]>([]);
+  const physicianBoxRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .getPhysicians()
+      .then((records: any) => {
+        if (cancelled) return;
+        setAgencyPhysicians(
+          (Array.isArray(records) ? records : []).map((p: any) => ({
+            id: String(p.id),
+            name: `${p.firstName || ''} ${p.lastName || ''}${p.credentials ? ', ' + p.credentials : ''}`.trim(),
+            npi: p.npi || '',
+          })).filter((p: PhysicianOption) => p.name)
+        );
+      })
+      .catch((err: unknown) => console.error('Failed to load physicians:', err));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    const handler = (event: MouseEvent) => {
+      if (physicianBoxRef.current && !physicianBoxRef.current.contains(event.target as Node)) {
+        setShowPhysicianDropdown(false);
+      }
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, []);
 
   // Filter patients by status
   const filteredPatients = useMemo(() => {
     return patients.filter((p) => {
       if (p.serviceLine !== 'home_health') return false;
-      if (patientStatus === 'Active') {
-        return p.status === 'active' || p.status === 'pending_admission';
-      }
-      return p.status === 'discharged';
+      if (patientStatus === 'All') return true;
+      return mapRecordStatus(p.status) === patientStatus;
     });
   }, [patients, patientStatus]);
 
@@ -84,12 +126,21 @@ export const CreateFaceToFaceEncounterPage: React.FC<CreateFaceToFaceEncounterPa
     }
   };
 
-  const filteredPhysicians = useMemo(() => {
-    if (!physicianSearchQuery.trim()) return DEFAULT_PHYSICIANS;
-    return DEFAULT_PHYSICIANS.filter((d) =>
-      d.name.toLowerCase().includes(physicianSearchQuery.toLowerCase())
-    );
-  }, [physicianSearchQuery]);
+  const { patientPhysicians, otherPhysicians } = useMemo(() => {
+    const q = physicianSearchQuery.trim().toLowerCase();
+    const matches = (d: PhysicianOption) => !q || d.name.toLowerCase().includes(q);
+    const attending = String(selectedPatient?.attendingPhysician || '').toLowerCase();
+    const isPatients = (d: PhysicianOption) => {
+      if (!attending) return false;
+      const last = d.name.split(',')[0].trim().split(' ').pop()?.toLowerCase() || '';
+      return attending.includes(d.name.toLowerCase()) || (last.length > 2 && attending.includes(last));
+    };
+    const list = agencyPhysicians.filter(matches);
+    return {
+      patientPhysicians: list.filter(isPatients),
+      otherPhysicians: list.filter((d) => !isPatients(d)),
+    };
+  }, [physicianSearchQuery, agencyPhysicians, selectedPatient]);
 
   const isValid = Boolean(patientId && physician.trim() && requestDate);
 
@@ -103,8 +154,11 @@ export const CreateFaceToFaceEncounterPage: React.FC<CreateFaceToFaceEncounterPa
       ? `${selectedPatient.lastName}, ${selectedPatient.firstName}`
       : 'Selected Patient';
 
+    const resolvedStatus: 'Active' | 'Discharged' =
+      patientStatus === 'All' ? (mapRecordStatus(selectedPatient?.status) === 'Discharged' ? 'Discharged' : 'Active') : patientStatus === 'Discharged' ? 'Discharged' : 'Active';
+
     const newEncounter: Omit<FaceToFaceEncounter, 'id' | 'createdAt'> = {
-      patientStatus,
+      patientStatus: resolvedStatus,
       patientId,
       patientName: patName,
       episodeAssociated: episodeAssociated || '11/01/2026 to 12/30/2026',
@@ -292,13 +346,16 @@ export const CreateFaceToFaceEncounterPage: React.FC<CreateFaceToFaceEncounterPa
                 <select
                   value={patientStatus}
                   onChange={(e) => {
-                    setPatientStatus(e.target.value as 'Active' | 'Discharged');
+                    setPatientStatus(e.target.value as F2FPatientStatus);
                     setPatientId('');
                   }}
                   className="w-full h-10 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-medium text-slate-900 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
                 >
+                  <option value="All">All</option>
                   <option value="Active">Active</option>
                   <option value="Discharged">Discharged</option>
+                  <option value="Pending">Pending</option>
+                  <option value="NonAdmit">NonAdmit</option>
                 </select>
               </div>
 
@@ -359,7 +416,7 @@ export const CreateFaceToFaceEncounterPage: React.FC<CreateFaceToFaceEncounterPa
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
                   Physician <span className="text-rose-600">*</span>
                 </label>
-                <div className="relative">
+                <div className="relative" ref={physicianBoxRef}>
                   <div className="flex gap-2">
                     <div className="relative flex-1">
                       <Search size={14} className="absolute left-3 top-3 text-slate-400" />
@@ -376,24 +433,53 @@ export const CreateFaceToFaceEncounterPage: React.FC<CreateFaceToFaceEncounterPa
                         className="w-full h-10 pl-9 pr-3 rounded-xl border border-pearl-200 bg-white text-xs font-medium text-slate-900 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
                       />
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowPhysicianDropdown(false);
+                        onNewPhysician?.();
+                      }}
+                      className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-slate-800 px-4 text-xs font-bold text-white hover:bg-slate-700 dark:bg-charcoal-700 cursor-pointer"
+                    >
+                      <Plus size={14} />
+                      <span>New Physician</span>
+                    </button>
                   </div>
 
                   {/* Physician Autocomplete Dropdown */}
                   {showPhysicianDropdown && (
-                    <div className="absolute left-0 right-0 top-11 z-30 max-h-48 overflow-y-auto rounded-xl border border-pearl-200 bg-white p-1 shadow-lg dark:border-charcoal-700 dark:bg-charcoal-850">
-                      {filteredPhysicians.map((doc) => (
-                        <button
-                          key={doc.id}
-                          type="button"
-                          onClick={() => {
-                            setPhysician(doc.name);
-                            setShowPhysicianDropdown(false);
-                          }}
-                          className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-medium text-slate-800 hover:bg-rose-50 hover:text-rose-700 dark:text-slate-200 dark:hover:bg-charcoal-800"
-                        >
-                          <span>{doc.name}</span>
-                          <span className="font-mono text-[11px] text-slate-400">NPI: {doc.npi}</span>
-                        </button>
+                    <div className="absolute left-0 right-0 top-11 z-30 max-h-64 overflow-y-auto rounded-xl border border-pearl-200 bg-white p-1 shadow-lg dark:border-charcoal-700 dark:bg-charcoal-850">
+                      {([
+                        { label: "Patient's Physicians", items: patientPhysicians },
+                        { label: 'All Physicians', items: otherPhysicians },
+                      ]).map((group) => (
+                        <div key={group.label}>
+                          <div className="px-3 pb-1 pt-2 text-[10px] font-black uppercase tracking-wider text-slate-400">
+                            {group.label}
+                          </div>
+                          {group.items.length === 0 ? (
+                            <div className="px-3 py-1.5 text-[11px] text-slate-400">
+                              {group.label === "Patient's Physicians"
+                                ? selectedPatient ? 'No linked physician for this patient' : 'Select a patient to see their physicians'
+                                : 'No physicians found. Use "New Physician" to add.'}
+                            </div>
+                          ) : (
+                            group.items.map((doc) => (
+                              <button
+                                key={`${group.label}-${doc.id}`}
+                                type="button"
+                                onClick={() => {
+                                  setPhysician(doc.name);
+                                  setShowPhysicianDropdown(false);
+                                }}
+                                className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-medium text-slate-800 hover:bg-rose-50 hover:text-rose-700 dark:text-slate-200 dark:hover:bg-charcoal-800"
+                              >
+                                <span>{doc.name}</span>
+                                {doc.npi && <span className="font-mono text-[11px] text-slate-400">NPI: {doc.npi}</span>}
+                              </button>
+                            ))
+                          )}
+                        </div>
                       ))}
                     </div>
                   )}

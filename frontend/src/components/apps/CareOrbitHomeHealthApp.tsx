@@ -793,6 +793,7 @@ export const CareOrbitHomeHealthApp: React.FC = () => {
             <CreateFaceToFaceEncounterPage
               onBack={() => setCurrentTab('orders-management')}
               onEncounterCreated={() => setCurrentTab('orders-management')}
+              onNewPhysician={() => setCurrentTab('create-physician')}
             />
           )}
 
@@ -814,6 +815,7 @@ export const CareOrbitHomeHealthApp: React.FC = () => {
             <CreateCommunicationNotePage
               onBack={() => setCurrentTab('dashboard')}
               onNoteCreated={() => setCurrentTab('list-communication-notes')}
+              onNewPhysician={() => setCurrentTab('create-physician')}
             />
           )}
 
