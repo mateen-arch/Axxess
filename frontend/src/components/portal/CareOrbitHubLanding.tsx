@@ -25,12 +25,14 @@ import {
 import { CareOrbitLogo } from '../../assets/CareOrbitLogo';
 import { useHealthcare } from '../../context/HealthcareContext';
 import { Healthcare3DHero } from './Healthcare3DHero';
+import { BookDemoModal } from './DemoRequestPage';
 import './CareOrbitHubLanding.css';
 
 type WorkspaceId = 'central' | 'connect' | 'home_health';
 
 export const CareOrbitHubLanding: React.FC = () => {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [demoModalOpen, setDemoModalOpen] = useState(false);
 
   // Close mobile nav on resize back to desktop
   useEffect(() => {
@@ -110,6 +112,13 @@ export const CareOrbitHubLanding: React.FC = () => {
           <a href="#platform">Platform</a>
           <a href="#products">Workspaces</a>
           <a href="#care-flow">Care delivery</a>
+          <button
+            type="button"
+            onClick={() => setDemoModalOpen(true)}
+            style={{ background: 'transparent', border: 'none', font: 'inherit', color: 'inherit', cursor: 'pointer', fontWeight: 700 }}
+          >
+            Book a Demo
+          </button>
         </nav>
 
         <div className="portal-header-actions">
@@ -162,6 +171,14 @@ export const CareOrbitHubLanding: React.FC = () => {
             <button className="portal-button-primary" type="button" onClick={() => { launchWorkspace('central'); closeMobileNav(); }}>
               Open workspace <ArrowUpRight size={15} />
             </button>
+            <button
+              className="portal-button-primary"
+              type="button"
+              style={{ marginTop: '8px', background: '#0f172a' }}
+              onClick={() => { closeMobileNav(); setDemoModalOpen(true); }}
+            >
+              Book a Demo <CalendarDays size={15} />
+            </button>
           </nav>
         </div>
       )}
@@ -184,6 +201,14 @@ export const CareOrbitHubLanding: React.FC = () => {
               <div className="portal-hero-buttons">
                 <button className="portal-button-primary" type="button" onClick={() => launchWorkspace('central')}>
                   Explore CareOrbit Central <ArrowRight size={17} />
+                </button>
+                <button
+                  className="portal-button-link"
+                  type="button"
+                  onClick={() => setDemoModalOpen(true)}
+                  style={{ background: 'transparent', border: '1px solid rgba(225,29,72,0.35)', borderRadius: '999px', padding: '10px 18px', cursor: 'pointer' }}
+                >
+                  Book a Demo <CalendarDays size={16} />
                 </button>
                 <a className="portal-button-link" href="#products">Meet the platform <ArrowDown size={16} /></a>
               </div>
@@ -317,7 +342,10 @@ export const CareOrbitHubLanding: React.FC = () => {
         <section className="portal-cta-band">
           <div className="portal-cta-decoration" aria-hidden="true"><span /><span /><span /></div>
           <div className="portal-cta-content"><span className="portal-section-kicker">MADE FOR YOUR TEAM</span><h2>Care works better<br />when we work <em>together.</em></h2></div>
-          <button className="portal-button-primary" type="button" onClick={() => launchWorkspace('central')}>Open your workspace <ArrowUpRight size={17} /></button>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'center' }}>
+            <button className="portal-button-primary" type="button" onClick={() => setDemoModalOpen(true)}>Book a Demo <CalendarDays size={17} /></button>
+            <button className="portal-button-primary" type="button" onClick={() => launchWorkspace('central')}>Open your workspace <ArrowUpRight size={17} /></button>
+          </div>
         </section>
       </main>
 
@@ -326,6 +354,8 @@ export const CareOrbitHubLanding: React.FC = () => {
         <div className="portal-footer-meta"><span>{organization.name}</span><span>Release {organization.releaseVersion}</span><span><Clock3 size={13} /> Dallas, Texas</span></div>
         <span className="portal-footer-copy">© 2026 CareOrbit. All rights reserved.</span>
       </footer>
+
+      <BookDemoModal isOpen={demoModalOpen} onClose={() => setDemoModalOpen(false)} />
     </div>
   );
 };

@@ -11,10 +11,12 @@ import {
   Stethoscope,
   MessageSquareText,
   KeyRound,
+  CalendarCheck2,
 } from 'lucide-react';
 import { api } from '../../services/api';
 import { useHealthcare } from '../../context/HealthcareContext';
 import { CareOrbitLogo } from '../../assets/CareOrbitLogo';
+import { BookDemoModal } from '../portal/DemoRequestPage';
 
 export const ModulesAuthPage: React.FC = () => {
   const { setAuthSession } = useHealthcare();
@@ -28,6 +30,7 @@ export const ModulesAuthPage: React.FC = () => {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [demoModalOpen, setDemoModalOpen] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -143,8 +146,24 @@ export const ModulesAuthPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="mt-8 pt-4 border-t border-white/15 text-[10px] text-rose-100/75">
-            HIPAA-Compliant Session • Authorized Personnel Only
+          <div className="mt-8 space-y-3">
+            <button
+              type="button"
+              onClick={() => setDemoModalOpen(true)}
+              className="w-full text-left p-3.5 rounded-2xl bg-white/15 hover:bg-white/25 border border-white/25 transition flex items-center justify-between gap-3 cursor-pointer"
+            >
+              <div className="flex items-center gap-2.5">
+                <CalendarCheck2 size={18} className="text-rose-100 shrink-0" />
+                <div>
+                  <div className="text-xs font-black text-white">New Agency? Book a Demo</div>
+                  <div className="text-[10px] text-rose-100/85">Schedule a live platform walkthrough</div>
+                </div>
+              </div>
+              <ArrowRight size={15} className="text-white shrink-0" />
+            </button>
+            <div className="pt-3 border-t border-white/15 text-[10px] text-rose-100/75">
+              HIPAA-Compliant Session • Authorized Personnel Only
+            </div>
           </div>
         </div>
 
@@ -231,8 +250,29 @@ export const ModulesAuthPage: React.FC = () => {
               )}
             </button>
           </form>
+
+          <div className="mt-6 pt-5 border-t border-pearl-200 dark:border-charcoal-700 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <div className="text-xs font-extrabold text-slate-900 dark:text-white">
+                Interested in CareOrbit for your agency?
+              </div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                Request a personalized walkthrough with our team.
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setDemoModalOpen(true)}
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300 text-xs font-extrabold transition cursor-pointer shrink-0"
+            >
+              <CalendarCheck2 size={14} />
+              <span>Book a Demo</span>
+            </button>
+          </div>
         </div>
       </div>
+
+      <BookDemoModal isOpen={demoModalOpen} onClose={() => setDemoModalOpen(false)} />
     </div>
   );
 };

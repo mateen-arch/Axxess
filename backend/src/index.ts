@@ -45,12 +45,37 @@ app.post('/api/public/demo-inquiries', async (req: Request,res: Response) => {
   if(missing.length)return res.status(400).json({success:false,error:`Complete all required fields: ${missing.join(', ')}.`});
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email))return res.status(400).json({success:false,error:'Enter a valid business email.'});
   try {
-    const result=await pool.query(`INSERT INTO platform_inquiries(first_name,last_name,email,phone,country,state,company_name,job_title)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id,created_at`,[values.firstName,values.lastName,values.email,values.phone,values.country,values.state,values.companyName,String(req.body.jobTitle||'').trim()||null]);
-    const item=result.rows[0];
-    await pool.query("INSERT INTO platform_notifications(type,title,body,entity_type,entity_id) VALUES('new_website_inquiry','New website demo inquiry',$1,'inquiry',$2)",[`${values.companyName} requested a CareOrbit demonstration.`,String(item.id)]);
-    return res.status(201).json({success:true,inquiry:{id:item.id,createdAt:item.created_at}});
-  }catch(error){console.error('Failed to save public demo inquiry:',error);return res.status(500).json({success:false,error:'Could not submit your demo request. Please try again.'});}
+    await waitForTenantSchema();
+    const result = await pool.query(
+      `INSERT INTO platform_inquiries(first_name, last_name, email, phone, country, state, company_name, job_title, status)
+       VALUES($1, $2, $3, $4, $5, $6, $7, $8, 'new')
+       RETURNING id, status, created_at`,
+      [
+        values.firstName,
+        values.lastName,
+        values.email.toLowerCase(),
+        values.phone,
+        values.country,
+        values.state,
+        values.companyName,
+        String(req.body?.jobTitle || '').trim() || null,
+      ]
+    );
+    const item = result.rows[0];
+    await pool
+      .query(
+        "INSERT INTO platform_notifications(type, title, body, entity_type, entity_id) VALUES('new_website_inquiry', 'New website demo inquiry', $1, 'inquiry', $2)",
+        [`${values.companyName} (${values.firstName} ${values.lastName}) requested a CareOrbit demonstration.`, String(item.id)]
+      )
+      .catch((notifErr) => console.warn('Demo notification insert skipped:', notifErr?.message));
+    return res.status(201).json({
+      success: true,
+      inquiry: { id: item.id, status: item.status, createdAt: item.created_at },
+    });
+  } catch (error) {
+    console.error('Failed to save public demo inquiry:', error);
+    return res.status(500).json({ success: false, error: 'Could not submit your demo request. Please try again.' });
+  }
 });
 
 // Payment Gateway Webhook (automatic payment status sync)

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useHealthcare } from '../../context/HealthcareContext';
 import { Sidebar } from '../layout/Sidebar';
 import { TopHeader } from '../layout/TopHeader';
@@ -10,9 +10,11 @@ import { ReportCenterView } from '../reports/ReportCenterView';
 import { ConnectAndPlannerSuite } from '../connect/ConnectAndPlannerSuite';
 import { AgencyAdministrationView } from '../central/AgencyAdministrationView';
 import { SupportTicketsView } from '../central/SupportTicketsView';
+import { BookDemoModal } from '../portal/DemoRequestPage';
 
 export const CareOrbitCentralApp: React.FC = () => {
   const { activeNavTab, organization, setCurrentWebsite, setHomeHealthTab } = useHealthcare();
+  const [demoModalOpen, setDemoModalOpen] = useState(false);
 
   const renderActiveView = () => {
     switch (activeNavTab) {
@@ -65,12 +67,20 @@ export const CareOrbitCentralApp: React.FC = () => {
                 Environment: {organization.environment}
               </span>
             </div>
-            <div className="font-medium text-slate-500 dark:text-slate-400">
-              Built with pride for {organization.name} • Dallas, Texas
+            <div className="flex flex-wrap items-center justify-center gap-3 font-medium text-slate-500 dark:text-slate-400">
+              <button
+                type="button"
+                onClick={() => setDemoModalOpen(true)}
+                className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 font-bold transition cursor-pointer"
+              >
+                Book a Demo
+              </button>
+              <span>Built with pride for {organization.name} • Dallas, Texas</span>
             </div>
           </footer>
         </main>
       </div>
+      <BookDemoModal isOpen={demoModalOpen} onClose={() => setDemoModalOpen(false)} />
     </div>
   );
 };
