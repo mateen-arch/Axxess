@@ -26,6 +26,7 @@ import type { Patient } from '../../types';
 interface CreateIncidentLogPageProps {
   onBack: () => void;
   onIncidentLogged?: () => void;
+  onAddNewOrder?: () => void;
 }
 
 const INCIDENT_TYPES = [
@@ -74,6 +75,7 @@ function getCurrentTimeFormatted(): string {
 export const CreateIncidentLogPage: React.FC<CreateIncidentLogPageProps> = ({
   onBack,
   onIncidentLogged,
+  onAddNewOrder,
 }) => {
   const { patients, clinicians, homeHealthEpisodes, organization, addIncidentLog } = useHealthcare();
   const [agencyPhysicians, setAgencyPhysicians] = useState<Array<{ id: string; fullName: string }>>([]);
@@ -548,6 +550,23 @@ export const CreateIncidentLogPage: React.FC<CreateIncidentLogPageProps> = ({
                     </label>
                   </div>
                 </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-pearl-100 pt-3 dark:border-charcoal-750">
+                  <span className="font-bold text-slate-700 dark:text-slate-200">
+                    Is a physician order needed?
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPhysicianOrderNeeded(true);
+                      onAddNewOrder?.();
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-3.5 py-2 text-xs font-bold text-white shadow-2xs hover:bg-rose-700 transition cursor-pointer"
+                  >
+                    <Plus size={14} />
+                    <span>Add New Orders</span>
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -750,6 +769,23 @@ export const CreateIncidentLogPage: React.FC<CreateIncidentLogPageProps> = ({
                       ))}
                     </div>
                   </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-pearl-100 pt-3 dark:border-charcoal-750">
+                  <span className="font-bold text-slate-700 dark:text-slate-200">
+                    Is a physician order needed?
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPhysicianOrderNeeded(true);
+                      onAddNewOrder?.();
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-3.5 py-2 text-xs font-bold text-white shadow-2xs hover:bg-rose-700 transition cursor-pointer"
+                  >
+                    <Plus size={14} />
+                    <span>Add New Orders</span>
+                  </button>
                 </div>
               </div>
             </div>

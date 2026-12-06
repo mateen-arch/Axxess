@@ -852,6 +852,7 @@ export const CareOrbitHomeHealthApp: React.FC = () => {
             <CreateIncidentLogPage
               onBack={() => setCurrentTab('dashboard')}
               onIncidentLogged={() => setCurrentTab('dashboard')}
+              onAddNewOrder={() => setCurrentTab('create-order')}
             />
           )}
 
