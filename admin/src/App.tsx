@@ -6,6 +6,7 @@ import { ToastContainer } from './components/common/ToastContainer';
 import { AdminLoginPage } from './pages/AdminLoginPage';
 import { ComingSoonPage } from './pages/ComingSoonPage';
 import { DashboardPage } from './pages/DashboardPage';
+import { AgencyManagementPage } from './pages/AgencyManagementPage';
 
 const AdminShell: React.FC = () => {
   const { activeTab } = useAdmin();
@@ -14,6 +15,9 @@ const AdminShell: React.FC = () => {
   const renderPage = () => {
     if (activeTab === 'dashboard') {
       return <DashboardPage />;
+    }
+    if (activeTab === 'agency-management') {
+      return <AgencyManagementPage />;
     }
     for (const section of SIDEBAR_SECTIONS) {
       const match = section.items.find(item => item.id === activeTab);

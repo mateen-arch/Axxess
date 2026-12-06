@@ -105,3 +105,86 @@ export interface DashboardResponseData {
   stats: DashboardStats;
   sections: DashboardSections;
 }
+
+export type AgencyStatus = 'pending' | 'active' | 'suspended' | 'inactive';
+
+export interface AdminSubscriptionPlan {
+  id: string;
+  name: string;
+  description: string;
+  monthly_price: string | number;
+  annual_price: string | number;
+  currency: string;
+  panels: string[];
+  status: string;
+}
+
+export interface AdminAgency {
+  id: string;
+  name: string;
+  display_name?: string | null;
+  legal_name?: string | null;
+  code: string;
+  logo_url?: string | null;
+  website?: string | null;
+  business_registration_number?: string | null;
+  tax_id?: string | null;
+  owner_name?: string | null;
+  official_email?: string | null;
+  phone?: string | null;
+  country?: string | null;
+  state?: string | null;
+  city?: string | null;
+  address?: string | null;
+  zip_code?: string | null;
+  agency_type?: string | null;
+  healthcare_services?: string[] | null;
+  business_license_number?: string | null;
+  license_expiry_date?: string | null;
+  panel_access?: string[] | null;
+  is_active: boolean;
+  agency_status: AgencyStatus;
+  created_at: string;
+  user_count: number;
+  branch_count: number;
+  patient_count: number;
+  first_admin_id?: string | null;
+  first_admin_name?: string | null;
+  first_admin_email?: string | null;
+  first_admin_status?: string | null;
+  subscription_id?: string | null;
+  plan_id?: string | null;
+  subscription_plan_name?: string | null;
+  subscription_status?: string | null;
+  subscription_start?: string | null;
+  subscription_end?: string | null;
+}
+
+export interface AdminAgencyUser {
+  id: string;
+  full_name: string;
+  email: string;
+  role: string;
+  title?: string | null;
+  status: string;
+  is_active: boolean;
+  module_access?: string[];
+  mobile_phone?: string | null;
+  created_at: string;
+}
+
+export interface AdminAgencyBranch {
+  id: string;
+  branch_name: string;
+  agency_name: string;
+  organization_id: string;
+  code: string;
+  address?: string | null;
+  phone?: string | null;
+  status: boolean;
+  branch_manager?: string | null;
+  email?: string | null;
+  city?: string | null;
+  country?: string | null;
+  total_users: number;
+}

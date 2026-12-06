@@ -390,26 +390,52 @@ adminRouter.use([
 // =====================================================================
 adminRouter.get('/agencies', async (_req: Request, res: Response) => {
   try {
+    await pool.query(`
+      ALTER TABLE organizations ADD COLUMN IF NOT EXISTS status VARCHAR(30) DEFAULT 'active';
+      ALTER TABLE organizations ADD COLUMN IF NOT EXISTS official_email TEXT;
+    `).catch(() => {});
+
     const result = await pool.query(`
-      SELECT o.id, o.name, o.code, o.is_active, o.legal_name, o.display_name, o.logo_url, o.website,
-             o.business_registration_number, o.tax_id, o.owner_name, o.phone, o.country, o.state, o.city, o.address,
+      SELECT o.id, o.name, o.code, o.is_active,
+             COALESCE(NULLIF(o.status, ''), CASE WHEN o.is_active THEN 'active' ELSE 'inactive' END) AS agency_status,
+             o.legal_name, o.display_name, o.logo_url, o.website,
+             o.business_registration_number, o.tax_id, o.owner_name,
+             COALESCE(o.official_email, first_admin.email) AS official_email,
+             o.phone, o.country, o.state, o.city, o.address,
              o.zip_code, o.agency_type, o.healthcare_services, o.business_license_number, o.license_expiry_date,
              o.panel_access, o.created_at,
              COUNT(DISTINCT u.id)::int AS user_count,
              COUNT(DISTINCT b.id)::int AS branch_count,
              COUNT(DISTINCT p.id)::int AS patient_count,
-             first_admin.id AS first_admin_id, first_admin.email AS first_admin_email,
-             first_admin.status AS first_admin_status
+             first_admin.id AS first_admin_id,
+             first_admin.full_name AS first_admin_name,
+             first_admin.email AS first_admin_email,
+             first_admin.status AS first_admin_status,
+             sub.id AS subscription_id,
+             sub.plan_id,
+             sub.plan_name AS subscription_plan_name,
+             sub.status AS subscription_status,
+             sub.starts_at AS subscription_start,
+             sub.ends_at AS subscription_end
       FROM organizations o
-      LEFT JOIN users u ON u.organization_id = o.id AND u.is_super_admin = false
+      LEFT JOIN users u ON u.organization_id = o.id AND COALESCE(u.is_super_admin, false) = false
       LEFT JOIN patients p ON p.organization_id = o.id
       LEFT JOIN agency_branches b ON b.organization_id = o.id
       LEFT JOIN LATERAL (
-        SELECT id, email, status FROM users WHERE organization_id = o.id AND role = 'admin'
+        SELECT id, full_name, email, status FROM users WHERE organization_id = o.id AND role = 'admin'
           AND COALESCE(is_super_admin, false) = false ORDER BY created_at ASC LIMIT 1
       ) first_admin ON true
-      GROUP BY o.id, o.name, o.code, o.is_active, first_admin.id, first_admin.email, first_admin.status
-      ORDER BY o.name ASC
+      LEFT JOIN LATERAL (
+        SELECT s.id, s.plan_id, s.status, s.starts_at, s.ends_at, pl.name AS plan_name
+        FROM platform_subscriptions s
+        LEFT JOIN platform_subscription_plans pl ON pl.id = s.plan_id
+        WHERE s.organization_id = o.id
+        ORDER BY s.created_at DESC LIMIT 1
+      ) sub ON true
+      GROUP BY o.id, o.name, o.code, o.is_active, o.status, o.official_email,
+               first_admin.id, first_admin.full_name, first_admin.email, first_admin.status,
+               sub.id, sub.plan_id, sub.plan_name, sub.status, sub.starts_at, sub.ends_at
+      ORDER BY o.created_at DESC NULLS LAST, o.name ASC
     `);
     res.json({ success: true, agencies: result.rows });
   } catch (err: any) {
@@ -441,17 +467,39 @@ adminRouter.post('/agencies', async (req: Request, res: Response) => {
     }
 
     const panels = Array.isArray(req.body.panelAccess) ? req.body.panelAccess.filter((item: unknown) => ['central','home_health','home_care'].includes(String(item))) : ['central','home_health'];
+    const initialStatus = ['pending', 'active', 'suspended', 'inactive'].includes(String(req.body.status || '').toLowerCase())
+      ? String(req.body.status).toLowerCase()
+      : 'active';
+    const isActiveFlag = initialStatus === 'active';
+
+    await client.query(`
+      ALTER TABLE organizations ADD COLUMN IF NOT EXISTS status VARCHAR(30) DEFAULT 'active';
+      ALTER TABLE organizations ADD COLUMN IF NOT EXISTS official_email TEXT;
+    `);
+
     const organization = await client.query(`INSERT INTO organizations
-      (name, display_name, legal_name, code, logo_url, website, business_registration_number, tax_id, owner_name, phone, country, state, city, address, zip_code, agency_type, healthcare_services, business_license_number, license_expiry_date, panel_access, is_active)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::jsonb,$18,$19::date,$20::jsonb,true)
-      RETURNING id, name, display_name, legal_name, code, is_active, panel_access`,
+      (name, display_name, legal_name, code, logo_url, website, business_registration_number, tax_id, owner_name, official_email, phone, country, state, city, address, zip_code, agency_type, healthcare_services, business_license_number, license_expiry_date, panel_access, status, is_active)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18::jsonb,$19,$20::date,$21::jsonb,$22,$23)
+      RETURNING id, name, display_name, legal_name, code, status, is_active, panel_access`,
       [name, req.body.displayName || name, req.body.legalName || name, code, req.body.logoUrl || null, req.body.website || null,
-       req.body.businessRegistrationNumber || null, req.body.taxId || null, req.body.ownerName || adminName,
+       req.body.businessRegistrationNumber || null, req.body.taxId || null, req.body.ownerName || adminName, email,
        req.body.phone || null, req.body.country || null, req.body.state || null, req.body.city || null, req.body.address || null,
        req.body.zipCode || null, req.body.agencyType || null, JSON.stringify(Array.isArray(req.body.healthcareServices) ? req.body.healthcareServices : []),
-       req.body.businessLicenseNumber || null, req.body.licenseExpiryDate || null, JSON.stringify(panels)]
+       req.body.businessLicenseNumber || null, req.body.licenseExpiryDate || null, JSON.stringify(panels), initialStatus, isActiveFlag]
     );
     const agency = organization.rows[0];
+
+    if (req.body.subscriptionPlanId) {
+      await client.query(`
+        INSERT INTO platform_subscriptions (organization_id, plan_id, status, starts_at, ends_at)
+        VALUES ($1, $2, 'active', $3::date, $4::date)
+      `, [
+        agency.id,
+        req.body.subscriptionPlanId,
+        req.body.subscriptionStartDate || null,
+        req.body.subscriptionEndDate || null,
+      ]);
+    }
     const initialPassword = crypto.randomBytes(32).toString('base64url');
     const admin = await client.query(`
       INSERT INTO users (
@@ -536,18 +584,96 @@ adminRouter.post('/agencies/:id/admin-invitation/resend', async (req: Request, r
   }
 });
 
-adminRouter.patch('/agencies/:id/status', async (req: Request, res: Response) => {
-  const isActive = req.body.isActive;
-  if (typeof isActive !== 'boolean') {
-    return res.status(400).json({ success: false, error: 'isActive must be true or false.' });
+adminRouter.put('/agencies/:id', async (req: Request, res: Response) => {
+  try {
+    const result = await pool.query(`
+      UPDATE organizations
+      SET
+        name = COALESCE(NULLIF($1, ''), name),
+        display_name = COALESCE(NULLIF($2, ''), display_name),
+        legal_name = COALESCE(NULLIF($3, ''), legal_name),
+        logo_url = $4,
+        website = $5,
+        business_registration_number = $6,
+        tax_id = $7,
+        owner_name = COALESCE(NULLIF($8, ''), owner_name),
+        official_email = COALESCE(NULLIF($9, ''), official_email),
+        phone = $10,
+        country = $11,
+        state = $12,
+        city = $13,
+        address = $14,
+        zip_code = $15,
+        agency_type = $16,
+        healthcare_services = $17::jsonb,
+        business_license_number = $18,
+        license_expiry_date = $19::date,
+        updated_at = NOW()
+      WHERE id::text = $20
+      RETURNING *
+    `, [
+      req.body.displayName || req.body.name || '',
+      req.body.displayName || req.body.name || '',
+      req.body.legalName || '',
+      req.body.logoUrl ?? null,
+      req.body.website ?? null,
+      req.body.businessRegistrationNumber ?? null,
+      req.body.taxId ?? null,
+      req.body.ownerName || '',
+      req.body.officialEmail || '',
+      req.body.phone ?? null,
+      req.body.country ?? null,
+      req.body.state ?? null,
+      req.body.city ?? null,
+      req.body.address ?? null,
+      req.body.zipCode ?? null,
+      req.body.agencyType ?? null,
+      JSON.stringify(Array.isArray(req.body.healthcareServices) ? req.body.healthcareServices : []),
+      req.body.businessLicenseNumber ?? null,
+      req.body.licenseExpiryDate || null,
+      req.params.id,
+    ]);
+    if (!result.rows[0]) return res.status(404).json({ success: false, error: 'Agency not found.' });
+    await recordAuditLog(req.auth!.fullName, req.auth!.email, 'AGENCY_UPDATED', 'agencies', 'organization', req.params.id, { name: result.rows[0].name }, req);
+    return res.json({ success: true, agency: result.rows[0] });
+  } catch (err: any) {
+    console.error('Failed to update agency:', err);
+    return res.status(500).json({ success: false, error: 'Failed to update agency details.' });
   }
+});
+
+adminRouter.get('/agencies/:id/admins', async (req: Request, res: Response) => {
+  try {
+    const rows = await pool.query(`
+      SELECT id, full_name, email, role, title, status, is_active, module_access, mobile_phone, created_at
+      FROM users
+      WHERE organization_id::text = $1 AND COALESCE(is_super_admin, false) = false
+      ORDER BY CASE WHEN role = 'admin' THEN 0 ELSE 1 END, created_at DESC
+    `, [req.params.id]);
+    return res.json({ success: true, admins: rows.rows });
+  } catch (err: any) {
+    console.error('Failed to list agency admins:', err);
+    return res.status(500).json({ success: false, error: 'Failed to load agency admin accounts.' });
+  }
+});
+
+adminRouter.patch('/agencies/:id/status', async (req: Request, res: Response) => {
+  const allowedStatuses = ['pending', 'active', 'suspended', 'inactive'];
+  let nextStatus = String(req.body.status || '').toLowerCase();
+  if (!nextStatus && typeof req.body.isActive === 'boolean') {
+    nextStatus = req.body.isActive ? 'active' : 'inactive';
+  }
+  if (!allowedStatuses.includes(nextStatus)) {
+    return res.status(400).json({ success: false, error: 'Status must be pending, active, suspended, or inactive.' });
+  }
+  const isActive = nextStatus === 'active';
   try {
     const result = await pool.query(
-      'UPDATE organizations SET is_active = $1 WHERE id::text = $2 RETURNING id, name, code, is_active',
-      [isActive, req.params.id]
+      'UPDATE organizations SET status = $1, is_active = $2, updated_at = NOW() WHERE id::text = $3 RETURNING id, name, code, status AS agency_status, is_active',
+      [nextStatus, isActive, req.params.id]
     );
     if (!result.rows.length) return res.status(404).json({ success: false, error: 'Agency not found.' });
-    await recordAuditLog(req.auth!.fullName, req.auth!.email, isActive ? 'AGENCY_ACTIVATED' : 'AGENCY_SUSPENDED', 'agencies', 'organization', req.params.id, { isActive }, req);
+    await recordAuditLog(req.auth!.fullName, req.auth!.email, `AGENCY_${nextStatus.toUpperCase()}`, 'agencies', 'organization', req.params.id, { status: nextStatus, isActive }, req);
     return res.json({ success: true, agency: result.rows[0] });
   } catch (err: any) {
     console.error('Error changing agency status:', err);

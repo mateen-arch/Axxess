@@ -1,4 +1,13 @@
-import { AdminAuthUser, DashboardDateRange, DashboardResponseData } from '../types/admin';
+import {
+  AdminAgency,
+  AdminAgencyBranch,
+  AdminAgencyUser,
+  AdminAuthUser,
+  AdminSubscriptionPlan,
+  AgencyStatus,
+  DashboardDateRange,
+  DashboardResponseData,
+} from '../types/admin';
 
 const rawApiUrl = (
   import.meta.env.VITE_API_URL ||
@@ -65,5 +74,94 @@ export const adminApi = {
       query.set('endDate', params.endDate);
     }
     return adminRequest(`/dashboard?${query.toString()}`);
+  },
+
+  async getAgencies(): Promise<{ success: boolean; agencies: AdminAgency[] }> {
+    return adminRequest('/agencies');
+  },
+
+  async getSubscriptionPlans(): Promise<{ success: boolean; plans: AdminSubscriptionPlan[] }> {
+    return adminRequest('/plans');
+  },
+
+  async createAgency(payload: {
+    name: string;
+    displayName?: string;
+    legalName?: string;
+    code: string;
+    logoUrl?: string;
+    website?: string;
+    businessRegistrationNumber?: string;
+    taxId?: string;
+    ownerName: string;
+    adminName: string;
+    email: string;
+    phone?: string;
+    country?: string;
+    state?: string;
+    city?: string;
+    address?: string;
+    zipCode?: string;
+    agencyType?: string;
+    healthcareServices?: string[];
+    businessLicenseNumber?: string;
+    licenseExpiryDate?: string;
+    subscriptionPlanId?: string;
+    subscriptionStartDate?: string;
+    subscriptionEndDate?: string;
+    panelAccess: string[];
+    status?: AgencyStatus;
+  }): Promise<{ success: boolean; agency: AdminAgency; invitationSent: boolean }> {
+    return adminRequest('/agencies', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async updateAgency(id: string, payload: Record<string, unknown>): Promise<{ success: boolean; agency: AdminAgency }> {
+    return adminRequest(`/agencies/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async setAgencyStatus(id: string, status: AgencyStatus): Promise<{ success: boolean; agency: AdminAgency }> {
+    return adminRequest(`/agencies/${encodeURIComponent(id)}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    });
+  },
+
+  async updateAgencyPanels(id: string, panels: string[]): Promise<{ success: boolean; agency: AdminAgency }> {
+    return adminRequest(`/agencies/${encodeURIComponent(id)}/panels`, {
+      method: 'PATCH',
+      body: JSON.stringify({ panels }),
+    });
+  },
+
+  async assignAgencySubscription(id: string, payload: {
+    planId: string;
+    startsAt?: string;
+    endsAt?: string;
+    status?: string;
+  }): Promise<{ success: boolean }> {
+    return adminRequest(`/agencies/${encodeURIComponent(id)}/subscriptions`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async getAgencyAdmins(id: string): Promise<{ success: boolean; admins: AdminAgencyUser[] }> {
+    return adminRequest(`/agencies/${encodeURIComponent(id)}/admins`);
+  },
+
+  async getAgencyBranches(id: string): Promise<{ success: boolean; branches: AdminAgencyBranch[] }> {
+    return adminRequest(`/branches?agencyId=${encodeURIComponent(id)}`);
+  },
+
+  async resendAgencyAdminInvitation(id: string): Promise<{ success: boolean; invitationSent: boolean }> {
+    return adminRequest(`/agencies/${encodeURIComponent(id)}/admin-invitation/resend`, {
+      method: 'POST',
+    });
   },
 };
