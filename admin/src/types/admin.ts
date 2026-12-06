@@ -266,3 +266,58 @@ export interface PanelSummaryItem {
   restricted_agencies: number;
   active_users: number;
 }
+
+export type InquiryStatus =
+  | 'new'
+  | 'contacted'
+  | 'demo_scheduled'
+  | 'demo_completed'
+  | 'follow_up_required'
+  | 'converted'
+  | 'lost';
+
+export type DemoStatus = 'scheduled' | 'rescheduled' | 'completed' | 'cancelled' | 'no_show';
+
+export interface AdminInquiry {
+  id: string;
+  first_name: string;
+  last_name: string;
+  email: string;
+  phone: string;
+  country: string;
+  state: string;
+  company_name: string;
+  job_title: string | null;
+  assigned_to: string | null;
+  assigned_sales_executive: string | null;
+  status: InquiryStatus;
+  details: Record<string, any> | null;
+  next_demo_id: string | null;
+  next_demo_at: string | null;
+  next_demo_status: DemoStatus | null;
+  next_demo_link: string | null;
+  demos_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AdminInquiryFollowup {
+  id: string;
+  inquiry_id: string;
+  author_id: string | null;
+  author: string | null;
+  note: string;
+  created_at: string;
+}
+
+export interface AdminDemo {
+  id: string;
+  inquiry_id: string;
+  scheduled_at: string;
+  assigned_to: string | null;
+  assigned_name: string | null;
+  meeting_link: string | null;
+  status: DemoStatus;
+  notes: string | null;
+  created_at: string;
+}

@@ -10,6 +10,7 @@ import { AgencyManagementPage } from './pages/AgencyManagementPage';
 import { RolePermissionManagementPage } from './pages/RolePermissionManagementPage';
 import { BranchOverviewPage } from './pages/BranchOverviewPage';
 import { PanelManagementPage } from './pages/PanelManagementPage';
+import { SalesDemoManagementPage } from './pages/SalesDemoManagementPage';
 
 const AdminShell: React.FC = () => {
   const { activeTab } = useAdmin();
@@ -30,6 +31,9 @@ const AdminShell: React.FC = () => {
     }
     if (activeTab === 'panel-management') {
       return <PanelManagementPage />;
+    }
+    if (activeTab === 'sales-demo-management') {
+      return <SalesDemoManagementPage />;
     }
     for (const section of SIDEBAR_SECTIONS) {
       const match = section.items.find(item => item.id === activeTab);

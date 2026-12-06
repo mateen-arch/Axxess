@@ -441,20 +441,382 @@ adminRouter.patch('/platform-users/:id/role', async (req: Request,res: Response)
   catch(error){console.error('Failed to change platform user role:',error);return res.status(500).json({success:false,error:'Failed to update platform user role.'});}
 });
 
-adminRouter.get('/inquiries', async (req: Request,res: Response) => {
-  try { const search=String(req.query.search||'').trim(), status=String(req.query.status||''); const params:any[]=[]; const where:string[]=[]; if(search){params.push(`%${search}%`);where.push(`(i.first_name||' '||i.last_name ILIKE $${params.length} OR i.company_name ILIKE $${params.length} OR i.email ILIKE $${params.length})`);} if(status&&status!=='all'){params.push(status);where.push(`i.status=$${params.length}`);} const result=await pool.query(`SELECT i.*,u.full_name as assigned_sales_executive,(SELECT MAX(scheduled_at) FROM platform_demos d WHERE d.inquiry_id=i.id) as next_demo_at FROM platform_inquiries i LEFT JOIN users u ON u.id=i.assigned_to ${where.length?`WHERE ${where.join(' AND ')}`:''} ORDER BY i.created_at DESC`,params); return res.json({success:true,inquiries:result.rows}); }
-  catch(error){console.error('Failed to list website inquiries:',error);return res.status(500).json({success:false,error:'Failed to load inquiries.'});}
+adminRouter.get('/inquiries', async (req: Request, res: Response) => {
+  try {
+    const search = String(req.query.search || '').trim();
+    const status = String(req.query.status || '').trim();
+    const startDate = String(req.query.startDate || '').trim();
+    const endDate = String(req.query.endDate || '').trim();
+
+    const params: any[] = [];
+    const where: string[] = [];
+    if (search) {
+      params.push(`%${search}%`);
+      where.push(
+        `(i.first_name || ' ' || i.last_name ILIKE $${params.length} OR i.company_name ILIKE $${params.length} OR i.email ILIKE $${params.length} OR i.phone ILIKE $${params.length} OR i.country ILIKE $${params.length} OR i.id::text ILIKE $${params.length})`
+      );
+    }
+    if (status && status !== 'all') {
+      params.push(status);
+      where.push(`i.status = $${params.length}`);
+    }
+    if (startDate && Number.isFinite(Date.parse(startDate))) {
+      params.push(startDate);
+      where.push(`i.created_at::date >= $${params.length}::date`);
+    }
+    if (endDate && Number.isFinite(Date.parse(endDate))) {
+      params.push(endDate);
+      where.push(`i.created_at::date <= $${params.length}::date`);
+    }
+
+    const result = await pool.query(
+      `SELECT i.*,
+              u.full_name AS assigned_sales_executive,
+              latest_demo.id AS next_demo_id,
+              latest_demo.scheduled_at AS next_demo_at,
+              latest_demo.status AS next_demo_status,
+              latest_demo.meeting_link AS next_demo_link,
+              COALESCE(dc.cnt, 0)::int AS demos_count
+       FROM platform_inquiries i
+       LEFT JOIN users u ON u.id = i.assigned_to
+       LEFT JOIN LATERAL (
+         SELECT d.id, d.scheduled_at, d.status, d.meeting_link
+         FROM platform_demos d
+         WHERE d.inquiry_id = i.id
+         ORDER BY d.scheduled_at DESC
+         LIMIT 1
+       ) latest_demo ON true
+       LEFT JOIN LATERAL (
+         SELECT COUNT(*)::int AS cnt FROM platform_demos d WHERE d.inquiry_id = i.id
+       ) dc ON true
+       ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+       ORDER BY i.created_at DESC`,
+      params
+    );
+    return res.json({ success: true, inquiries: result.rows });
+  } catch (error) {
+    console.error('Failed to list website inquiries:', error);
+    return res.status(500).json({ success: false, error: 'Failed to load inquiries.' });
+  }
 });
 
-adminRouter.patch('/inquiries/:id', async (req: Request,res: Response) => {
-  const statuses=new Set(['new','contacted','demo_scheduled','demo_completed','follow_up_required','converted','lost']);
-  try { const result=await pool.query(`UPDATE platform_inquiries SET first_name=COALESCE($1,first_name),last_name=COALESCE($2,last_name),email=COALESCE($3,email),phone=COALESCE($4,phone),country=COALESCE($5,country),state=COALESCE($6,state),company_name=COALESCE($7,company_name),job_title=COALESCE($8,job_title),assigned_to=CASE WHEN $9 THEN $10::uuid ELSE assigned_to END,status=COALESCE($11,status),updated_at=NOW() WHERE id::text=$12 RETURNING *`,[req.body.firstName||null,req.body.lastName||null,req.body.email||null,req.body.phone||null,req.body.country||null,req.body.state||null,req.body.companyName||null,req.body.jobTitle||null,Object.hasOwn(req.body,'assignedTo'),req.body.assignedTo||null,statuses.has(req.body.status)?req.body.status:null,req.params.id]); if(!result.rows[0])return res.status(404).json({success:false,error:'Inquiry not found.'}); return res.json({success:true,inquiry:result.rows[0]}); }
-  catch(error){console.error('Failed to update inquiry:',error);return res.status(500).json({success:false,error:'Failed to update inquiry.'});}
+adminRouter.patch('/inquiries/:id', async (req: Request, res: Response) => {
+  const statuses = new Set([
+    'new',
+    'contacted',
+    'demo_scheduled',
+    'demo_completed',
+    'follow_up_required',
+    'converted',
+    'lost',
+  ]);
+  try {
+    const result = await pool.query(
+      `UPDATE platform_inquiries
+       SET first_name = COALESCE($1, first_name),
+           last_name = COALESCE($2, last_name),
+           email = COALESCE($3, email),
+           phone = COALESCE($4, phone),
+           country = COALESCE($5, country),
+           state = COALESCE($6, state),
+           company_name = COALESCE($7, company_name),
+           job_title = COALESCE($8, job_title),
+           assigned_to = CASE WHEN $9 THEN $10::uuid ELSE assigned_to END,
+           status = COALESCE($11, status),
+           updated_at = NOW()
+       WHERE id::text = $12
+       RETURNING *`,
+      [
+        req.body.firstName || null,
+        req.body.lastName || null,
+        req.body.email || null,
+        req.body.phone || null,
+        req.body.country || null,
+        req.body.state || null,
+        req.body.companyName || null,
+        req.body.jobTitle ?? null,
+        Object.hasOwn(req.body, 'assignedTo'),
+        req.body.assignedTo || null,
+        statuses.has(req.body.status) ? req.body.status : null,
+        req.params.id,
+      ]
+    );
+    if (!result.rows[0]) return res.status(404).json({ success: false, error: 'Inquiry not found.' });
+    return res.json({ success: true, inquiry: result.rows[0] });
+  } catch (error) {
+    console.error('Failed to update inquiry:', error);
+    return res.status(500).json({ success: false, error: 'Failed to update inquiry.' });
+  }
 });
 
-adminRouter.post('/inquiries/:id/followups', async (req: Request,res: Response) => { const note=String(req.body.note||'').trim();if(!note)return res.status(400).json({success:false,error:'Follow-up note is required.'});try{const result=await pool.query('INSERT INTO platform_inquiry_followups(inquiry_id,author_id,note) SELECT id,$2,$3 FROM platform_inquiries WHERE id::text=$1 RETURNING *',[req.params.id,req.auth!.id,note]);if(!result.rows[0])return res.status(404).json({success:false,error:'Inquiry not found.'});return res.status(201).json({success:true,followup:result.rows[0]});}catch(error){console.error('Failed to save inquiry follow-up:',error);return res.status(500).json({success:false,error:'Failed to save follow-up.'});}});
-adminRouter.get('/inquiries/:id/history', async (req: Request,res: Response) => {try{const [notes,demos]=await Promise.all([pool.query('SELECT f.*,u.full_name as author FROM platform_inquiry_followups f LEFT JOIN users u ON u.id=f.author_id WHERE inquiry_id=(SELECT id FROM platform_inquiries WHERE id::text=$1)',[req.params.id]),pool.query('SELECT d.*,u.full_name as assigned_name FROM platform_demos d LEFT JOIN users u ON u.id=d.assigned_to WHERE inquiry_id=(SELECT id FROM platform_inquiries WHERE id::text=$1) ORDER BY scheduled_at DESC',[req.params.id])]);return res.json({success:true,followups:notes.rows,demos:demos.rows});}catch(error){console.error('Failed to load inquiry history:',error);return res.status(500).json({success:false,error:'Failed to load inquiry history.'});}});
-adminRouter.post('/inquiries/:id/demos', async (req: Request,res: Response) => {const scheduledAt=String(req.body.scheduledAt||'');if(!Number.isFinite(Date.parse(scheduledAt)))return res.status(400).json({success:false,error:'A valid demo date and time are required.'});try{const result=await pool.query(`INSERT INTO platform_demos(inquiry_id,scheduled_at,assigned_to,meeting_link,notes) SELECT id,$2,$3::uuid,$4,$5 FROM platform_inquiries WHERE id::text=$1 RETURNING *`,[req.params.id,scheduledAt,req.body.assignedTo||null,req.body.meetingLink||null,req.body.notes||null]);if(!result.rows[0])return res.status(404).json({success:false,error:'Inquiry not found.'});await pool.query("UPDATE platform_inquiries SET status='demo_scheduled',updated_at=NOW() WHERE id=$1",[result.rows[0].inquiry_id]);await pool.query("INSERT INTO platform_notifications(type,title,body,entity_type,entity_id) VALUES('demo_scheduled','Demo scheduled','A website inquiry demo was scheduled.','inquiry',$1)",[req.params.id]);return res.status(201).json({success:true,demo:result.rows[0]});}catch(error){console.error('Failed to schedule demo:',error);return res.status(500).json({success:false,error:'Failed to schedule demo.'});}});
+adminRouter.post('/inquiries/:id/followups', async (req: Request, res: Response) => {
+  const note = String(req.body.note || '').trim();
+  if (!note) return res.status(400).json({ success: false, error: 'Follow-up note is required.' });
+  try {
+    const result = await pool.query(
+      'INSERT INTO platform_inquiry_followups(inquiry_id, author_id, note) SELECT id, $2, $3 FROM platform_inquiries WHERE id::text = $1 RETURNING *',
+      [req.params.id, req.auth!.id, note]
+    );
+    if (!result.rows[0]) return res.status(404).json({ success: false, error: 'Inquiry not found.' });
+    return res.status(201).json({ success: true, followup: result.rows[0] });
+  } catch (error) {
+    console.error('Failed to save inquiry follow-up:', error);
+    return res.status(500).json({ success: false, error: 'Failed to save follow-up.' });
+  }
+});
+
+adminRouter.get('/inquiries/:id/history', async (req: Request, res: Response) => {
+  try {
+    const [notes, demos] = await Promise.all([
+      pool.query(
+        'SELECT f.*, u.full_name AS author FROM platform_inquiry_followups f LEFT JOIN users u ON u.id = f.author_id WHERE inquiry_id = (SELECT id FROM platform_inquiries WHERE id::text = $1) ORDER BY f.created_at DESC',
+        [req.params.id]
+      ),
+      pool.query(
+        'SELECT d.*, u.full_name AS assigned_name FROM platform_demos d LEFT JOIN users u ON u.id = d.assigned_to WHERE inquiry_id = (SELECT id FROM platform_inquiries WHERE id::text = $1) ORDER BY scheduled_at DESC',
+        [req.params.id]
+      ),
+    ]);
+    return res.json({ success: true, followups: notes.rows, demos: demos.rows });
+  } catch (error) {
+    console.error('Failed to load inquiry history:', error);
+    return res.status(500).json({ success: false, error: 'Failed to load inquiry history.' });
+  }
+});
+
+adminRouter.post('/inquiries/:id/demos', async (req: Request, res: Response) => {
+  const scheduledAt = String(req.body.scheduledAt || '');
+  if (!Number.isFinite(Date.parse(scheduledAt))) {
+    return res.status(400).json({ success: false, error: 'A valid demo date and time are required.' });
+  }
+  try {
+    const result = await pool.query(
+      `INSERT INTO platform_demos(inquiry_id, scheduled_at, assigned_to, meeting_link, status, notes)
+       SELECT id, $2, $3::uuid, $4, $5, $6 FROM platform_inquiries WHERE id::text = $1 RETURNING *`,
+      [
+        req.params.id,
+        scheduledAt,
+        req.body.assignedTo || null,
+        req.body.meetingLink || null,
+        req.body.status || 'scheduled',
+        req.body.notes || null,
+      ]
+    );
+    if (!result.rows[0]) return res.status(404).json({ success: false, error: 'Inquiry not found.' });
+    await pool.query("UPDATE platform_inquiries SET status = 'demo_scheduled', updated_at = NOW() WHERE id = $1", [
+      result.rows[0].inquiry_id,
+    ]);
+    await pool.query(
+      "INSERT INTO platform_notifications(type, title, body, entity_type, entity_id) VALUES('demo_scheduled', 'Demo scheduled', 'A website inquiry demo was scheduled.', 'inquiry', $1)",
+      [req.params.id]
+    );
+    return res.status(201).json({ success: true, demo: result.rows[0] });
+  } catch (error) {
+    console.error('Failed to schedule demo:', error);
+    return res.status(500).json({ success: false, error: 'Failed to schedule demo.' });
+  }
+});
+
+adminRouter.patch('/demos/:demoId', async (req: Request, res: Response) => {
+  const validStatuses = new Set(['scheduled', 'rescheduled', 'completed', 'cancelled', 'no_show']);
+  try {
+    const scheduledAt = req.body.scheduledAt ? String(req.body.scheduledAt) : null;
+    if (scheduledAt && !Number.isFinite(Date.parse(scheduledAt))) {
+      return res.status(400).json({ success: false, error: 'Invalid demo date/time.' });
+    }
+    const status = req.body.status && validStatuses.has(req.body.status) ? String(req.body.status) : null;
+    const result = await pool.query(
+      `UPDATE platform_demos
+       SET scheduled_at = COALESCE($1::timestamptz, scheduled_at),
+           assigned_to = CASE WHEN $2 THEN $3::uuid ELSE assigned_to END,
+           meeting_link = CASE WHEN $4 THEN $5 ELSE meeting_link END,
+           status = COALESCE($6, status),
+           notes = CASE WHEN $7 THEN $8 ELSE notes END
+       WHERE id::text = $9
+       RETURNING *`,
+      [
+        scheduledAt,
+        Object.hasOwn(req.body, 'assignedTo'),
+        req.body.assignedTo || null,
+        Object.hasOwn(req.body, 'meetingLink'),
+        req.body.meetingLink || null,
+        status,
+        Object.hasOwn(req.body, 'notes'),
+        req.body.notes || null,
+        req.params.demoId,
+      ]
+    );
+    if (!result.rows[0]) return res.status(404).json({ success: false, error: 'Demo not found.' });
+    const demo = result.rows[0];
+    if (status === 'completed') {
+      await pool.query("UPDATE platform_inquiries SET status = 'demo_completed', updated_at = NOW() WHERE id = $1", [
+        demo.inquiry_id,
+      ]);
+    } else if (status === 'rescheduled' || scheduledAt) {
+      await pool.query("UPDATE platform_inquiries SET status = 'demo_scheduled', updated_at = NOW() WHERE id = $1", [
+        demo.inquiry_id,
+      ]);
+    }
+    return res.json({ success: true, demo });
+  } catch (error) {
+    console.error('Failed to update demo:', error);
+    return res.status(500).json({ success: false, error: 'Failed to update demo.' });
+  }
+});
+
+adminRouter.post('/inquiries/:id/convert', async (req: Request, res: Response) => {
+  const name = String(req.body.name || '').trim();
+  const displayName = String(req.body.displayName || name).trim();
+  const legalName = String(req.body.legalName || name).trim();
+  const code = String(req.body.code || '').trim().toUpperCase();
+  const adminName = String(req.body.adminName || '').trim();
+  const email = String(req.body.email || '').trim().toLowerCase();
+  const panelAccess: string[] = Array.isArray(req.body.panelAccess)
+    ? Array.from(new Set((req.body.panelAccess as unknown[]).map(String).filter((p) => ['central', 'home_health', 'home_care'].includes(p))))
+    : ['central', 'home_health'];
+
+  if (!name || !code || !adminName || !email || !/^[A-Z0-9][A-Z0-9_-]{1,39}$/.test(code) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).json({
+      success: false,
+      error: 'Provide valid agency name, agency code (letters/numbers/hyphens), admin name, and email.',
+    });
+  }
+
+  const client = await pool.connect();
+  try {
+    await ensureAgencyColumns();
+    await client.query('BEGIN');
+    const inqRes = await client.query('SELECT * FROM platform_inquiries WHERE id::text = $1 FOR UPDATE', [req.params.id]);
+    if (!inqRes.rows[0]) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ success: false, error: 'Inquiry not found.' });
+    }
+    if (inqRes.rows[0].status === 'converted') {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ success: false, error: 'This inquiry has already been converted into an agency.' });
+    }
+
+    const existing = await client.query(
+      'SELECT 1 FROM organizations WHERE LOWER(code) = LOWER($1) UNION ALL SELECT 1 FROM users WHERE LOWER(email) = $2 LIMIT 1',
+      [code, email]
+    );
+    if (existing.rows.length) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({
+        success: false,
+        error: 'An agency with that code or a user with that email already exists.',
+      });
+    }
+
+    const orgRes = await client.query(
+      `INSERT INTO organizations
+        (name, display_name, legal_name, code, owner_name, official_email, phone, country, state, city, address, agency_type, panel_access, status, agency_status, is_active)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb, 'active', 'active', true)
+       RETURNING id, name, code, status, is_active, panel_access`,
+      [
+        name,
+        displayName,
+        legalName,
+        code,
+        String(req.body.ownerName || adminName).trim(),
+        email,
+        req.body.phone ? String(req.body.phone).trim() : inqRes.rows[0].phone,
+        req.body.country ? String(req.body.country).trim() : inqRes.rows[0].country,
+        req.body.state ? String(req.body.state).trim() : inqRes.rows[0].state,
+        req.body.city ? String(req.body.city).trim() : null,
+        req.body.address ? String(req.body.address).trim() : null,
+        req.body.agencyType ? String(req.body.agencyType).trim() : 'Home Health Agency',
+        JSON.stringify(panelAccess),
+      ]
+    );
+    const agency = orgRes.rows[0];
+
+    const tempPassword = crypto.randomBytes(32).toString('base64url');
+    const userRes = await client.query(
+      `INSERT INTO users
+        (organization_id, email, password_hash, full_name, role, title, department, status, is_active, is_super_admin, module_access, must_change_password)
+       VALUES ($1, $2, $3, $4, 'admin', 'Agency Administrator', 'Administration', 'pending_approval', false, false, $5::text[], true)
+       RETURNING id, email, full_name`,
+      [agency.id, email, hashPassword(tempPassword), adminName, panelAccess]
+    );
+    const adminUser = userRes.rows[0];
+
+    if (req.body.subscriptionPlanId) {
+      await client.query(
+        `INSERT INTO platform_subscriptions (organization_id, plan_id, status, starts_at, ends_at)
+         VALUES ($1, $2::uuid, 'active', COALESCE($3::date, CURRENT_DATE), $4::date)`,
+        [
+          agency.id,
+          String(req.body.subscriptionPlanId),
+          req.body.subscriptionStartDate || null,
+          req.body.subscriptionEndDate || null,
+        ]
+      );
+    }
+
+    const invitation = await createInvitationRecord(client, {
+      organizationId: String(agency.id),
+      userId: String(adminUser.id),
+      email,
+      invitedById: req.auth!.id,
+      invitationType: 'agency_admin',
+    });
+
+    await client.query(
+      `UPDATE platform_inquiries
+       SET status = 'converted',
+           details = COALESCE(details, '{}'::jsonb) || jsonb_build_object('converted_agency_id', $2::text, 'converted_at', NOW()::text),
+           updated_at = NOW()
+       WHERE id = $1`,
+      [inqRes.rows[0].id, String(agency.id)]
+    );
+
+    await client.query('COMMIT');
+
+    let invitationSent = false;
+    try {
+      await sendInvitationEmail({
+        email,
+        name: adminName,
+        agencyName: displayName,
+        token: invitation.token,
+      });
+      invitationSent = true;
+    } catch (mailErr) {
+      console.error('Converted agency admin invitation email failed:', mailErr);
+    }
+
+    await recordAuditLog(
+      req.auth!.fullName,
+      req.auth!.email,
+      'INQUIRY_CONVERTED_TO_AGENCY',
+      'sales',
+      'organization',
+      String(agency.id),
+      { inquiryId: req.params.id, code, invitationSent },
+      req,
+      String(agency.id)
+    );
+
+    return res.status(201).json({
+      success: true,
+      agency,
+      adminUser,
+      invitationSent,
+    });
+  } catch (error: any) {
+    try {
+      await client.query('ROLLBACK');
+    } catch {}
+    console.error('Failed to convert inquiry to agency:', error);
+    return res.status(500).json({
+      success: false,
+      error: error?.message || 'Failed to convert inquiry into agency.',
+    });
+  } finally {
+    client.release();
+  }
+});
 
 adminRouter.get('/plans',async(_req:Request,res:Response)=>{try{const rows=await pool.query('SELECT * FROM platform_subscription_plans ORDER BY created_at DESC');return res.json({success:true,plans:rows.rows});}catch(error){console.error('Failed to list plans:',error);return res.status(500).json({success:false,error:'Failed to load subscription plans.'});}});
 adminRouter.post('/plans',async(req:Request,res:Response)=>{const name=String(req.body.name||'').trim();if(!name)return res.status(400).json({success:false,error:'Plan name is required.'});try{const result=await pool.query(`INSERT INTO platform_subscription_plans(name,description,monthly_price,annual_price,currency,panels,max_users,max_branches,storage_limit_gb,features,trial_days,status)

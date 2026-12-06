@@ -3,6 +3,9 @@ import {
   AdminAgencyBranch,
   AdminAgencyUser,
   AdminAuthUser,
+  AdminDemo,
+  AdminInquiry,
+  AdminInquiryFollowup,
   AdminPlatformRole,
   AdminPlatformUser,
   AdminSubscriptionPlan,
@@ -267,6 +270,117 @@ export const adminApi = {
     return adminRequest(`/agencies/${encodeURIComponent(agencyId)}/modules`, {
       method: 'PATCH',
       body: JSON.stringify({ moduleAccess }),
+    });
+  },
+
+  // Sales & Demo Management
+  async getInquiries(params?: {
+    search?: string;
+    status?: string;
+    startDate?: string;
+    endDate?: string;
+  }): Promise<{ success: boolean; inquiries: AdminInquiry[] }> {
+    const qs = new URLSearchParams();
+    if (params?.search) qs.set('search', params.search);
+    if (params?.status && params.status !== 'all') qs.set('status', params.status);
+    if (params?.startDate) qs.set('startDate', params.startDate);
+    if (params?.endDate) qs.set('endDate', params.endDate);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return adminRequest(`/inquiries${suffix}`);
+  },
+
+  async updateInquiry(
+    id: string,
+    payload: Partial<{
+      firstName: string;
+      lastName: string;
+      email: string;
+      phone: string;
+      country: string;
+      state: string;
+      companyName: string;
+      jobTitle: string;
+      assignedTo: string | null;
+      status: string;
+    }>
+  ): Promise<{ success: boolean; inquiry: AdminInquiry }> {
+    return adminRequest(`/inquiries/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async getInquiryHistory(id: string): Promise<{
+    success: boolean;
+    followups: AdminInquiryFollowup[];
+    demos: AdminDemo[];
+  }> {
+    return adminRequest(`/inquiries/${encodeURIComponent(id)}/history`);
+  },
+
+  async addInquiryFollowup(id: string, note: string): Promise<{ success: boolean; followup: AdminInquiryFollowup }> {
+    return adminRequest(`/inquiries/${encodeURIComponent(id)}/followups`, {
+      method: 'POST',
+      body: JSON.stringify({ note }),
+    });
+  },
+
+  async scheduleInquiryDemo(
+    id: string,
+    payload: {
+      scheduledAt: string;
+      assignedTo?: string | null;
+      meetingLink?: string;
+      status?: string;
+      notes?: string;
+    }
+  ): Promise<{ success: boolean; demo: AdminDemo }> {
+    return adminRequest(`/inquiries/${encodeURIComponent(id)}/demos`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async updateDemo(
+    demoId: string,
+    payload: Partial<{
+      scheduledAt: string;
+      assignedTo: string | null;
+      meetingLink: string | null;
+      status: string;
+      notes: string | null;
+    }>
+  ): Promise<{ success: boolean; demo: AdminDemo }> {
+    return adminRequest(`/demos/${encodeURIComponent(demoId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async convertInquiryToAgency(
+    id: string,
+    payload: {
+      name: string;
+      displayName?: string;
+      legalName?: string;
+      code: string;
+      adminName: string;
+      email: string;
+      phone?: string;
+      country?: string;
+      state?: string;
+      city?: string;
+      address?: string;
+      agencyType?: string;
+      subscriptionPlanId?: string;
+      subscriptionStartDate?: string;
+      subscriptionEndDate?: string;
+      panelAccess?: string[];
+    }
+  ): Promise<{ success: boolean; agency: any; invitationSent: boolean }> {
+    return adminRequest(`/inquiries/${encodeURIComponent(id)}/convert`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
     });
   },
 };
