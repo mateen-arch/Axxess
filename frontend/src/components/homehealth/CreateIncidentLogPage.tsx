@@ -118,6 +118,7 @@ export const CreateIncidentLogPage: React.FC<CreateIncidentLogPageProps> = ({
 
   // Section 2: Individuals Involved
   const [individualsInvolved, setIndividualsInvolved] = useState<string[]>([]);
+  const [individualNames, setIndividualNames] = useState<Record<string, string>>({});
 
   // Section 3: Type of Incident
   const [selectedIncidentTypes, setSelectedIncidentTypes] = useState<string[]>([]);
@@ -555,21 +556,58 @@ export const CreateIncidentLogPage: React.FC<CreateIncidentLogPageProps> = ({
               <h2 className="text-xs font-black uppercase tracking-wider text-rose-600 dark:text-rose-400">
                 Individuals Involved
               </h2>
-              <div className="flex flex-wrap gap-4 pt-1">
-                {['Patient', 'Caregiver', 'Employee/Contractor', 'Other'].map((ind) => (
-                  <label
-                    key={ind}
-                    className="flex items-center gap-2 rounded-xl border border-pearl-200 bg-pearl-50 px-3.5 py-2 text-xs font-bold text-slate-700 transition hover:border-rose-300 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-300 cursor-pointer"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={individualsInvolved.includes(ind)}
-                      onChange={() => toggleIndividual(ind)}
-                      className="accent-rose-600"
-                    />
-                    <span>{ind}</span>
-                  </label>
-                ))}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
+                {['Patient', 'Caregiver', 'Employee/Contractor', 'Other'].map((ind) => {
+                  const isChecked = individualsInvolved.includes(ind);
+                  const selectedPat = homeHealthPatients.find((p) => p.id === selectedPatientId);
+                  const patientDisplayName = selectedPat
+                    ? `${selectedPat.lastName}, ${selectedPat.firstName}`.toUpperCase()
+                    : '';
+
+                  return (
+                    <div
+                      key={ind}
+                      className="rounded-xl border border-pearl-200 bg-pearl-50/70 p-3 dark:border-charcoal-700 dark:bg-charcoal-800/70 space-y-2.5"
+                    >
+                      <label className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-300 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={() => toggleIndividual(ind)}
+                          className="accent-rose-600"
+                        />
+                        <span>{ind}:</span>
+                      </label>
+
+                      {isChecked && (
+                        <div className="space-y-1">
+                          <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400">
+                            {ind === 'Patient' ? 'Name' : 'Enter Name'}
+                          </label>
+                          {ind === 'Patient' ? (
+                            <input
+                              type="text"
+                              readOnly
+                              value={patientDisplayName}
+                              placeholder="Select a patient above"
+                              className="w-full rounded-lg border border-pearl-200 bg-pearl-100/80 px-2.5 py-1.5 text-xs font-semibold text-slate-600 dark:border-charcoal-600 dark:bg-charcoal-700/60 dark:text-slate-300 outline-none"
+                            />
+                          ) : (
+                            <input
+                              type="text"
+                              value={individualNames[ind] || ''}
+                              onChange={(e) =>
+                                setIndividualNames((prev) => ({ ...prev, [ind]: e.target.value }))
+                              }
+                              placeholder="Enter Name"
+                              className="w-full rounded-lg border border-pearl-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 dark:border-charcoal-600 dark:bg-charcoal-800 dark:text-white outline-none focus:border-rose-500"
+                            />
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </div>
 
