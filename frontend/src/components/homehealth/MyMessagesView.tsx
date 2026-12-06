@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
 import { api } from '../../services/api';
+import { hasRichHtmlTags, sanitizeRichMessageHtml, stripHtmlToPlainText } from '../../utils/richText';
 
 interface MyMessagesViewProps {
   onBack: () => void;
@@ -459,7 +460,7 @@ export const MyMessagesView: React.FC<MyMessagesViewProps> = ({ onBack, onCompos
                         {msg.subject}
                       </div>
                       <p className="line-clamp-1 text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                        {msg.body?.replace(/\n+/g, ' ')}
+                        {stripHtmlToPlainText(msg.body)}
                       </p>
                     </div>
 
@@ -630,9 +631,16 @@ export const MyMessagesView: React.FC<MyMessagesViewProps> = ({ onBack, onCompos
               </div>
 
               {/* Message Body Content */}
-              <div className="flex-1 p-5 sm:p-7 leading-relaxed text-slate-800 dark:text-slate-100 text-xs sm:text-sm whitespace-pre-wrap font-sans">
-                {selectedMessage.body}
-              </div>
+              {hasRichHtmlTags(selectedMessage.body) ? (
+                <div
+                  className="flex-1 p-5 sm:p-7 leading-relaxed text-slate-800 dark:text-slate-100 text-xs sm:text-sm font-sans [&_ol]:list-decimal [&_ol]:pl-6 [&_ol]:my-1.5 [&_ul]:list-disc [&_ul]:pl-6 [&_ul]:my-1.5 [&_li]:my-0.5 [&_a]:text-rose-600 [&_a]:underline"
+                  dangerouslySetInnerHTML={{ __html: sanitizeRichMessageHtml(selectedMessage.body || '') }}
+                />
+              ) : (
+                <div className="flex-1 p-5 sm:p-7 leading-relaxed text-slate-800 dark:text-slate-100 text-xs sm:text-sm whitespace-pre-wrap font-sans">
+                  {selectedMessage.body}
+                </div>
+              )}
 
               {/* Quick Inline Reply / Reply All / Forward Box */}
               {replyMode !== 'none' && (

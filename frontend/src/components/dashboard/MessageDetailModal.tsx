@@ -1,6 +1,7 @@
 import React from 'react';
 import { X, CheckCheck, Clock, User, Reply, AlertCircle } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { hasRichHtmlTags, sanitizeRichMessageHtml } from '../../utils/richText';
 
 export const MessageDetailModal: React.FC = () => {
   const { selectedMessage, setSelectedMessage, markMessageRead } = useHealthcare();
@@ -56,11 +57,18 @@ export const MessageDetailModal: React.FC = () => {
             {selectedMessage.subject}
           </h3>
 
-          <p className="text-slate-700 dark:text-slate-200 text-xs md:text-sm leading-relaxed whitespace-pre-wrap bg-slate-50 dark:bg-charcoal-900 p-4 rounded-xl border border-slate-200 dark:border-charcoal-700">
-            {selectedMessage.snippet}
-            {"\n\n"}
-            This communication was dispatched under HIPAA compliance guidelines for Standards Home Care clinicians. Any clinical orders, physician list revisions, or infection audit actions must be completed and countersigned within 24 hours.
-          </p>
+          {hasRichHtmlTags((selectedMessage as any).body) ? (
+            <div
+              className="text-slate-700 dark:text-slate-200 text-xs md:text-sm leading-relaxed bg-slate-50 dark:bg-charcoal-900 p-4 rounded-xl border border-slate-200 dark:border-charcoal-700 [&_ol]:list-decimal [&_ol]:pl-6 [&_ol]:my-1.5 [&_ul]:list-disc [&_ul]:pl-6 [&_ul]:my-1.5 [&_li]:my-0.5 [&_a]:text-rose-600 [&_a]:underline"
+              dangerouslySetInnerHTML={{ __html: sanitizeRichMessageHtml((selectedMessage as any).body || '') }}
+            />
+          ) : (
+            <p className="text-slate-700 dark:text-slate-200 text-xs md:text-sm leading-relaxed whitespace-pre-wrap bg-slate-50 dark:bg-charcoal-900 p-4 rounded-xl border border-slate-200 dark:border-charcoal-700">
+              {(selectedMessage as any).body || selectedMessage.snippet}
+              {"\n\n"}
+              This communication was dispatched under HIPAA compliance guidelines for Standards Home Care clinicians. Any clinical orders, physician list revisions, or infection audit actions must be completed and countersigned within 24 hours.
+            </p>
+          )}
 
           {selectedMessage.patientName && (
             <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/35 border border-rose-100 dark:border-rose-900/50 text-xs text-rose-900 dark:text-rose-200 font-medium">

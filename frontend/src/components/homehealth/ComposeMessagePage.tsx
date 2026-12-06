@@ -27,6 +27,7 @@ import {
 import { useHealthcare } from '../../context/HealthcareContext';
 import type { PriorityLevel } from '../../types';
 import { api } from '../../services/api';
+import { sanitizeRichMessageHtml, stripHtmlToPlainText } from '../../utils/richText';
 
 interface ComposeMessagePageProps {
   onBack: () => void;
@@ -83,12 +84,24 @@ export const ComposeMessagePage: React.FC<ComposeMessagePageProps> = ({ onBack, 
   const [requestReadReceipt, setRequestReadReceipt] = useState(false);
   const [attachment, setAttachment] = useState<MessageAttachment | null>(null);
   const [messageBody, setMessageBody] = useState('');
+  const [messagePlainText, setMessagePlainText] = useState('');
   const [priority, setPriority] = useState<PriorityLevel>('routine');
-  const [fontFamily, setFontFamily] = useState('Inter');
-  const [fontSize, setFontSize] = useState('13px');
+  const [fontFamily, setFontFamily] = useState('Inter, sans-serif');
+  const [fontSize, setFontSize] = useState('14px');
+  const [activeFormats, setActiveFormats] = useState({
+    bold: false,
+    italic: false,
+    underline: false,
+    strikeThrough: false,
+    orderedList: false,
+    unorderedList: false,
+  });
+  const [linkPopoverOpen, setLinkPopoverOpen] = useState(false);
+  const [linkUrlInput, setLinkUrlInput] = useState('https://');
+  const savedRangeRef = React.useRef<Range | null>(null);
 
-  // Textarea Ref for rich-text manipulation
-  const textareaRef = React.useRef<HTMLTextAreaElement>(null);
+  // ContentEditable Ref for WYSIWYG rich-text editing
+  const editorRef = React.useRef<HTMLDivElement>(null);
 
   // UI State
   const [showErrors, setShowErrors] = useState(false);
@@ -198,9 +211,9 @@ export const ComposeMessagePage: React.FC<ComposeMessagePageProps> = ({ onBack, 
     const errs: Record<string, string> = {};
     if (selectedRecipientIds.size === 0) errs.recipients = 'Please select at least one recipient.';
     if (!subject.trim()) errs.subject = 'Subject is required.';
-    if (!messageBody.trim()) errs.body = 'Message body cannot be empty.';
+    if (!messagePlainText.trim()) errs.body = 'Message body cannot be empty.';
     return errs;
-  }, [selectedRecipientIds, subject, messageBody]);
+  }, [selectedRecipientIds, subject, messagePlainText]);
 
   const isValid = Object.keys(validationErrors).length === 0;
 
@@ -218,12 +231,14 @@ export const ComposeMessagePage: React.FC<ComposeMessagePageProps> = ({ onBack, 
         : undefined;
 
       const attachmentsPayload = attachment ? [attachment] : [];
+      const cleanHtml = sanitizeRichMessageHtml(messageBody);
+      const plain = stripHtmlToPlainText(cleanHtml) || messagePlainText.trim();
 
       await addMessage({
         senderName: 'Hilder Magessa RN',
         senderRole: 'Clinical Supervisor',
         subject: subject.trim(),
-        snippet: messageBody.slice(0, 140) + (messageBody.length > 140 ? '...' : ''),
+        snippet: plain.slice(0, 140) + (plain.length > 140 ? '...' : ''),
         serviceLine: 'home_health',
         organizationName: organization.name,
         date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
@@ -231,7 +246,7 @@ export const ComposeMessagePage: React.FC<ComposeMessagePageProps> = ({ onBack, 
         priority,
         patientName,
         recipientNames: selectedRecipientNames,
-        body: messageBody,
+        body: cleanHtml || plain,
         regardingPatientId: regardingPatientId || undefined,
         readReceiptRequested: requestReadReceipt,
         attachmentName: attachment?.name,
@@ -250,37 +265,118 @@ export const ComposeMessagePage: React.FC<ComposeMessagePageProps> = ({ onBack, 
     }
   };
 
-  const applyTextFormat = (prefix: string, suffix: string = '') => {
-    const textarea = textareaRef.current;
-    if (!textarea) {
-      setMessageBody((prev) => `${prev}${prefix}${suffix}`);
-      return;
+  const syncEditorState = () => {
+    const el = editorRef.current;
+    if (!el) return;
+    const html = el.innerHTML;
+    const text = (el.innerText || el.textContent || '').replace(/\u200B/g, '');
+    setMessageBody(html);
+    setMessagePlainText(text.trim() ? text : '');
+    try {
+      setActiveFormats({
+        bold: document.queryCommandState('bold'),
+        italic: document.queryCommandState('italic'),
+        underline: document.queryCommandState('underline'),
+        strikeThrough: document.queryCommandState('strikeThrough'),
+        orderedList: document.queryCommandState('insertOrderedList'),
+        unorderedList: document.queryCommandState('insertUnorderedList'),
+      });
+    } catch {
+      // Ignore queryCommandState errors when selection is outside document
     }
-    const start = textarea.selectionStart;
-    const end = textarea.selectionEnd;
-    const text = textarea.value;
-    const selected = text.slice(start, end);
-    const replacement = `${prefix}${selected || 'text'}${suffix}`;
-    const nextText = text.slice(0, start) + replacement + text.slice(end);
-    setMessageBody(nextText);
-    setTimeout(() => {
-      textarea.focus();
-      textarea.setSelectionRange(
-        start + prefix.length,
-        start + prefix.length + (selected ? selected.length : 4)
-      );
-    }, 0);
   };
 
-  const insertLink = () => {
-    const url = window.prompt('Enter link URL (e.g., https://example.com):', 'https://');
-    if (url) {
-      applyTextFormat('[', `](${url})`);
+  const execRichCommand = (command: string, value?: string) => {
+    const el = editorRef.current;
+    if (!el) return;
+    el.focus();
+    document.execCommand(command, false, value);
+    syncEditorState();
+  };
+
+  const handleFontFamilyChange = (nextFont: string) => {
+    setFontFamily(nextFont);
+    const el = editorRef.current;
+    if (!el) return;
+    const sel = window.getSelection();
+    if (sel && sel.rangeCount > 0 && !sel.isCollapsed && el.contains(sel.anchorNode)) {
+      document.execCommand('fontName', false, nextFont);
+      syncEditorState();
     }
+  };
+
+  const handleFontSizeChange = (nextSize: string) => {
+    setFontSize(nextSize);
+    const el = editorRef.current;
+    if (!el) return;
+    const sel = window.getSelection();
+    if (sel && sel.rangeCount > 0 && !sel.isCollapsed && el.contains(sel.anchorNode)) {
+      const range = sel.getRangeAt(0);
+      const span = document.createElement('span');
+      span.style.fontSize = nextSize;
+      try {
+        span.appendChild(range.extractContents());
+        range.insertNode(span);
+        sel.removeAllRanges();
+        const newRange = document.createRange();
+        newRange.selectNodeContents(span);
+        sel.addRange(newRange);
+      } catch {
+        // Fallback when selection spans multiple block elements
+      }
+      syncEditorState();
+    }
+  };
+
+  const openLinkPopover = () => {
+    const el = editorRef.current;
+    if (el) {
+      el.focus();
+      const sel = window.getSelection();
+      if (sel && sel.rangeCount > 0) {
+        savedRangeRef.current = sel.getRangeAt(0).cloneRange();
+      }
+    }
+    setLinkUrlInput('https://');
+    setLinkPopoverOpen((prev) => !prev);
+  };
+
+  const applyInsertedLink = () => {
+    const url = linkUrlInput.trim();
+    if (!url || url === 'https://') {
+      setLinkPopoverOpen(false);
+      return;
+    }
+    const normalizedUrl = /^(https?:\/\/|mailto:|tel:)/i.test(url) ? url : `https://${url}`;
+    const el = editorRef.current;
+    if (el) {
+      el.focus();
+      const sel = window.getSelection();
+      if (savedRangeRef.current && sel) {
+        sel.removeAllRanges();
+        sel.addRange(savedRangeRef.current);
+      }
+      if (sel && sel.isCollapsed) {
+        document.execCommand(
+          'insertHTML',
+          false,
+          `<a href="${normalizedUrl}" target="_blank" rel="noopener noreferrer">${normalizedUrl}</a>&nbsp;`
+        );
+      } else {
+        document.execCommand('createLink', false, normalizedUrl);
+      }
+      syncEditorState();
+    }
+    setLinkPopoverOpen(false);
   };
 
   const insertTemplateText = (snippet: string) => {
-    setMessageBody((prev) => (prev ? `${prev}\n\n${snippet}` : snippet));
+    const el = editorRef.current;
+    if (!el) return;
+    el.focus();
+    const prefix = messagePlainText.trim() ? '<br><br>' : '';
+    document.execCommand('insertHTML', false, `${prefix}${snippet}`);
+    syncEditorState();
   };
 
   return (
@@ -673,37 +769,61 @@ export const ComposeMessagePage: React.FC<ComposeMessagePageProps> = ({ onBack, 
 
             {/* Rich Editor Toolbar & Message Body Card */}
             <div className="glass-panel overflow-hidden rounded-2xl border border-pearl-200/90 dark:border-charcoal-700/80 bg-white/95 dark:bg-charcoal-850/95 shadow-2xs backdrop-blur-md">
-              {/* Rich Text Toolbar per reference screenshot */}
-              <div className="flex flex-wrap items-center gap-1.5 border-b border-pearl-200/80 bg-pearl-50/70 p-2.5 dark:border-charcoal-700/80 dark:bg-charcoal-800/60 text-slate-700 dark:text-slate-200">
+              {/* Rich Text Toolbar */}
+              <div className="relative flex flex-wrap items-center gap-1.5 border-b border-pearl-200/80 bg-pearl-50/70 p-2.5 dark:border-charcoal-700/80 dark:bg-charcoal-800/60 text-slate-700 dark:text-slate-200">
                 <div className="flex items-center gap-0.5 border-r border-pearl-200 pr-2 dark:border-charcoal-700">
                   <button
                     type="button"
-                    onClick={() => applyTextFormat('**', '**')}
-                    className="flex h-7 w-7 items-center justify-center rounded-md hover:bg-white dark:hover:bg-charcoal-750 font-bold transition"
-                    title="Bold"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => execRichCommand('bold')}
+                    aria-pressed={activeFormats.bold}
+                    className={`flex h-7 w-7 items-center justify-center rounded-md font-bold transition cursor-pointer ${
+                      activeFormats.bold
+                        ? 'bg-rose-600 text-white shadow-2xs'
+                        : 'hover:bg-white dark:hover:bg-charcoal-750'
+                    }`}
+                    title="Bold (Ctrl+B)"
                   >
                     <Bold size={14} />
                   </button>
                   <button
                     type="button"
-                    onClick={() => applyTextFormat('*', '*')}
-                    className="flex h-7 w-7 items-center justify-center rounded-md hover:bg-white dark:hover:bg-charcoal-750 italic transition"
-                    title="Italic"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => execRichCommand('italic')}
+                    aria-pressed={activeFormats.italic}
+                    className={`flex h-7 w-7 items-center justify-center rounded-md italic transition cursor-pointer ${
+                      activeFormats.italic
+                        ? 'bg-rose-600 text-white shadow-2xs'
+                        : 'hover:bg-white dark:hover:bg-charcoal-750'
+                    }`}
+                    title="Italic (Ctrl+I)"
                   >
                     <Italic size={14} />
                   </button>
                   <button
                     type="button"
-                    onClick={() => applyTextFormat('<u>', '</u>')}
-                    className="flex h-7 w-7 items-center justify-center rounded-md hover:bg-white dark:hover:bg-charcoal-750 underline transition"
-                    title="Underline"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => execRichCommand('underline')}
+                    aria-pressed={activeFormats.underline}
+                    className={`flex h-7 w-7 items-center justify-center rounded-md underline transition cursor-pointer ${
+                      activeFormats.underline
+                        ? 'bg-rose-600 text-white shadow-2xs'
+                        : 'hover:bg-white dark:hover:bg-charcoal-750'
+                    }`}
+                    title="Underline (Ctrl+U)"
                   >
                     <Underline size={14} />
                   </button>
                   <button
                     type="button"
-                    onClick={() => applyTextFormat('~~', '~~')}
-                    className="flex h-7 w-7 items-center justify-center rounded-md hover:bg-white dark:hover:bg-charcoal-750 line-through transition"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => execRichCommand('strikeThrough')}
+                    aria-pressed={activeFormats.strikeThrough}
+                    className={`flex h-7 w-7 items-center justify-center rounded-md line-through transition cursor-pointer ${
+                      activeFormats.strikeThrough
+                        ? 'bg-rose-600 text-white shadow-2xs'
+                        : 'hover:bg-white dark:hover:bg-charcoal-750'
+                    }`}
                     title="Strikethrough"
                   >
                     <Strikethrough size={14} />
@@ -712,9 +832,10 @@ export const ComposeMessagePage: React.FC<ComposeMessagePageProps> = ({ onBack, 
 
                 <div className="flex items-center gap-2 border-r border-pearl-200 px-2 dark:border-charcoal-700">
                   <select
-                    className="h-7 rounded-md border border-pearl-200 bg-white px-2 text-[11px] font-medium outline-none dark:border-charcoal-700 dark:bg-charcoal-750 dark:text-white"
+                    className="h-7 rounded-md border border-pearl-200 bg-white px-2 text-[11px] font-medium outline-none dark:border-charcoal-700 dark:bg-charcoal-750 dark:text-white cursor-pointer"
                     value={fontFamily}
-                    onChange={(e) => setFontFamily(e.target.value)}
+                    onChange={(e) => handleFontFamilyChange(e.target.value)}
+                    aria-label="Font Family"
                   >
                     <option value="Inter, sans-serif">Inter</option>
                     <option value="Arial, sans-serif">Arial</option>
@@ -722,13 +843,14 @@ export const ComposeMessagePage: React.FC<ComposeMessagePageProps> = ({ onBack, 
                     <option value="'Times New Roman', serif">Times New Roman</option>
                   </select>
                   <select
-                    className="h-7 rounded-md border border-pearl-200 bg-white px-2 text-[11px] font-medium outline-none dark:border-charcoal-700 dark:bg-charcoal-750 dark:text-white"
+                    className="h-7 rounded-md border border-pearl-200 bg-white px-2 text-[11px] font-medium outline-none dark:border-charcoal-700 dark:bg-charcoal-750 dark:text-white cursor-pointer"
                     value={fontSize}
-                    onChange={(e) => setFontSize(e.target.value)}
+                    onChange={(e) => handleFontSizeChange(e.target.value)}
+                    aria-label="Font Size"
                   >
-                    <option value="11px">11px</option>
-                    <option value="13px">13px</option>
-                    <option value="15px">15px</option>
+                    <option value="12px">12px</option>
+                    <option value="14px">14px</option>
+                    <option value="16px">16px</option>
                     <option value="18px">18px</option>
                   </select>
                 </div>
@@ -736,29 +858,79 @@ export const ComposeMessagePage: React.FC<ComposeMessagePageProps> = ({ onBack, 
                 <div className="flex items-center gap-0.5 border-r border-pearl-200 px-2 dark:border-charcoal-700">
                   <button
                     type="button"
-                    onClick={() => applyTextFormat('1. ')}
-                    className="flex h-7 w-7 items-center justify-center rounded-md hover:bg-white dark:hover:bg-charcoal-750 transition"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => execRichCommand('insertOrderedList')}
+                    aria-pressed={activeFormats.orderedList}
+                    className={`flex h-7 w-7 items-center justify-center rounded-md transition cursor-pointer ${
+                      activeFormats.orderedList
+                        ? 'bg-rose-600 text-white shadow-2xs'
+                        : 'hover:bg-white dark:hover:bg-charcoal-750'
+                    }`}
                     title="Numbered List"
                   >
                     <ListOrdered size={14} />
                   </button>
                   <button
                     type="button"
-                    onClick={() => applyTextFormat('• ')}
-                    className="flex h-7 w-7 items-center justify-center rounded-md hover:bg-white dark:hover:bg-charcoal-750 transition"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => execRichCommand('insertUnorderedList')}
+                    aria-pressed={activeFormats.unorderedList}
+                    className={`flex h-7 w-7 items-center justify-center rounded-md transition cursor-pointer ${
+                      activeFormats.unorderedList
+                        ? 'bg-rose-600 text-white shadow-2xs'
+                        : 'hover:bg-white dark:hover:bg-charcoal-750'
+                    }`}
                     title="Bullet List"
                   >
                     <List size={14} />
                   </button>
                   <button
                     type="button"
-                    onClick={insertLink}
-                    className="flex h-7 w-7 items-center justify-center rounded-md hover:bg-white dark:hover:bg-charcoal-750 transition"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={openLinkPopover}
+                    className={`flex h-7 w-7 items-center justify-center rounded-md transition cursor-pointer ${
+                      linkPopoverOpen
+                        ? 'bg-rose-600 text-white shadow-2xs'
+                        : 'hover:bg-white dark:hover:bg-charcoal-750'
+                    }`}
                     title="Insert Link"
                   >
                     <Link2 size={14} />
                   </button>
                 </div>
+
+                {/* Inline Insert Link Popover */}
+                {linkPopoverOpen && (
+                  <div className="flex items-center gap-1.5 rounded-xl border border-pearl-200 bg-white px-2.5 py-1 shadow-md dark:border-charcoal-600 dark:bg-charcoal-800">
+                    <input
+                      type="url"
+                      value={linkUrlInput}
+                      onChange={(e) => setLinkUrlInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          applyInsertedLink();
+                        }
+                      }}
+                      placeholder="https://example.com"
+                      className="w-44 rounded-md border border-pearl-200 bg-pearl-50 px-2 py-1 text-[11px] outline-none focus:border-rose-500 dark:border-charcoal-700 dark:bg-charcoal-900 dark:text-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={applyInsertedLink}
+                      className="rounded-md bg-rose-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-rose-700 cursor-pointer"
+                    >
+                      Insert
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setLinkPopoverOpen(false)}
+                      className="rounded-md p-1 text-slate-400 hover:text-slate-600 cursor-pointer"
+                    >
+                      <X size={13} />
+                    </button>
+                  </div>
+                )}
 
                 {/* Quick Care Team Templates */}
                 <div className="ml-auto flex items-center gap-1.5">
@@ -771,8 +943,9 @@ export const ComposeMessagePage: React.FC<ComposeMessagePageProps> = ({ onBack, 
                     <button
                       key={tmpl}
                       type="button"
+                      onMouseDown={(e) => e.preventDefault()}
                       onClick={() => insertTemplateText(`Regarding patient care: ${tmpl}. Please review and confirm acknowledgment.`)}
-                      className="rounded-md border border-pearl-200 bg-white px-2 py-0.5 text-[10px] font-bold text-slate-600 hover:border-rose-300 hover:text-rose-700 dark:border-charcoal-700 dark:bg-charcoal-750 dark:text-slate-300"
+                      className="rounded-md border border-pearl-200 bg-white px-2 py-0.5 text-[10px] font-bold text-slate-600 hover:border-rose-300 hover:text-rose-700 dark:border-charcoal-700 dark:bg-charcoal-750 dark:text-slate-300 cursor-pointer"
                     >
                       {tmpl}
                     </button>
@@ -780,16 +953,29 @@ export const ComposeMessagePage: React.FC<ComposeMessagePageProps> = ({ onBack, 
                 </div>
               </div>
 
-              {/* Message Body Area */}
-              <div className="p-4 sm:p-5">
-                <textarea
-                  ref={textareaRef}
-                  value={messageBody}
-                  onChange={(e) => setMessageBody(e.target.value)}
-                  placeholder="Type your secure message content here..."
-                  rows={10}
+              {/* WYSIWYG Rich Text Body Area */}
+              <div className="relative p-4 sm:p-5">
+                {!messagePlainText && (
+                  <div
+                    aria-hidden="true"
+                    style={{ fontFamily, fontSize }}
+                    className="pointer-events-none absolute top-4 sm:top-5 left-4 sm:left-5 text-slate-400 select-none"
+                  >
+                    Type your secure message content here...
+                  </div>
+                )}
+                <div
+                  ref={editorRef}
+                  contentEditable
+                  suppressContentEditableWarning
+                  role="textbox"
+                  aria-multiline="true"
+                  aria-label="Message content"
+                  onInput={syncEditorState}
+                  onKeyUp={syncEditorState}
+                  onMouseUp={syncEditorState}
                   style={{ fontFamily, fontSize }}
-                  className="w-full bg-transparent leading-relaxed text-slate-900 outline-none placeholder:text-slate-400 dark:text-slate-100 resize-y"
+                  className="min-h-[220px] w-full rounded-xl border border-pearl-200/80 dark:border-charcoal-700 bg-transparent p-3 leading-relaxed text-slate-900 outline-none focus:border-rose-500 dark:text-slate-100 [&_ol]:list-decimal [&_ol]:pl-6 [&_ol]:my-1.5 [&_ul]:list-disc [&_ul]:pl-6 [&_ul]:my-1.5 [&_li]:my-0.5 [&_a]:text-rose-600 [&_a]:underline"
                 />
                 {showErrors && validationErrors.body && (
                   <p className="mt-1 text-xs font-semibold text-rose-500">{validationErrors.body}</p>
@@ -799,7 +985,7 @@ export const ComposeMessagePage: React.FC<ComposeMessagePageProps> = ({ onBack, 
               {/* Character and Attachment Footer */}
               <div className="flex items-center justify-between border-t border-pearl-200/80 px-5 py-2.5 text-[11px] text-slate-400 dark:border-charcoal-700/80 bg-pearl-50/40 dark:bg-charcoal-900/30">
                 <span>Care team messages are encrypted and audited for HIPAA compliance.</span>
-                <span>{messageBody.length} characters</span>
+                <span>{messagePlainText.length} characters</span>
               </div>
             </div>
 
