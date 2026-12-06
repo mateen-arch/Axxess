@@ -612,6 +612,48 @@ let agencyColumnsEnsured = false;
 async function ensureAgencyColumns() {
   if (agencyColumnsEnsured) return;
   await pool.query(`
+    CREATE TABLE IF NOT EXISTS agency_branches (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+      name VARCHAR(150) NOT NULL,
+      code VARCHAR(30) NOT NULL,
+      address TEXT,
+      phone VARCHAR(50),
+      is_active BOOLEAN NOT NULL DEFAULT true,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE (organization_id, name),
+      UNIQUE (organization_id, code)
+    );
+    CREATE TABLE IF NOT EXISTS platform_subscription_plans (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      name VARCHAR(150) NOT NULL UNIQUE,
+      description TEXT NOT NULL DEFAULT '',
+      monthly_price NUMERIC(12,2) NOT NULL DEFAULT 0,
+      annual_price NUMERIC(12,2) NOT NULL DEFAULT 0,
+      currency VARCHAR(3) NOT NULL DEFAULT 'USD',
+      panels JSONB NOT NULL DEFAULT '[]'::jsonb,
+      max_users INTEGER,
+      max_branches INTEGER,
+      storage_limit_gb NUMERIC(12,2),
+      features JSONB NOT NULL DEFAULT '[]'::jsonb,
+      trial_days INTEGER NOT NULL DEFAULT 0,
+      status VARCHAR(30) NOT NULL DEFAULT 'active',
+      archived_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS platform_subscriptions (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+      plan_id UUID REFERENCES platform_subscription_plans(id) ON DELETE SET NULL,
+      status VARCHAR(30) NOT NULL DEFAULT 'active',
+      starts_at DATE,
+      ends_at DATE,
+      cancelled_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
     ALTER TABLE organizations ADD COLUMN IF NOT EXISTS status VARCHAR(30) DEFAULT 'active';
     ALTER TABLE organizations ADD COLUMN IF NOT EXISTS agency_status VARCHAR(30) NOT NULL DEFAULT 'active';
     ALTER TABLE organizations ADD COLUMN IF NOT EXISTS official_email TEXT;
