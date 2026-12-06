@@ -351,18 +351,13 @@ export const RolePermissionManagementPage: React.FC = () => {
     <div className="space-y-6 animate-fadeIn">
       {/* Header Banner */}
       <div className="flex flex-col gap-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm dark:border-charcoal-700 dark:bg-charcoal-800 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-start gap-3.5">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-crimson-600 text-white shadow-sm">
-            <KeyRound className="h-6 w-6" />
-          </div>
-          <div>
-            <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
-              Role & Permission Management
-            </h1>
-            <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
-              Configure internal platform team roles, granular module permissions, and staff role assignments.
-            </p>
-          </div>
+        <div>
+          <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
+            Role & Permission Management
+          </h1>
+          <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
+            Configure internal platform team roles, granular module permissions, and staff role assignments.
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">

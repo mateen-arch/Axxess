@@ -63,6 +63,15 @@ const AdminShell: React.FC = () => {
     if (activeTab === 'my-account') {
       return <MyAccountPage />;
     }
+    if (activeTab === 'notifications') {
+      return <NotificationsPage />;
+    }
+    if (activeTab === 'global-settings') {
+      return <GlobalSettingsPage />;
+    }
+    if (activeTab === 'my-account') {
+      return <MyAccountPage />;
+    }
     for (const section of SIDEBAR_SECTIONS) {
       const match = section.items.find(item => item.id === activeTab);
       if (match) {
