@@ -611,10 +611,10 @@ adminRouter.use([
 let agencyColumnsEnsured = false;
 async function ensureAgencyColumns() {
   if (agencyColumnsEnsured) return;
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS agency_branches (
+  const statements = [
+    `CREATE TABLE IF NOT EXISTS agency_branches (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-      organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+      organization_id UUID NOT NULL,
       name VARCHAR(150) NOT NULL,
       code VARCHAR(30) NOT NULL,
       address TEXT,
@@ -624,8 +624,8 @@ async function ensureAgencyColumns() {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       UNIQUE (organization_id, name),
       UNIQUE (organization_id, code)
-    );
-    CREATE TABLE IF NOT EXISTS platform_subscription_plans (
+    )`,
+    `CREATE TABLE IF NOT EXISTS platform_subscription_plans (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
       name VARCHAR(150) NOT NULL UNIQUE,
       description TEXT NOT NULL DEFAULT '',
@@ -642,10 +642,10 @@ async function ensureAgencyColumns() {
       archived_at TIMESTAMPTZ,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    );
-    CREATE TABLE IF NOT EXISTS platform_subscriptions (
+    )`,
+    `CREATE TABLE IF NOT EXISTS platform_subscriptions (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-      organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+      organization_id UUID NOT NULL,
       plan_id UUID REFERENCES platform_subscription_plans(id) ON DELETE SET NULL,
       status VARCHAR(30) NOT NULL DEFAULT 'active',
       starts_at DATE,
@@ -653,29 +653,32 @@ async function ensureAgencyColumns() {
       cancelled_at TIMESTAMPTZ,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    );
-    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS status VARCHAR(30) DEFAULT 'active';
-    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS agency_status VARCHAR(30) NOT NULL DEFAULT 'active';
-    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS official_email TEXT;
-    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS phone TEXT;
-    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS address TEXT;
-    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS legal_name TEXT;
-    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS display_name TEXT;
-    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS logo_url TEXT;
-    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS website TEXT;
-    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS business_registration_number TEXT;
-    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS tax_id TEXT;
-    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS owner_name TEXT;
-    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS country TEXT;
-    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS state TEXT;
-    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS city TEXT;
-    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS zip_code TEXT;
-    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS agency_type TEXT;
-    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS healthcare_services JSONB NOT NULL DEFAULT '[]'::jsonb;
-    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS business_license_number TEXT;
-    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS license_expiry_date DATE;
-    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS panel_access JSONB NOT NULL DEFAULT '["central","home_health"]'::jsonb;
-  `);
+    )`,
+    `ALTER TABLE organizations ADD COLUMN IF NOT EXISTS status VARCHAR(30) DEFAULT 'active'`,
+    `ALTER TABLE organizations ADD COLUMN IF NOT EXISTS agency_status VARCHAR(30) NOT NULL DEFAULT 'active'`,
+    `ALTER TABLE organizations ADD COLUMN IF NOT EXISTS official_email TEXT`,
+    `ALTER TABLE organizations ADD COLUMN IF NOT EXISTS phone TEXT`,
+    `ALTER TABLE organizations ADD COLUMN IF NOT EXISTS address TEXT`,
+    `ALTER TABLE organizations ADD COLUMN IF NOT EXISTS legal_name TEXT`,
+    `ALTER TABLE organizations ADD COLUMN IF NOT EXISTS display_name TEXT`,
+    `ALTER TABLE organizations ADD COLUMN IF NOT EXISTS logo_url TEXT`,
+    `ALTER TABLE organizations ADD COLUMN IF NOT EXISTS website TEXT`,
+    `ALTER TABLE organizations ADD COLUMN IF NOT EXISTS business_registration_number TEXT`,
+    `ALTER TABLE organizations ADD COLUMN IF NOT EXISTS tax_id TEXT`,
+    `ALTER TABLE organizations ADD COLUMN IF NOT EXISTS owner_name TEXT`,
+    `ALTER TABLE organizations ADD COLUMN IF NOT EXISTS country TEXT`,
+    `ALTER TABLE organizations ADD COLUMN IF NOT EXISTS state TEXT`,
+    `ALTER TABLE organizations ADD COLUMN IF NOT EXISTS city TEXT`,
+    `ALTER TABLE organizations ADD COLUMN IF NOT EXISTS zip_code TEXT`,
+    `ALTER TABLE organizations ADD COLUMN IF NOT EXISTS agency_type TEXT`,
+    `ALTER TABLE organizations ADD COLUMN IF NOT EXISTS healthcare_services JSONB NOT NULL DEFAULT '[]'::jsonb`,
+    `ALTER TABLE organizations ADD COLUMN IF NOT EXISTS business_license_number TEXT`,
+    `ALTER TABLE organizations ADD COLUMN IF NOT EXISTS license_expiry_date DATE`,
+    `ALTER TABLE organizations ADD COLUMN IF NOT EXISTS panel_access JSONB NOT NULL DEFAULT '["central","home_health"]'::jsonb`,
+  ];
+  for (const sql of statements) {
+    await pool.query(sql);
+  }
   agencyColumnsEnsured = true;
 }
 
@@ -685,16 +688,16 @@ adminRouter.get('/agencies', async (_req: Request, res: Response) => {
 
     const result = await pool.query(`
       SELECT o.id, o.name, o.code, o.is_active,
-             COALESCE(NULLIF(o.status, ''), CASE WHEN o.is_active THEN 'active' ELSE 'inactive' END) AS agency_status,
+             COALESCE(NULLIF(o.status, ''), NULLIF(o.agency_status, ''), CASE WHEN o.is_active THEN 'active' ELSE 'inactive' END) AS agency_status,
              o.legal_name, o.display_name, o.logo_url, o.website,
              o.business_registration_number, o.tax_id, o.owner_name,
              COALESCE(o.official_email, first_admin.email) AS official_email,
              o.phone, o.country, o.state, o.city, o.address,
              o.zip_code, o.agency_type, o.healthcare_services, o.business_license_number, o.license_expiry_date,
              o.panel_access, o.created_at,
-             COUNT(DISTINCT u.id)::int AS user_count,
-             COUNT(DISTINCT b.id)::int AS branch_count,
-             COUNT(DISTINCT p.id)::int AS patient_count,
+             COALESCE(uc.cnt, 0)::int AS user_count,
+             COALESCE(bc.cnt, 0)::int AS branch_count,
+             COALESCE(pc.cnt, 0)::int AS patient_count,
              first_admin.id AS first_admin_id,
              first_admin.full_name AS first_admin_name,
              first_admin.email AS first_admin_email,
@@ -706,9 +709,15 @@ adminRouter.get('/agencies', async (_req: Request, res: Response) => {
              sub.starts_at AS subscription_start,
              sub.ends_at AS subscription_end
       FROM organizations o
-      LEFT JOIN users u ON u.organization_id = o.id AND COALESCE(u.is_super_admin, false) = false
-      LEFT JOIN patients p ON p.organization_id = o.id
-      LEFT JOIN agency_branches b ON b.organization_id = o.id
+      LEFT JOIN LATERAL (
+        SELECT COUNT(*)::int AS cnt FROM users u WHERE u.organization_id = o.id AND COALESCE(u.is_super_admin, false) = false
+      ) uc ON true
+      LEFT JOIN LATERAL (
+        SELECT COUNT(*)::int AS cnt FROM agency_branches b WHERE b.organization_id = o.id
+      ) bc ON true
+      LEFT JOIN LATERAL (
+        SELECT COUNT(*)::int AS cnt FROM patients p WHERE p.organization_id = o.id
+      ) pc ON true
       LEFT JOIN LATERAL (
         SELECT id, full_name, email, status FROM users WHERE organization_id = o.id AND role = 'admin'
           AND COALESCE(is_super_admin, false) = false ORDER BY created_at ASC LIMIT 1
@@ -720,15 +729,15 @@ adminRouter.get('/agencies', async (_req: Request, res: Response) => {
         WHERE s.organization_id = o.id
         ORDER BY s.created_at DESC LIMIT 1
       ) sub ON true
-      GROUP BY o.id, o.name, o.code, o.is_active, o.status, o.official_email,
-               first_admin.id, first_admin.full_name, first_admin.email, first_admin.status,
-               sub.id, sub.plan_id, sub.plan_name, sub.status, sub.starts_at, sub.ends_at
       ORDER BY o.created_at DESC NULLS LAST, o.name ASC
     `);
     res.json({ success: true, agencies: result.rows });
   } catch (err: any) {
     console.error('Error listing agencies:', err);
-    res.status(500).json({ success: false, error: 'Failed to list agencies' });
+    res.status(500).json({
+      success: false,
+      error: `Failed to list agencies: ${err?.message || 'Database query error'}`,
+    });
   }
 });
 
