@@ -5,12 +5,16 @@ import { AdminHeader } from './components/layout/AdminHeader';
 import { ToastContainer } from './components/common/ToastContainer';
 import { AdminLoginPage } from './pages/AdminLoginPage';
 import { ComingSoonPage } from './pages/ComingSoonPage';
+import { DashboardPage } from './pages/DashboardPage';
 
 const AdminShell: React.FC = () => {
   const { activeTab } = useAdmin();
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
   const renderPage = () => {
+    if (activeTab === 'dashboard') {
+      return <DashboardPage />;
+    }
     for (const section of SIDEBAR_SECTIONS) {
       const match = section.items.find(item => item.id === activeTab);
       if (match) {

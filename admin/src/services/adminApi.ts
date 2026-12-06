@@ -1,4 +1,4 @@
-import { AdminAuthUser } from '../types/admin';
+import { AdminAuthUser, DashboardDateRange, DashboardResponseData } from '../types/admin';
 
 const rawApiUrl = (
   import.meta.env.VITE_API_URL ||
@@ -51,5 +51,19 @@ export const adminApi = {
     return adminRequest('/auth/me', {
       headers: { Authorization: `Bearer ${token}` },
     });
+  },
+
+  async getDashboard(params: {
+    range: DashboardDateRange;
+    startDate?: string;
+    endDate?: string;
+  }): Promise<{ success: boolean; data: DashboardResponseData }> {
+    const query = new URLSearchParams();
+    query.set('range', params.range);
+    if (params.range === 'custom' && params.startDate && params.endDate) {
+      query.set('startDate', params.startDate);
+      query.set('endDate', params.endDate);
+    }
+    return adminRequest(`/dashboard?${query.toString()}`);
   },
 };

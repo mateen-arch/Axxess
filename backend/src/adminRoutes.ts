@@ -558,122 +558,160 @@ adminRouter.patch('/agencies/:id/status', async (req: Request, res: Response) =>
 // =====================================================================
 // 1. DASHBOARD OVERVIEW & METRICS
 // =====================================================================
-adminRouter.get('/dashboard', async (_req: Request, res: Response) => {
+adminRouter.get('/dashboard', async (req: Request, res: Response) => {
   try {
-    // Platform-level module availability.
-    const modulesRes = await pool.query(`
-      SELECT id, name, status, description, version, settings, updated_at
-      FROM module_configs
-      ORDER BY id ASC;
-    `);
+    const rawRange = String(req.query.range || 'month').toLowerCase();
+    const rawStart = typeof req.query.startDate === 'string' ? req.query.startDate.trim() : '';
+    const rawEnd = typeof req.query.endDate === 'string' ? req.query.endDate.trim() : '';
 
-    // Only non-clinical audit metadata appears on the platform overview.
-    let recentAuditRows: any[] = [];
-    try {
-      await pool.query(`ALTER TABLE admin_audit_logs ADD COLUMN IF NOT EXISTS organization_id UUID;`).catch(() => {});
-      const recentAudit = await pool.query(`
-        SELECT log.id, log.admin_name, log.action, log.module, org.name AS agency_name, log.created_at
-        FROM admin_audit_logs log
-        LEFT JOIN organizations org ON org.id = log.organization_id
-        WHERE log.module IN ('agencies', 'agency_access', 'patient_support', 'global', 'modules')
-          AND log.entity_type NOT IN ('patient', 'episode', 'order', 'clinician', 'chat_message', 'moderation_report', 'admin_approval')
-        ORDER BY log.created_at DESC
-        LIMIT 8;
-      `);
-      recentAuditRows = recentAudit.rows;
-    } catch (auditErr) {
-      console.error('Non-fatal audit log query error in /dashboard:', auditErr);
-      const fallbackAudit = await pool.query(`
-        SELECT id, admin_name, action, module, NULL::text AS agency_name, created_at
-        FROM admin_audit_logs
-        ORDER BY created_at DESC
-        LIMIT 8;
-      `).catch(() => ({ rows: [] }));
-      recentAuditRows = fallbackAudit.rows;
+    let rangeStartSql = `date_trunc('month', CURRENT_DATE)`;
+    let rangeEndSql = `(date_trunc('month', CURRENT_DATE) + INTERVAL '1 month')`;
+    const dateParams: any[] = [];
+
+    if (rawRange === 'today') {
+      rangeStartSql = `CURRENT_DATE`;
+      rangeEndSql = `(CURRENT_DATE + INTERVAL '1 day')`;
+    } else if (rawRange === 'week') {
+      rangeStartSql = `date_trunc('week', CURRENT_DATE)`;
+      rangeEndSql = `(date_trunc('week', CURRENT_DATE) + INTERVAL '7 days')`;
+    } else if (
+      rawRange === 'custom' &&
+      /^\d{4}-\d{2}-\d{2}$/.test(rawStart) &&
+      /^\d{4}-\d{2}-\d{2}$/.test(rawEnd)
+    ) {
+      dateParams.push(rawStart, rawEnd);
+      rangeStartSql = `$1::date`;
+      rangeEndSql = `($2::date + INTERVAL '1 day')`;
     }
 
-    // Aggregate-only operational snapshot. Patient records and identifiers stay
-    // within the agency APIs; the platform dashboard receives counts only.
-    const agencyRowsRes = await pool.query(`
+    const statsRes = await pool.query(`
       SELECT
-        o.id,
-        o.name,
-        o.code,
-        o.is_active,
-        (SELECT COUNT(*)::int FROM users u WHERE u.organization_id = o.id AND COALESCE(u.is_super_admin, false) = false) AS total_users,
-        (SELECT COUNT(*)::int FROM users u WHERE u.organization_id = o.id AND u.status = 'active' AND u.is_active = true AND COALESCE(u.is_super_admin, false) = false) AS active_users,
-        (SELECT COUNT(*)::int FROM users u WHERE u.organization_id = o.id AND u.status = 'pending_approval' AND COALESCE(u.is_super_admin, false) = false) AS pending_users,
-        (SELECT COUNT(*)::int FROM patients p WHERE p.organization_id = o.id) AS total_patients,
-        (SELECT COUNT(*)::int FROM patients p WHERE p.organization_id = o.id AND LOWER(COALESCE(p.status::text, '')) = 'active') AS active_patients,
-        (SELECT COUNT(*)::int FROM clinicians c WHERE c.organization_id = o.id AND LOWER(COALESCE(c.status::text, '')) = 'active') AS active_clinicians,
-        (SELECT COUNT(*)::int FROM visits v WHERE v.organization_id = o.id AND LOWER(COALESCE(v.status::text, '')) = 'unassigned'
-          AND v.scheduled_start >= CURRENT_TIMESTAMP AND v.scheduled_start < CURRENT_TIMESTAMP + INTERVAL '7 days') AS unassigned_visits_7d
-      FROM organizations o
-      ORDER BY o.name ASC
-    `);
-    const agencies = agencyRowsRes.rows;
-    const businessRows = await pool.query(`SELECT
-      (SELECT COUNT(*)::int FROM agency_branches) AS branches,
-      (SELECT COUNT(*)::int FROM users WHERE organization_id IS NOT NULL AND COALESCE(is_super_admin,false)=false) AS agency_users,
-      (SELECT COUNT(*)::int FROM platform_subscriptions WHERE status IN ('active','trial') AND (ends_at IS NULL OR ends_at>=CURRENT_DATE)) AS active_subscriptions,
-      (SELECT COUNT(*)::int FROM platform_subscriptions WHERE status IN ('active','trial') AND ends_at BETWEEN CURRENT_DATE AND CURRENT_DATE+30) AS expiring_subscriptions,
-      (SELECT COALESCE(SUM(amount),0)::numeric FROM platform_payments WHERE status='paid' AND paid_at>=date_trunc('month',CURRENT_DATE)) AS month_revenue,
-      (SELECT COUNT(*)::int FROM platform_support_tickets WHERE status NOT IN ('resolved','closed')) AS open_support_tickets,
-      (SELECT COUNT(*)::int FROM platform_inquiries WHERE status='new') AS new_inquiries,
-      (SELECT COUNT(*)::int FROM platform_demos WHERE status='scheduled' AND scheduled_at>=NOW()) AS upcoming_demos,
-      (SELECT COUNT(*)::int FROM organizations WHERE panel_access ? 'central') AS central_agencies,
-      (SELECT COUNT(*)::int FROM organizations WHERE panel_access ? 'home_health') AS home_health_agencies,
-      (SELECT COUNT(*)::int FROM organizations WHERE panel_access ? 'home_care') AS home_care_agencies`);
-    const [recentTickets, recentInquiries, upcomingDemos] = await Promise.all([
-      pool.query(`SELECT t.id,t.subject,t.status,t.priority,t.created_at,o.name AS agency_name FROM platform_support_tickets t JOIN organizations o ON o.id=t.organization_id ORDER BY t.updated_at DESC LIMIT 5`),
-      pool.query(`SELECT id,first_name,last_name,company_name,status,created_at FROM platform_inquiries ORDER BY created_at DESC LIMIT 5`),
-      pool.query(`SELECT d.id,d.scheduled_at,d.status,i.first_name,i.last_name,i.company_name FROM platform_demos d JOIN platform_inquiries i ON i.id=d.inquiry_id WHERE d.status='scheduled' AND d.scheduled_at>=NOW() ORDER BY d.scheduled_at LIMIT 5`),
-    ]);
-    const agencyOverview = agencies.reduce((summary, agency) => {
-      summary.agency_count += 1;
-      if (agency.is_active === true) summary.active_agencies += 1;
-      else summary.suspended_agencies += 1;
-      summary.total_users += Number(agency.total_users || 0);
-      summary.total_patients += Number(agency.total_patients || 0);
-      summary.active_patients += Number(agency.active_patients || 0);
-      summary.active_clinicians += Number(agency.active_clinicians || 0);
-      summary.unassigned_visits_7d += Number(agency.unassigned_visits_7d || 0);
-      return summary;
-    }, {
-      agency_count: 0,
-      active_agencies: 0,
-      suspended_agencies: 0,
-      total_users: 0,
-      total_patients: 0,
-      active_patients: 0,
-      active_clinicians: 0,
-      unassigned_visits_7d: 0,
-      agencies: agencies.map((agency: any) => ({
-        id: agency.id,
-        name: agency.name,
-        code: agency.code,
-        is_active: agency.is_active,
-        total_users: Number(agency.total_users || 0),
-        active_users: Number(agency.active_users || 0),
-        pending_users: Number(agency.pending_users || 0),
-        total_patients: Number(agency.total_patients || 0),
-        active_patients: Number(agency.active_patients || 0),
-        active_clinicians: Number(agency.active_clinicians || 0),
-        unassigned_visits_7d: Number(agency.unassigned_visits_7d || 0),
-      })),
-    });
+        (SELECT COUNT(*)::int FROM organizations) AS total_agencies,
+        (SELECT COUNT(*)::int FROM organizations WHERE is_active = true) AS active_agencies,
+        (SELECT COUNT(*)::int FROM organizations WHERE COALESCE(is_active, false) = false) AS inactive_agencies,
+        (SELECT COUNT(*)::int FROM users WHERE COALESCE(is_super_admin, false) = false) AS total_users,
+        (SELECT COUNT(*)::int FROM platform_subscriptions WHERE status IN ('active', 'trial') AND (ends_at IS NULL OR ends_at >= CURRENT_DATE)) AS active_subscriptions,
+        (SELECT COUNT(*)::int FROM platform_subscriptions WHERE status IN ('active', 'trial') AND ends_at BETWEEN CURRENT_DATE AND CURRENT_DATE + 30) AS expiring_subscriptions,
+        (SELECT COALESCE(SUM(amount), 0)::numeric FROM platform_payments WHERE status = 'paid' AND COALESCE(paid_at, created_at) >= ${rangeStartSql} AND COALESCE(paid_at, created_at) < ${rangeEndSql}) AS period_revenue
+    `, dateParams);
 
+    const [
+      recentAgenciesRes,
+      recentUsersRes,
+      expiringSubsRes,
+      recentPaymentsRes,
+      pendingTicketsRes,
+      panelUsageRes,
+      recentInquiriesRes,
+      upcomingDemosRes,
+    ] = await Promise.all([
+      pool.query(`
+        SELECT id, name, code, is_active, agency_type, city, state, created_at
+        FROM organizations
+        WHERE created_at >= ${rangeStartSql} AND created_at < ${rangeEndSql}
+        ORDER BY created_at DESC
+        LIMIT 6
+      `, dateParams),
+      pool.query(`
+        SELECT u.id, u.full_name, u.email, u.role, u.title, u.status, u.created_at,
+               o.name AS agency_name
+        FROM users u
+        LEFT JOIN organizations o ON o.id = u.organization_id
+        WHERE COALESCE(u.is_super_admin, false) = false
+          AND u.created_at >= ${rangeStartSql} AND u.created_at < ${rangeEndSql}
+        ORDER BY u.created_at DESC
+        LIMIT 6
+      `, dateParams),
+      pool.query(`
+        SELECT s.id, o.name AS agency_name, p.name AS plan_name, s.status, s.ends_at,
+               (s.ends_at - CURRENT_DATE)::int AS days_remaining
+        FROM platform_subscriptions s
+        JOIN organizations o ON o.id = s.organization_id
+        LEFT JOIN platform_subscription_plans p ON p.id = s.plan_id
+        WHERE s.status IN ('active', 'trial')
+          AND s.ends_at IS NOT NULL
+          AND s.ends_at >= CURRENT_DATE
+          AND s.ends_at <= CURRENT_DATE + 45
+        ORDER BY s.ends_at ASC
+        LIMIT 6
+      `),
+      pool.query(`
+        SELECT pay.id, o.name AS agency_name, pay.transaction_id, pay.amount, pay.currency,
+               pay.status, COALESCE(pay.paid_at, pay.created_at) AS paid_at
+        FROM platform_payments pay
+        JOIN organizations o ON o.id = pay.organization_id
+        WHERE COALESCE(pay.paid_at, pay.created_at) >= ${rangeStartSql}
+          AND COALESCE(pay.paid_at, pay.created_at) < ${rangeEndSql}
+        ORDER BY COALESCE(pay.paid_at, pay.created_at) DESC
+        LIMIT 6
+      `, dateParams),
+      pool.query(`
+        SELECT t.id, t.subject, t.category, t.priority, t.status, t.created_at,
+               o.name AS agency_name
+        FROM platform_support_tickets t
+        JOIN organizations o ON o.id = t.organization_id
+        WHERE t.status NOT IN ('resolved', 'closed')
+        ORDER BY
+          CASE WHEN t.priority = 'urgent' THEN 0 WHEN t.priority = 'high' THEN 1 ELSE 2 END,
+          t.created_at DESC
+        LIMIT 6
+      `),
+      pool.query(`
+        SELECT o.id, o.name, o.code, o.is_active, o.panel_access,
+               COUNT(DISTINCT u.id)::int AS user_count,
+               COUNT(DISTINCT b.id)::int AS branch_count,
+               COUNT(DISTINCT pat.id)::int AS patient_count
+        FROM organizations o
+        LEFT JOIN users u ON u.organization_id = o.id AND COALESCE(u.is_super_admin, false) = false
+        LEFT JOIN agency_branches b ON b.organization_id = o.id
+        LEFT JOIN patients pat ON pat.organization_id = o.id
+        GROUP BY o.id, o.name, o.code, o.is_active, o.panel_access
+        ORDER BY user_count DESC, o.name ASC
+        LIMIT 8
+      `),
+      pool.query(`
+        SELECT id, first_name, last_name, email, company_name, status, created_at
+        FROM platform_inquiries
+        WHERE created_at >= ${rangeStartSql} AND created_at < ${rangeEndSql}
+        ORDER BY created_at DESC
+        LIMIT 6
+      `, dateParams),
+      pool.query(`
+        SELECT d.id, d.scheduled_at, d.status, d.meeting_link,
+               i.first_name, i.last_name, i.company_name, i.email
+        FROM platform_demos d
+        JOIN platform_inquiries i ON i.id = d.inquiry_id
+        WHERE d.status = 'scheduled' AND d.scheduled_at >= NOW()
+        ORDER BY d.scheduled_at ASC
+        LIMIT 6
+      `),
+    ]);
+
+    const s = statsRes.rows[0] || {};
     res.json({
       success: true,
       data: {
-        agencyOverview,
-        platformBusiness: businessRows.rows[0],
-        recentTickets: recentTickets.rows,
-        recentInquiries: recentInquiries.rows,
-        upcomingDemos: upcomingDemos.rows,
-        modules: modulesRes.rows,
-        recentAuditLogs: recentAuditRows
-      }
+        filter: { range: rawRange, startDate: rawStart || null, endDate: rawEnd || null },
+        stats: {
+          totalAgencies: Number(s.total_agencies || 0),
+          activeAgencies: Number(s.active_agencies || 0),
+          inactiveAgencies: Number(s.inactive_agencies || 0),
+          totalUsers: Number(s.total_users || 0),
+          activeSubscriptions: Number(s.active_subscriptions || 0),
+          expiringSubscriptions: Number(s.expiring_subscriptions || 0),
+          monthlySubscriptionRevenue: Number(s.period_revenue || 0),
+        },
+        sections: {
+          recentlyRegisteredAgencies: recentAgenciesRes.rows,
+          recentlyAddedUsers: recentUsersRes.rows,
+          upcomingSubscriptionExpiry: expiringSubsRes.rows,
+          recentPayments: recentPaymentsRes.rows,
+          pendingSupportTickets: pendingTicketsRes.rows,
+          agencyPanelUsage: panelUsageRes.rows,
+          recentWebsiteInquiries: recentInquiriesRes.rows,
+          upcomingScheduledDemos: upcomingDemosRes.rows,
+        },
+      },
     });
   } catch (err: any) {
     console.error('Error fetching admin dashboard:', err);
