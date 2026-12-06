@@ -225,3 +225,44 @@ export interface AdminPlatformUser {
   role_id: string | null;
   role_name: string | null;
 }
+
+export type PanelKey = 'central' | 'home_health' | 'home_care';
+
+export interface PanelManagementAgency {
+  id: string;
+  name: string;
+  display_name: string;
+  code: string;
+  is_active: boolean;
+  agency_status: string;
+  configured_panels: PanelKey[];
+  effective_panels: PanelKey[];
+  access_restricted: boolean;
+  restriction_reason: string | null;
+  subscription: {
+    id: string | null;
+    plan_id: string | null;
+    plan_name: string | null;
+    status: string | null;
+    starts_at: string | null;
+    ends_at: string | null;
+    plan_panels: PanelKey[];
+  };
+  module_access: Record<PanelKey, string[]>;
+  usage: {
+    total_users: number;
+    central_users: number;
+    home_health_users: number;
+    home_care_users: number;
+    patient_count: number;
+    visit_count: number;
+  };
+}
+
+export interface PanelSummaryItem {
+  panel: PanelKey;
+  enabled_agencies: number;
+  disabled_agencies: number;
+  restricted_agencies: number;
+  active_users: number;
+}

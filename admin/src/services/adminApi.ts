@@ -9,6 +9,9 @@ import {
   AgencyStatus,
   DashboardDateRange,
   DashboardResponseData,
+  PanelKey,
+  PanelManagementAgency,
+  PanelSummaryItem,
   PlatformRolePermissions,
 } from '../types/admin';
 
@@ -245,6 +248,25 @@ export const adminApi = {
     return adminRequest(`/platform-users/${encodeURIComponent(userId)}/role`, {
       method: 'PATCH',
       body: JSON.stringify({ roleId }),
+    });
+  },
+
+  // Panel Management
+  async getPanelManagement(): Promise<{
+    success: boolean;
+    agencies: PanelManagementAgency[];
+    panel_summary: PanelSummaryItem[];
+  }> {
+    return adminRequest('/panels');
+  },
+
+  async updateAgencyModuleAccess(
+    agencyId: string,
+    moduleAccess: Record<PanelKey, string[]>
+  ): Promise<{ success: boolean; moduleAccess: Record<PanelKey, string[]> }> {
+    return adminRequest(`/agencies/${encodeURIComponent(agencyId)}/modules`, {
+      method: 'PATCH',
+      body: JSON.stringify({ moduleAccess }),
     });
   },
 };

@@ -989,15 +989,306 @@ adminRouter.get('/branches/:id/users', async (req: Request, res: Response) => {
   }
 });
 
-adminRouter.patch('/agencies/:id/panels', async (req: Request, res: Response) => {
-  const panels = Array.isArray(req.body.panels) ? [...new Set(req.body.panels.map(String).filter((item: string) => ['central','home_health','home_care'].includes(item)))] : null;
-  if (!panels) return res.status(400).json({ success:false,error:'Panel list is required.' });
+const VALID_PANELS = ['central', 'home_health', 'home_care'] as const;
+
+const DEFAULT_PANEL_MODULES: Record<string, string[]> = {
+  central: ['dashboard', 'scheduling', 'billing_rcm', 'compliance_qa', 'reports', 'staff_branches'],
+  home_health: ['oasis_assessments', 'episodes_care_plans', 'clinical_visits_evv', 'orders_medications'],
+  home_care: ['personal_care_visits', 'caregiver_scheduling', 'adl_companion_logs', 'client_intake'],
+};
+
+adminRouter.get('/panels', async (_req: Request, res: Response) => {
   try {
-    const result = await pool.query('UPDATE organizations SET panel_access=$1::jsonb,updated_at=NOW() WHERE id::text=$2 RETURNING id,name,panel_access', [JSON.stringify(panels),req.params.id]);
-    if (!result.rows[0]) return res.status(404).json({ success:false,error:'Agency not found.' });
-    await recordAuditLog(req.auth!.fullName,req.auth!.email,'AGENCY_PANEL_ACCESS_UPDATED','agencies','organization',req.params.id,{panels},req);
-    return res.json({success:true,agency:result.rows[0]});
-  } catch(error) { console.error('Failed to update agency panels:',error); return res.status(500).json({success:false,error:'Failed to update panel access.'}); }
+    const [orgColRes, tblRes] = await Promise.all([
+      pool.query(
+        `SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'organizations'`
+      ),
+      pool.query(
+        `SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_name IN ('platform_subscriptions', 'platform_subscription_plans', 'platform_settings', 'patients', 'visits')`
+      ),
+    ]);
+
+    const orgCols = new Set(orgColRes.rows.map((r: any) => String(r.column_name)));
+    const tables = new Set(tblRes.rows.map((r: any) => String(r.table_name)));
+
+    const statusExpr = orgCols.has('status') && orgCols.has('agency_status')
+      ? `COALESCE(NULLIF(o.status, ''), NULLIF(o.agency_status, ''), CASE WHEN o.is_active THEN 'active' ELSE 'inactive' END)`
+      : orgCols.has('agency_status')
+      ? `COALESCE(NULLIF(o.agency_status, ''), CASE WHEN o.is_active THEN 'active' ELSE 'inactive' END)`
+      : orgCols.has('status')
+      ? `COALESCE(NULLIF(o.status, ''), CASE WHEN o.is_active THEN 'active' ELSE 'inactive' END)`
+      : `CASE WHEN o.is_active THEN 'active' ELSE 'inactive' END`;
+
+    const displayNameExpr = orgCols.has('display_name') ? `COALESCE(NULLIF(o.display_name, ''), o.name)` : `o.name`;
+    const panelAccessExpr = orgCols.has('panel_access') ? `o.panel_access` : `'["central","home_health"]'::jsonb`;
+
+    const subJoin = tables.has('platform_subscriptions')
+      ? `LEFT JOIN LATERAL (
+           SELECT s.id, s.plan_id, s.status, s.starts_at, s.ends_at,
+                  ${tables.has('platform_subscription_plans') ? 'pl.name' : 'NULL::text'} AS plan_name,
+                  ${tables.has('platform_subscription_plans') ? 'pl.panels' : `'[]'::jsonb`} AS plan_panels
+           FROM platform_subscriptions s
+           ${tables.has('platform_subscription_plans') ? 'LEFT JOIN platform_subscription_plans pl ON pl.id = s.plan_id' : ''}
+           WHERE s.organization_id = o.id
+           ORDER BY s.created_at DESC LIMIT 1
+         ) sub ON true`
+      : `LEFT JOIN LATERAL (
+           SELECT NULL::uuid AS id, NULL::uuid AS plan_id, NULL::text AS status, NULL::date AS starts_at, NULL::date AS ends_at, NULL::text AS plan_name, '[]'::jsonb AS plan_panels
+         ) sub ON true`;
+
+    const patientJoin = tables.has('patients')
+      ? `LEFT JOIN LATERAL (SELECT COUNT(*)::int AS cnt FROM patients p WHERE p.organization_id = o.id) pc ON true`
+      : `LEFT JOIN LATERAL (SELECT 0::int AS cnt) pc ON true`;
+
+    const visitJoin = tables.has('visits')
+      ? `LEFT JOIN LATERAL (SELECT COUNT(*)::int AS cnt FROM visits v WHERE v.organization_id = o.id) vc ON true`
+      : `LEFT JOIN LATERAL (SELECT 0::int AS cnt) vc ON true`;
+
+    const settingsJoin = tables.has('platform_settings')
+      ? `LEFT JOIN platform_settings ps ON ps.key = 'agency_panel_modules:' || o.id::text`
+      : `LEFT JOIN (SELECT NULL::text AS key, NULL::jsonb AS value) ps ON false`;
+
+    const result = await pool.query(`
+      SELECT o.id, o.name, ${displayNameExpr} AS display_name, o.code, o.is_active,
+             ${statusExpr} AS agency_status,
+             ${panelAccessExpr} AS panel_access,
+             sub.id AS subscription_id,
+             sub.plan_id,
+             sub.plan_name,
+             sub.status AS subscription_status,
+             sub.starts_at AS subscription_starts_at,
+             sub.ends_at AS subscription_ends_at,
+             sub.plan_panels,
+             ps.value AS saved_module_access,
+             COALESCE(u_stats.total_users, 0)::int AS total_users,
+             COALESCE(u_stats.central_users, 0)::int AS central_users,
+             COALESCE(u_stats.home_health_users, 0)::int AS home_health_users,
+             COALESCE(u_stats.home_care_users, 0)::int AS home_care_users,
+             COALESCE(pc.cnt, 0)::int AS patient_count,
+             COALESCE(vc.cnt, 0)::int AS visit_count
+      FROM organizations o
+      ${subJoin}
+      ${patientJoin}
+      ${visitJoin}
+      ${settingsJoin}
+      LEFT JOIN LATERAL (
+        SELECT COUNT(*) FILTER (WHERE u.is_active = true)::int AS total_users,
+               COUNT(*) FILTER (WHERE u.is_active = true AND ('central' = ANY(COALESCE(u.module_access, ARRAY[]::text[])) OR u.role = 'admin'))::int AS central_users,
+               COUNT(*) FILTER (WHERE u.is_active = true AND ('home_health' = ANY(COALESCE(u.module_access, ARRAY[]::text[])) OR 'care' = ANY(COALESCE(u.module_access, ARRAY[]::text[]))))::int AS home_health_users,
+               COUNT(*) FILTER (WHERE u.is_active = true AND ('home_care' = ANY(COALESCE(u.module_access, ARRAY[]::text[])) OR 'connect' = ANY(COALESCE(u.module_access, ARRAY[]::text[]))))::int AS home_care_users
+        FROM users u
+        WHERE u.organization_id = o.id AND COALESCE(u.is_super_admin, false) = false
+      ) u_stats ON true
+      ORDER BY o.name ASC
+    `);
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    const agencies = result.rows.map((row: any) => {
+      const configuredPanels: string[] = Array.isArray(row.panel_access)
+        ? row.panel_access.map(String).filter((p: string) => (VALID_PANELS as readonly string[]).includes(p))
+        : ['central', 'home_health'];
+
+      const planPanels: string[] = Array.isArray(row.plan_panels)
+        ? row.plan_panels.map(String).filter((p: string) => (VALID_PANELS as readonly string[]).includes(p))
+        : [];
+
+      const agencyStatus = String(row.agency_status || (row.is_active ? 'active' : 'inactive')).toLowerCase();
+      const isSuspended = !row.is_active || agencyStatus === 'suspended' || agencyStatus === 'inactive';
+
+      const subStatus = String(row.subscription_status || '').toLowerCase();
+      const endsAtDate = row.subscription_ends_at ? new Date(row.subscription_ends_at) : null;
+      const isSubscriptionExpired =
+        subStatus === 'expired' ||
+        subStatus === 'cancelled' ||
+        Boolean(endsAtDate && !Number.isNaN(endsAtDate.getTime()) && endsAtDate < today);
+
+      const accessRestricted = isSuspended || isSubscriptionExpired;
+      let restrictionReason: string | null = null;
+      if (isSuspended) {
+        restrictionReason = agencyStatus === 'suspended' ? 'Agency is suspended' : 'Agency is inactive';
+      } else if (isSubscriptionExpired) {
+        restrictionReason = 'Subscription expired or cancelled';
+      }
+
+      const effectivePanels = accessRestricted
+        ? []
+        : planPanels.length > 0
+        ? configuredPanels.filter((p) => planPanels.includes(p))
+        : configuredPanels;
+
+      const savedModules = row.saved_module_access && typeof row.saved_module_access === 'object'
+        ? row.saved_module_access
+        : {};
+
+      const moduleAccess: Record<string, string[]> = {
+        central: Array.isArray(savedModules.central) ? savedModules.central : DEFAULT_PANEL_MODULES.central,
+        home_health: Array.isArray(savedModules.home_health) ? savedModules.home_health : DEFAULT_PANEL_MODULES.home_health,
+        home_care: Array.isArray(savedModules.home_care) ? savedModules.home_care : DEFAULT_PANEL_MODULES.home_care,
+      };
+
+      return {
+        id: row.id,
+        name: row.name,
+        display_name: row.display_name || row.name,
+        code: row.code,
+        is_active: row.is_active,
+        agency_status: agencyStatus,
+        configured_panels: configuredPanels,
+        effective_panels: effectivePanels,
+        access_restricted: accessRestricted,
+        restriction_reason: restrictionReason,
+        subscription: {
+          id: row.subscription_id || null,
+          plan_id: row.plan_id || null,
+          plan_name: row.plan_name || null,
+          status: row.subscription_status || null,
+          starts_at: row.subscription_starts_at || null,
+          ends_at: row.subscription_ends_at || null,
+          plan_panels: planPanels,
+        },
+        module_access: moduleAccess,
+        usage: {
+          total_users: Number(row.total_users || 0),
+          central_users: Number(row.central_users || 0),
+          home_health_users: Number(row.home_health_users || 0),
+          home_care_users: Number(row.home_care_users || 0),
+          patient_count: Number(row.patient_count || 0),
+          visit_count: Number(row.visit_count || 0),
+        },
+      };
+    });
+
+    const panelSummary = VALID_PANELS.map((panelKey) => {
+      const enabledCount = agencies.filter((a: any) => a.effective_panels.includes(panelKey)).length;
+      const restrictedCount = agencies.filter((a: any) => a.access_restricted && a.configured_panels.includes(panelKey)).length;
+      const disabledCount = agencies.length - enabledCount;
+      const activeUsers = agencies.reduce((sum: number, a: any) => {
+        if (panelKey === 'central') return sum + a.usage.central_users;
+        if (panelKey === 'home_health') return sum + a.usage.home_health_users;
+        return sum + a.usage.home_care_users;
+      }, 0);
+      return {
+        panel: panelKey,
+        enabled_agencies: enabledCount,
+        disabled_agencies: disabledCount,
+        restricted_agencies: restrictedCount,
+        active_users: activeUsers,
+      };
+    });
+
+    return res.json({ success: true, agencies, panel_summary: panelSummary });
+  } catch (error: any) {
+    console.error('Failed to load panel management data:', error);
+    return res.status(500).json({
+      success: false,
+      error: `Failed to load panel management data: ${error?.message || 'Database error'}`,
+    });
+  }
+});
+
+adminRouter.patch('/agencies/:id/panels', async (req: Request, res: Response) => {
+  const panels: string[] | null = Array.isArray(req.body.panels)
+    ? Array.from(new Set((req.body.panels as unknown[]).map(String).filter((item: string) => (VALID_PANELS as readonly string[]).includes(item))))
+    : null;
+  if (!panels) return res.status(400).json({ success: false, error: 'Panel list is required.' });
+  try {
+    const orgRes = await pool.query(
+      `SELECT id, name, is_active FROM organizations WHERE id::text = $1`,
+      [req.params.id]
+    );
+    if (!orgRes.rows[0]) return res.status(404).json({ success: false, error: 'Agency not found.' });
+    const org = orgRes.rows[0];
+
+    if (!org.is_active && panels.length > 0) {
+      return res.status(403).json({
+        success: false,
+        error: 'Cannot enable panels while the agency is suspended or inactive.',
+      });
+    }
+
+    // Enforce subscription plan & expiry rules if subscription tables exist
+    const subTblRes = await pool.query(
+      `SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'platform_subscriptions'`
+    );
+    if (subTblRes.rows.length > 0 && panels.length > 0) {
+      const subRes = await pool.query(
+        `SELECT s.status, s.ends_at, pl.name AS plan_name, pl.panels AS plan_panels
+         FROM platform_subscriptions s
+         LEFT JOIN platform_subscription_plans pl ON pl.id = s.plan_id
+         WHERE s.organization_id::text = $1
+         ORDER BY s.created_at DESC LIMIT 1`,
+        [req.params.id]
+      );
+      if (subRes.rows[0]) {
+        const sub = subRes.rows[0];
+        const subStatus = String(sub.status || '').toLowerCase();
+        const endsAt = sub.ends_at ? new Date(sub.ends_at) : null;
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        if (subStatus === 'expired' || subStatus === 'cancelled' || (endsAt && !Number.isNaN(endsAt.getTime()) && endsAt < today)) {
+          return res.status(403).json({
+            success: false,
+            error: 'Agency subscription is expired or cancelled. Renew the subscription before enabling panels.',
+          });
+        }
+        const planPanels: string[] = Array.isArray(sub.plan_panels)
+          ? sub.plan_panels.map(String).filter((p: string) => (VALID_PANELS as readonly string[]).includes(p))
+          : [];
+        if (planPanels.length > 0) {
+          const disallowed = panels.filter((p) => !planPanels.includes(p));
+          if (disallowed.length > 0) {
+            return res.status(403).json({
+              success: false,
+              error: `Panel(s) [${disallowed.join(', ')}] are not included in the "${sub.plan_name || 'current'}" subscription plan.`,
+            });
+          }
+        }
+      }
+    }
+
+    const result = await pool.query(
+      'UPDATE organizations SET panel_access=$1::jsonb, updated_at=NOW() WHERE id::text=$2 RETURNING id, name, panel_access',
+      [JSON.stringify(panels), req.params.id]
+    );
+    await recordAuditLog(req.auth!.fullName, req.auth!.email, 'AGENCY_PANEL_ACCESS_UPDATED', 'panels', 'organization', req.params.id, { panels }, req);
+    return res.json({ success: true, agency: result.rows[0] });
+  } catch (error: any) {
+    console.error('Failed to update agency panels:', error);
+    return res.status(500).json({ success: false, error: 'Failed to update panel access.' });
+  }
+});
+
+adminRouter.patch('/agencies/:id/modules', async (req: Request, res: Response) => {
+  const modules = req.body?.moduleAccess;
+  if (!modules || typeof modules !== 'object') {
+    return res.status(400).json({ success: false, error: 'moduleAccess object is required.' });
+  }
+  try {
+    const orgRes = await pool.query('SELECT id, name FROM organizations WHERE id::text = $1', [req.params.id]);
+    if (!orgRes.rows[0]) return res.status(404).json({ success: false, error: 'Agency not found.' });
+
+    const sanitized = {
+      central: Array.isArray(modules.central) ? modules.central.map(String) : DEFAULT_PANEL_MODULES.central,
+      home_health: Array.isArray(modules.home_health) ? modules.home_health.map(String) : DEFAULT_PANEL_MODULES.home_health,
+      home_care: Array.isArray(modules.home_care) ? modules.home_care.map(String) : DEFAULT_PANEL_MODULES.home_care,
+    };
+
+    const key = `agency_panel_modules:${orgRes.rows[0].id}`;
+    await pool.query(
+      `INSERT INTO platform_settings (key, value, updated_by, updated_at)
+       VALUES ($1, $2::jsonb, $3::uuid, NOW())
+       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
+      [key, JSON.stringify(sanitized), req.auth!.id]
+    );
+
+    await recordAuditLog(req.auth!.fullName, req.auth!.email, 'AGENCY_MODULE_ACCESS_UPDATED', 'panels', 'organization', req.params.id, { moduleAccess: sanitized }, req);
+    return res.json({ success: true, moduleAccess: sanitized });
+  } catch (error: any) {
+    console.error('Failed to update agency module access:', error);
+    return res.status(500).json({ success: false, error: 'Failed to save module access control.' });
+  }
 });
 
 adminRouter.post('/agencies/:id/admin-invitation/resend', async (req: Request, res: Response) => {
