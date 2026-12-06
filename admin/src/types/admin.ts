@@ -413,3 +413,17 @@ export interface AdminSupportAssignee {
   full_name: string;
   email: string;
 }
+
+export interface AdminNotification {
+  id: string;
+  type: string;
+  title: string;
+  body: string;
+  organization_id: string | null;
+  agency_name?: string | null;
+  entity_type: string | null;
+  entity_id: string | null;
+  is_read: boolean;
+  is_deleted: boolean;
+  created_at: string;
+}

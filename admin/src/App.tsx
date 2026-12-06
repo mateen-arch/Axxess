@@ -15,6 +15,7 @@ import { SubscriptionPlansPage } from './pages/SubscriptionPlansPage';
 import { PaymentsInvoicesPage } from './pages/PaymentsInvoicesPage';
 import { AnalyticsReportsPage } from './pages/AnalyticsReportsPage';
 import { SupportTicketsPage } from './pages/SupportTicketsPage';
+import { NotificationsPage } from './pages/NotificationsPage';
 
 const AdminShell: React.FC = () => {
   const { activeTab } = useAdmin();
@@ -50,6 +51,9 @@ const AdminShell: React.FC = () => {
     }
     if (activeTab === 'support-tickets') {
       return <SupportTicketsPage />;
+    }
+    if (activeTab === 'notifications') {
+      return <NotificationsPage />;
     }
     for (const section of SIDEBAR_SECTIONS) {
       const match = section.items.find(item => item.id === activeTab);

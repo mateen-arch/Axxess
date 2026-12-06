@@ -1431,8 +1431,79 @@ adminRouter.get('/analytics/reports', async (req: Request, res: Response) => {
   }
 });
 
-adminRouter.get('/notifications',async(_req:Request,res:Response)=>{try{const rows=await pool.query('SELECT * FROM platform_notifications WHERE is_deleted=false ORDER BY created_at DESC LIMIT 500');return res.json({success:true,notifications:rows.rows});}catch(error){console.error('Failed to list notifications:',error);return res.status(500).json({success:false,error:'Failed to load notifications.'});}});
-adminRouter.patch('/notifications/:id',async(req:Request,res:Response)=>{try{const result=await pool.query('UPDATE platform_notifications SET is_read=COALESCE($1,is_read),is_deleted=COALESCE($2,is_deleted) WHERE id::text=$3 RETURNING *',[typeof req.body.isRead==='boolean'?req.body.isRead:null,typeof req.body.isDeleted==='boolean'?req.body.isDeleted:null,req.params.id]);if(!result.rows[0])return res.status(404).json({success:false,error:'Notification not found.'});return res.json({success:true,notification:result.rows[0]});}catch(error){console.error('Failed to update notification:',error);return res.status(500).json({success:false,error:'Failed to update notification.'});}});
+adminRouter.get('/notifications', async (req: Request, res: Response) => {
+  try {
+    const type = String(req.query.type || '').trim();
+    const status = String(req.query.status || 'all').trim();
+    const includeDeleted = status === 'history' || req.query.includeDeleted === 'true';
+
+    const params: any[] = [];
+    const where: string[] = [];
+    if (!includeDeleted) {
+      where.push('n.is_deleted = false');
+    }
+    if (type && type !== 'all') {
+      params.push(type);
+      where.push(`n.type = $${params.length}`);
+    }
+    if (status === 'unread') {
+      where.push('n.is_read = false');
+    } else if (status === 'read') {
+      where.push('n.is_read = true');
+    }
+
+    const [rows, unreadRes] = await Promise.all([
+      pool.query(
+        `SELECT n.*, o.name AS agency_name
+         FROM platform_notifications n
+         LEFT JOIN organizations o ON o.id = n.organization_id
+         ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+         ORDER BY n.created_at DESC
+         LIMIT 500`,
+        params
+      ),
+      pool.query(
+        `SELECT COUNT(*)::int AS unread_count FROM platform_notifications WHERE is_deleted = false AND is_read = false`
+      ),
+    ]);
+    return res.json({
+      success: true,
+      notifications: rows.rows,
+      unreadCount: Number(unreadRes.rows[0]?.unread_count || 0),
+    });
+  } catch (error) {
+    console.error('Failed to list notifications:', error);
+    return res.status(500).json({ success: false, error: 'Failed to load notifications.' });
+  }
+});
+
+adminRouter.patch('/notifications/mark-all-read', async (_req: Request, res: Response) => {
+  try {
+    await pool.query('UPDATE platform_notifications SET is_read = true WHERE is_deleted = false AND is_read = false');
+    return res.json({ success: true });
+  } catch (error) {
+    console.error('Failed to mark all notifications read:', error);
+    return res.status(500).json({ success: false, error: 'Failed to mark notifications read.' });
+  }
+});
+
+adminRouter.patch('/notifications/:id', async (req: Request, res: Response) => {
+  try {
+    const result = await pool.query(
+      'UPDATE platform_notifications SET is_read = COALESCE($1, is_read), is_deleted = COALESCE($2, is_deleted) WHERE id::text = $3 RETURNING *',
+      [
+        typeof req.body.isRead === 'boolean' ? req.body.isRead : null,
+        typeof req.body.isDeleted === 'boolean' ? req.body.isDeleted : null,
+        req.params.id,
+      ]
+    );
+    if (!result.rows[0]) return res.status(404).json({ success: false, error: 'Notification not found.' });
+    return res.json({ success: true, notification: result.rows[0] });
+  } catch (error) {
+    console.error('Failed to update notification:', error);
+    return res.status(500).json({ success: false, error: 'Failed to update notification.' });
+  }
+});
 adminRouter.get('/settings',async(_req:Request,res:Response)=>{try{const result=await pool.query('SELECT key,value,updated_at FROM platform_settings ORDER BY key');return res.json({success:true,settings:result.rows});}catch(error){console.error('Failed to list global settings:',error);return res.status(500).json({success:false,error:'Failed to load global settings.'});}});
 adminRouter.put('/settings/:key',async(req:Request,res:Response)=>{const allowed=new Set(['platform_name','platform_logo','platform_email','support_email','contact_number']);if(!allowed.has(req.params.key))return res.status(400).json({success:false,error:'Unsupported global setting.'});try{const result=await pool.query('INSERT INTO platform_settings(key,value,updated_by,updated_at) VALUES($1,$2::jsonb,$3,NOW()) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value,updated_by=EXCLUDED.updated_by,updated_at=NOW() RETURNING *',[req.params.key,JSON.stringify(req.body.value),req.auth!.id]);return res.json({success:true,setting:result.rows[0]});}catch(error){console.error('Failed to save global setting:',error);return res.status(500).json({success:false,error:'Failed to save global setting.'});}});
 

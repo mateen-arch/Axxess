@@ -6,6 +6,7 @@ import {
   AdminDemo,
   AdminInquiry,
   AdminInquiryFollowup,
+  AdminNotification,
   AdminPayment,
   AdminPlatformRole,
   AdminPlatformUser,
@@ -570,6 +571,32 @@ export const adminApi = {
     }>
   ): Promise<{ success: boolean; ticket: AdminSupportTicket }> {
     return adminRequest(`/support-tickets/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  // Notifications
+  async getNotifications(params?: {
+    type?: string;
+    status?: string;
+  }): Promise<{ success: boolean; notifications: AdminNotification[]; unreadCount: number }> {
+    const qs = new URLSearchParams();
+    if (params?.type && params.type !== 'all') qs.set('type', params.type);
+    if (params?.status && params.status !== 'all') qs.set('status', params.status);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return adminRequest(`/notifications${suffix}`);
+  },
+
+  async markAllNotificationsRead(): Promise<{ success: boolean }> {
+    return adminRequest('/notifications/mark-all-read', { method: 'PATCH' });
+  },
+
+  async updateNotification(
+    id: string,
+    payload: { isRead?: boolean; isDeleted?: boolean }
+  ): Promise<{ success: boolean; notification: AdminNotification }> {
+    return adminRequest(`/notifications/${encodeURIComponent(id)}`, {
       method: 'PATCH',
       body: JSON.stringify(payload),
     });
