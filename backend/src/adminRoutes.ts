@@ -182,22 +182,242 @@ adminRouter.patch('/support-tickets/:id', async (req: Request, res: Response) =>
   } catch (error) { console.error('Failed to update support ticket:', error); return res.status(500).json({ success: false, error: 'Failed to update support ticket.' }); }
 });
 
-adminRouter.get('/roles', async (_req: Request,res: Response) => {
-  try { const result=await pool.query(`SELECT r.id,r.name,r.description,r.permissions,r.is_enabled,r.created_at,r.updated_at,
-    COALESCE(json_agg(json_build_object('id',u.id,'full_name',u.full_name,'email',u.email)) FILTER (WHERE u.id IS NOT NULL),'[]'::json) as users
-    FROM platform_roles r LEFT JOIN users u ON u.platform_role_id=r.id GROUP BY r.id ORDER BY r.name`); return res.json({success:true,roles:result.rows}); }
-  catch(error){console.error('Failed to list platform roles:',error);return res.status(500).json({success:false,error:'Failed to load platform roles.'});}
+const DEFAULT_PLATFORM_MODULES = [
+  'dashboard',
+  'agencies',
+  'roles',
+  'branches',
+  'panels',
+  'sales_demos',
+  'subscriptions',
+  'payments',
+  'analytics',
+  'support_tickets',
+  'notifications',
+  'settings',
+] as const;
+
+type PlatformAction = 'view' | 'create' | 'edit' | 'delete' | 'manage';
+type PermissionMatrix = Record<string, Record<PlatformAction, boolean>>;
+
+function buildPermissionsMatrix(
+  grants: Partial<Record<(typeof DEFAULT_PLATFORM_MODULES)[number], PlatformAction[]>>
+): PermissionMatrix {
+  const matrix: PermissionMatrix = {};
+  for (const mod of DEFAULT_PLATFORM_MODULES) {
+    const allowed = new Set(grants[mod] || []);
+    matrix[mod] = {
+      view: allowed.has('view'),
+      create: allowed.has('create'),
+      edit: allowed.has('edit'),
+      delete: allowed.has('delete'),
+      manage: allowed.has('manage'),
+    };
+  }
+  return matrix;
+}
+
+const ALL_ACTIONS: PlatformAction[] = ['view', 'create', 'edit', 'delete', 'manage'];
+
+const DEFAULT_PLATFORM_ROLES: Array<{
+  name: string;
+  description: string;
+  permissions: PermissionMatrix;
+}> = [
+  {
+    name: 'Platform Owner',
+    description: 'Complete access to all platform modules and settings.',
+    permissions: buildPermissionsMatrix(
+      Object.fromEntries(DEFAULT_PLATFORM_MODULES.map((mod) => [mod, ALL_ACTIONS]))
+    ),
+  },
+  {
+    name: 'Sales Manager / Sales Executive',
+    description: 'Manage website inquiries, leads, follow-ups and demo scheduling.',
+    permissions: buildPermissionsMatrix({
+      dashboard: ['view'],
+      agencies: ['view', 'create'],
+      sales_demos: ['view', 'create', 'edit', 'delete', 'manage'],
+      subscriptions: ['view'],
+      analytics: ['view'],
+      notifications: ['view'],
+    }),
+  },
+  {
+    name: 'Finance Manager',
+    description: 'Manage subscriptions, payments, invoices and financial reports.',
+    permissions: buildPermissionsMatrix({
+      dashboard: ['view'],
+      agencies: ['view'],
+      subscriptions: ['view', 'create', 'edit', 'manage'],
+      payments: ['view', 'create', 'edit', 'delete', 'manage'],
+      analytics: ['view', 'manage'],
+      notifications: ['view'],
+    }),
+  },
+  {
+    name: 'Support Manager / Support Executive',
+    description: 'Manage agency support tickets and customer support activities.',
+    permissions: buildPermissionsMatrix({
+      dashboard: ['view'],
+      agencies: ['view'],
+      branches: ['view'],
+      panels: ['view'],
+      support_tickets: ['view', 'create', 'edit', 'delete', 'manage'],
+      notifications: ['view', 'create', 'manage'],
+    }),
+  },
+  {
+    name: 'Operations Manager',
+    description: 'Manage agency onboarding, operational activities and platform coordination.',
+    permissions: buildPermissionsMatrix({
+      dashboard: ['view'],
+      agencies: ['view', 'create', 'edit', 'manage'],
+      branches: ['view', 'create', 'edit', 'manage'],
+      panels: ['view', 'edit', 'manage'],
+      subscriptions: ['view', 'edit'],
+      support_tickets: ['view', 'edit'],
+      notifications: ['view', 'create'],
+      analytics: ['view'],
+    }),
+  },
+];
+
+async function ensureDefaultPlatformRoles() {
+  for (const role of DEFAULT_PLATFORM_ROLES) {
+    await pool.query(
+      `INSERT INTO platform_roles (name, description, permissions, is_enabled)
+       VALUES ($1, $2, $3::jsonb, true)
+       ON CONFLICT (name) DO NOTHING`,
+      [role.name, role.description, JSON.stringify(role.permissions)]
+    );
+  }
+}
+
+adminRouter.get('/roles', async (_req: Request, res: Response) => {
+  try {
+    await ensureDefaultPlatformRoles();
+    const result = await pool.query(
+      `SELECT r.id, r.name, r.description, r.permissions, r.is_enabled, r.created_at, r.updated_at,
+        COALESCE(
+          json_agg(
+            json_build_object(
+              'id', u.id,
+              'full_name', u.full_name,
+              'email', u.email,
+              'status', u.status,
+              'is_active', u.is_active
+            ) ORDER BY u.full_name
+          ) FILTER (WHERE u.id IS NOT NULL),
+          '[]'::json
+        ) AS users
+       FROM platform_roles r
+       LEFT JOIN users u ON u.platform_role_id = r.id
+       GROUP BY r.id
+       ORDER BY r.created_at ASC, r.name ASC`
+    );
+    return res.json({ success: true, roles: result.rows });
+  } catch (error) {
+    console.error('Failed to list platform roles:', error);
+    return res.status(500).json({ success: false, error: 'Failed to load platform roles.' });
+  }
 });
 
-adminRouter.post('/roles', async (req: Request,res: Response) => {
-  const name=String(req.body.name||'').trim(); if(!name)return res.status(400).json({success:false,error:'Role name is required.'});
-  try { const result=await pool.query('INSERT INTO platform_roles(name,description,permissions) VALUES($1,$2,$3::jsonb) RETURNING *',[name,String(req.body.description||''),JSON.stringify(req.body.permissions||{})]); await recordAuditLog(req.auth!.fullName,req.auth!.email,'PLATFORM_ROLE_CREATED','roles','platform_role',String(result.rows[0].id),{},req); return res.status(201).json({success:true,role:result.rows[0]}); }
-  catch(error:any){if(error.code==='23505')return res.status(409).json({success:false,error:'A platform role with that name already exists.'});console.error('Failed to create platform role:',error);return res.status(500).json({success:false,error:'Failed to create platform role.'});}
+adminRouter.post('/roles', async (req: Request, res: Response) => {
+  const name = String(req.body.name || '').trim();
+  if (!name) return res.status(400).json({ success: false, error: 'Role name is required.' });
+  try {
+    const result = await pool.query(
+      'INSERT INTO platform_roles(name, description, permissions, is_enabled) VALUES($1, $2, $3::jsonb, $4) RETURNING *',
+      [
+        name,
+        String(req.body.description || ''),
+        JSON.stringify(req.body.permissions || {}),
+        req.body.isEnabled !== false,
+      ]
+    );
+    await recordAuditLog(
+      req.auth!.fullName,
+      req.auth!.email,
+      'PLATFORM_ROLE_CREATED',
+      'roles',
+      'platform_role',
+      String(result.rows[0].id),
+      { name },
+      req
+    );
+    return res.status(201).json({ success: true, role: result.rows[0] });
+  } catch (error: any) {
+    if (error.code === '23505') {
+      return res.status(409).json({ success: false, error: 'A platform role with that name already exists.' });
+    }
+    console.error('Failed to create platform role:', error);
+    return res.status(500).json({ success: false, error: 'Failed to create platform role.' });
+  }
 });
 
-adminRouter.put('/roles/:id', async (req: Request,res: Response) => {
-  try { const result=await pool.query('UPDATE platform_roles SET name=$1,description=$2,permissions=$3::jsonb,is_enabled=$4,updated_at=NOW() WHERE id::text=$5 RETURNING *',[String(req.body.name||'').trim(),String(req.body.description||''),JSON.stringify(req.body.permissions||{}),req.body.isEnabled!==false,req.params.id]); if(!result.rows[0])return res.status(404).json({success:false,error:'Platform role not found.'}); return res.json({success:true,role:result.rows[0]}); }
-  catch(error){console.error('Failed to update platform role:',error);return res.status(500).json({success:false,error:'Failed to update platform role.'});}
+adminRouter.put('/roles/:id', async (req: Request, res: Response) => {
+  const name = String(req.body.name || '').trim();
+  if (!name) return res.status(400).json({ success: false, error: 'Role name is required.' });
+  try {
+    const result = await pool.query(
+      'UPDATE platform_roles SET name=$1, description=$2, permissions=$3::jsonb, is_enabled=$4, updated_at=NOW() WHERE id::text=$5 RETURNING *',
+      [
+        name,
+        String(req.body.description || ''),
+        JSON.stringify(req.body.permissions || {}),
+        req.body.isEnabled !== false,
+        req.params.id,
+      ]
+    );
+    if (!result.rows[0]) {
+      return res.status(404).json({ success: false, error: 'Platform role not found.' });
+    }
+    await recordAuditLog(
+      req.auth!.fullName,
+      req.auth!.email,
+      'PLATFORM_ROLE_UPDATED',
+      'roles',
+      'platform_role',
+      String(result.rows[0].id),
+      { name, isEnabled: req.body.isEnabled !== false },
+      req
+    );
+    return res.json({ success: true, role: result.rows[0] });
+  } catch (error: any) {
+    if (error.code === '23505') {
+      return res.status(409).json({ success: false, error: 'A platform role with that name already exists.' });
+    }
+    console.error('Failed to update platform role:', error);
+    return res.status(500).json({ success: false, error: 'Failed to update platform role.' });
+  }
+});
+
+adminRouter.patch('/roles/:id/status', async (req: Request, res: Response) => {
+  const isEnabled = Boolean(req.body.isEnabled);
+  try {
+    const result = await pool.query(
+      'UPDATE platform_roles SET is_enabled=$1, updated_at=NOW() WHERE id::text=$2 RETURNING *',
+      [isEnabled, req.params.id]
+    );
+    if (!result.rows[0]) {
+      return res.status(404).json({ success: false, error: 'Platform role not found.' });
+    }
+    await recordAuditLog(
+      req.auth!.fullName,
+      req.auth!.email,
+      'PLATFORM_ROLE_STATUS_UPDATED',
+      'roles',
+      'platform_role',
+      String(result.rows[0].id),
+      { isEnabled },
+      req
+    );
+    return res.json({ success: true, role: result.rows[0] });
+  } catch (error) {
+    console.error('Failed to toggle platform role status:', error);
+    return res.status(500).json({ success: false, error: 'Failed to update role status.' });
+  }
 });
 
 adminRouter.get('/platform-users', async (_req: Request,res: Response) => {
@@ -388,12 +608,38 @@ adminRouter.use([
 // =====================================================================
 // AGENCY REGISTRY & FIRST ADMIN PROVISIONING
 // =====================================================================
+let agencyColumnsEnsured = false;
+async function ensureAgencyColumns() {
+  if (agencyColumnsEnsured) return;
+  await pool.query(`
+    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS status VARCHAR(30) DEFAULT 'active';
+    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS agency_status VARCHAR(30) NOT NULL DEFAULT 'active';
+    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS official_email TEXT;
+    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS phone TEXT;
+    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS address TEXT;
+    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS legal_name TEXT;
+    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS display_name TEXT;
+    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS logo_url TEXT;
+    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS website TEXT;
+    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS business_registration_number TEXT;
+    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS tax_id TEXT;
+    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS owner_name TEXT;
+    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS country TEXT;
+    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS state TEXT;
+    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS city TEXT;
+    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS zip_code TEXT;
+    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS agency_type TEXT;
+    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS healthcare_services JSONB NOT NULL DEFAULT '[]'::jsonb;
+    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS business_license_number TEXT;
+    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS license_expiry_date DATE;
+    ALTER TABLE organizations ADD COLUMN IF NOT EXISTS panel_access JSONB NOT NULL DEFAULT '["central","home_health"]'::jsonb;
+  `);
+  agencyColumnsEnsured = true;
+}
+
 adminRouter.get('/agencies', async (_req: Request, res: Response) => {
   try {
-    await pool.query(`
-      ALTER TABLE organizations ADD COLUMN IF NOT EXISTS status VARCHAR(30) DEFAULT 'active';
-      ALTER TABLE organizations ADD COLUMN IF NOT EXISTS official_email TEXT;
-    `).catch(() => {});
+    await ensureAgencyColumns();
 
     const result = await pool.query(`
       SELECT o.id, o.name, o.code, o.is_active,

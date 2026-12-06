@@ -188,3 +188,37 @@ export interface AdminAgencyBranch {
   country?: string | null;
   total_users: number;
 }
+
+export type PlatformPermissionAction = 'view' | 'create' | 'edit' | 'delete' | 'manage';
+
+export type PlatformRolePermissions = Record<string, Partial<Record<PlatformPermissionAction, boolean>>>;
+
+export interface PlatformRoleAssignedUser {
+  id: string;
+  full_name: string;
+  email: string;
+  status?: string;
+  is_active?: boolean;
+}
+
+export interface AdminPlatformRole {
+  id: string;
+  name: string;
+  description: string | null;
+  permissions: PlatformRolePermissions;
+  is_enabled: boolean;
+  created_at: string;
+  updated_at: string;
+  users: PlatformRoleAssignedUser[];
+}
+
+export interface AdminPlatformUser {
+  id: string;
+  full_name: string;
+  email: string;
+  status: string;
+  is_active: boolean;
+  created_at: string;
+  role_id: string | null;
+  role_name: string | null;
+}

@@ -3,10 +3,13 @@ import {
   AdminAgencyBranch,
   AdminAgencyUser,
   AdminAuthUser,
+  AdminPlatformRole,
+  AdminPlatformUser,
   AdminSubscriptionPlan,
   AgencyStatus,
   DashboardDateRange,
   DashboardResponseData,
+  PlatformRolePermissions,
 } from '../types/admin';
 
 const rawApiUrl = (
@@ -162,6 +165,73 @@ export const adminApi = {
   async resendAgencyAdminInvitation(id: string): Promise<{ success: boolean; invitationSent: boolean }> {
     return adminRequest(`/agencies/${encodeURIComponent(id)}/admin-invitation/resend`, {
       method: 'POST',
+    });
+  },
+
+  // Role & Permission Management (Internal Platform Team)
+  async getPlatformRoles(): Promise<{ success: boolean; roles: AdminPlatformRole[] }> {
+    return adminRequest('/roles');
+  },
+
+  async createPlatformRole(payload: {
+    name: string;
+    description: string;
+    permissions: PlatformRolePermissions;
+    isEnabled?: boolean;
+  }): Promise<{ success: boolean; role: AdminPlatformRole }> {
+    return adminRequest('/roles', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async updatePlatformRole(
+    id: string,
+    payload: {
+      name: string;
+      description: string;
+      permissions: PlatformRolePermissions;
+      isEnabled: boolean;
+    }
+  ): Promise<{ success: boolean; role: AdminPlatformRole }> {
+    return adminRequest(`/roles/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async togglePlatformRoleStatus(
+    id: string,
+    isEnabled: boolean
+  ): Promise<{ success: boolean; role: AdminPlatformRole }> {
+    return adminRequest(`/roles/${encodeURIComponent(id)}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ isEnabled }),
+    });
+  },
+
+  async getPlatformUsers(): Promise<{ success: boolean; users: AdminPlatformUser[] }> {
+    return adminRequest('/platform-users');
+  },
+
+  async invitePlatformUser(payload: {
+    fullName: string;
+    email: string;
+    roleId: string;
+  }): Promise<{ success: boolean; user: AdminPlatformUser; invitationSent: boolean }> {
+    return adminRequest('/platform-users', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async assignPlatformUserRole(
+    userId: string,
+    roleId: string | null
+  ): Promise<{ success: boolean; user: AdminPlatformUser }> {
+    return adminRequest(`/platform-users/${encodeURIComponent(userId)}/role`, {
+      method: 'PATCH',
+      body: JSON.stringify({ roleId }),
     });
   },
 };
