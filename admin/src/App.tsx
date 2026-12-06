@@ -16,6 +16,8 @@ import { PaymentsInvoicesPage } from './pages/PaymentsInvoicesPage';
 import { AnalyticsReportsPage } from './pages/AnalyticsReportsPage';
 import { SupportTicketsPage } from './pages/SupportTicketsPage';
 import { NotificationsPage } from './pages/NotificationsPage';
+import { GlobalSettingsPage } from './pages/GlobalSettingsPage';
+import { MyAccountPage } from './pages/MyAccountPage';
 
 const AdminShell: React.FC = () => {
   const { activeTab } = useAdmin();
@@ -54,6 +56,12 @@ const AdminShell: React.FC = () => {
     }
     if (activeTab === 'notifications') {
       return <NotificationsPage />;
+    }
+    if (activeTab === 'global-settings') {
+      return <GlobalSettingsPage />;
+    }
+    if (activeTab === 'my-account') {
+      return <MyAccountPage />;
     }
     for (const section of SIDEBAR_SECTIONS) {
       const match = section.items.find(item => item.id === activeTab);

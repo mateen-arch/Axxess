@@ -1,4 +1,5 @@
 import {
+  AdminAccountProfile,
   AdminAgency,
   AdminAgencyBranch,
   AdminAgencyUser,
@@ -18,6 +19,7 @@ import {
   AgencyStatus,
   DashboardDateRange,
   DashboardResponseData,
+  GlobalPlatformSettings,
   PanelKey,
   PanelManagementAgency,
   PanelSummaryItem,
@@ -598,6 +600,50 @@ export const adminApi = {
   ): Promise<{ success: boolean; notification: AdminNotification }> {
     return adminRequest(`/notifications/${encodeURIComponent(id)}`, {
       method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  // Global Settings
+  async getGlobalSettings(): Promise<{
+    success: boolean;
+    settings: Array<{ key: string; value: any; updated_at: string }>;
+  }> {
+    return adminRequest('/settings');
+  },
+
+  async saveGlobalSettings(
+    payload: Partial<GlobalPlatformSettings>
+  ): Promise<{ success: boolean; settings: Array<{ key: string; value: any; updated_at: string }> }> {
+    return adminRequest('/settings', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  // My Account
+  async getMyProfile(): Promise<{ success: boolean; profile: AdminAccountProfile }> {
+    return adminRequest('/account/profile');
+  },
+
+  async updateMyProfile(payload: {
+    fullName: string;
+    email: string;
+    phone?: string;
+    profilePicture?: string | null;
+  }): Promise<{ success: boolean; profile: AdminAccountProfile }> {
+    return adminRequest('/account/profile', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async changeMyPassword(payload: {
+    currentPassword: string;
+    newPassword: string;
+  }): Promise<{ success: boolean }> {
+    return adminRequest('/account/change-password', {
+      method: 'POST',
       body: JSON.stringify(payload),
     });
   },

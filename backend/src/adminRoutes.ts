@@ -1504,8 +1504,173 @@ adminRouter.patch('/notifications/:id', async (req: Request, res: Response) => {
     return res.status(500).json({ success: false, error: 'Failed to update notification.' });
   }
 });
-adminRouter.get('/settings',async(_req:Request,res:Response)=>{try{const result=await pool.query('SELECT key,value,updated_at FROM platform_settings ORDER BY key');return res.json({success:true,settings:result.rows});}catch(error){console.error('Failed to list global settings:',error);return res.status(500).json({success:false,error:'Failed to load global settings.'});}});
-adminRouter.put('/settings/:key',async(req:Request,res:Response)=>{const allowed=new Set(['platform_name','platform_logo','platform_email','support_email','contact_number']);if(!allowed.has(req.params.key))return res.status(400).json({success:false,error:'Unsupported global setting.'});try{const result=await pool.query('INSERT INTO platform_settings(key,value,updated_by,updated_at) VALUES($1,$2::jsonb,$3,NOW()) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value,updated_by=EXCLUDED.updated_by,updated_at=NOW() RETURNING *',[req.params.key,JSON.stringify(req.body.value),req.auth!.id]);return res.json({success:true,setting:result.rows[0]});}catch(error){console.error('Failed to save global setting:',error);return res.status(500).json({success:false,error:'Failed to save global setting.'});}});
+adminRouter.get('/settings', async (_req: Request, res: Response) => {
+  try {
+    const result = await pool.query('SELECT key, value, updated_at FROM platform_settings ORDER BY key');
+    return res.json({ success: true, settings: result.rows });
+  } catch (error) {
+    console.error('Failed to list global settings:', error);
+    return res.status(500).json({ success: false, error: 'Failed to load global settings.' });
+  }
+});
+
+adminRouter.put('/settings', async (req: Request, res: Response) => {
+  const allowed = ['platform_name', 'platform_logo', 'platform_email', 'support_email', 'contact_number'];
+  const entries = Object.entries(req.body || {}).filter(([k]) => allowed.includes(k));
+  if (entries.length === 0) {
+    return res.status(400).json({ success: false, error: 'No valid settings provided.' });
+  }
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    for (const [key, value] of entries) {
+      await client.query(
+        `INSERT INTO platform_settings(key, value, updated_by, updated_at)
+         VALUES($1, $2::jsonb, $3, NOW())
+         ON CONFLICT(key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
+        [key, JSON.stringify(value ?? ''), req.auth!.id]
+      );
+    }
+    await client.query('COMMIT');
+    await recordAuditLog(req.auth!.fullName, req.auth!.email, 'GLOBAL_SETTINGS_UPDATED', 'settings', 'platform_settings', 'global', { keys: entries.map(([k]) => k) }, req);
+    const result = await pool.query('SELECT key, value, updated_at FROM platform_settings ORDER BY key');
+    return res.json({ success: true, settings: result.rows });
+  } catch (error) {
+    try { await client.query('ROLLBACK'); } catch {}
+    console.error('Failed to save global settings:', error);
+    return res.status(500).json({ success: false, error: 'Failed to save global settings.' });
+  } finally {
+    client.release();
+  }
+});
+
+adminRouter.put('/settings/:key', async (req: Request, res: Response) => {
+  const allowed = new Set(['platform_name', 'platform_logo', 'platform_email', 'support_email', 'contact_number']);
+  if (!allowed.has(req.params.key)) return res.status(400).json({ success: false, error: 'Unsupported global setting.' });
+  try {
+    const result = await pool.query(
+      'INSERT INTO platform_settings(key, value, updated_by, updated_at) VALUES($1, $2::jsonb, $3, NOW()) ON CONFLICT(key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = NOW() RETURNING *',
+      [req.params.key, JSON.stringify(req.body.value), req.auth!.id]
+    );
+    return res.json({ success: true, setting: result.rows[0] });
+  } catch (error) {
+    console.error('Failed to save global setting:', error);
+    return res.status(500).json({ success: false, error: 'Failed to save global setting.' });
+  }
+});
+
+adminRouter.get('/account/profile', async (req: Request, res: Response) => {
+  try {
+    const [userRes, avatarRes] = await Promise.all([
+      pool.query(
+        `SELECT id, full_name, email, mobile_phone, title, department, role, status, is_active, created_at
+         FROM users WHERE id::text = $1`,
+        [req.auth!.id]
+      ),
+      pool.query(
+        `SELECT value FROM platform_settings WHERE key = $1 LIMIT 1`,
+        [`admin_avatar:${req.auth!.id}`]
+      ),
+    ]);
+    if (!userRes.rows[0]) return res.status(404).json({ success: false, error: 'Account not found.' });
+    const profilePicture = typeof avatarRes.rows[0]?.value === 'string' ? avatarRes.rows[0].value : null;
+    return res.json({
+      success: true,
+      profile: {
+        ...userRes.rows[0],
+        profile_picture: profilePicture,
+      },
+    });
+  } catch (error) {
+    console.error('Failed to load admin profile:', error);
+    return res.status(500).json({ success: false, error: 'Failed to load profile.' });
+  }
+});
+
+adminRouter.patch('/account/profile', async (req: Request, res: Response) => {
+  const fullName = String(req.body.fullName || '').trim();
+  const email = String(req.body.email || '').trim().toLowerCase();
+  const phone = req.body.phone !== undefined ? String(req.body.phone || '').trim() : undefined;
+  const profilePicture = req.body.profilePicture;
+
+  if (!fullName || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).json({ success: false, error: 'Provide a valid full name and email address.' });
+  }
+
+  try {
+    const conflict = await pool.query(
+      'SELECT 1 FROM users WHERE LOWER(email) = LOWER($1) AND id::text <> $2 LIMIT 1',
+      [email, req.auth!.id]
+    );
+    if (conflict.rows.length) {
+      return res.status(409).json({ success: false, error: 'That email address is already in use.' });
+    }
+
+    const updated = await pool.query(
+      `UPDATE users
+       SET full_name = $1,
+           email = $2,
+           mobile_phone = COALESCE($3, mobile_phone),
+           updated_at = NOW()
+       WHERE id::text = $4
+       RETURNING id, full_name, email, mobile_phone, title, department, role, status, is_active, created_at`,
+      [fullName, email, phone ?? null, req.auth!.id]
+    );
+    if (!updated.rows[0]) return res.status(404).json({ success: false, error: 'Account not found.' });
+
+    if (profilePicture !== undefined) {
+      await pool.query(
+        `INSERT INTO platform_settings(key, value, updated_by, updated_at)
+         VALUES($1, $2::jsonb, $3::uuid, NOW())
+         ON CONFLICT(key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
+        [`admin_avatar:${req.auth!.id}`, JSON.stringify(profilePicture || ''), req.auth!.id]
+      );
+    }
+
+    const avatarRes = await pool.query(`SELECT value FROM platform_settings WHERE key = $1 LIMIT 1`, [
+      `admin_avatar:${req.auth!.id}`,
+    ]);
+    await recordAuditLog(fullName, email, 'ADMIN_PROFILE_UPDATED', 'account', 'user', req.auth!.id, { fullName, email }, req);
+
+    return res.json({
+      success: true,
+      profile: {
+        ...updated.rows[0],
+        profile_picture: typeof avatarRes.rows[0]?.value === 'string' ? avatarRes.rows[0].value : null,
+      },
+    });
+  } catch (error) {
+    console.error('Failed to update admin profile:', error);
+    return res.status(500).json({ success: false, error: 'Failed to update profile.' });
+  }
+});
+
+adminRouter.post('/account/change-password', async (req: Request, res: Response) => {
+  const currentPassword = String(req.body.currentPassword || '');
+  const newPassword = String(req.body.newPassword || '');
+  if (!currentPassword || newPassword.length < 8) {
+    return res.status(400).json({
+      success: false,
+      error: 'Current password and a new password (at least 8 characters) are required.',
+    });
+  }
+  try {
+    const userRes = await pool.query('SELECT id, password_hash FROM users WHERE id::text = $1', [req.auth!.id]);
+    if (!userRes.rows[0]) return res.status(404).json({ success: false, error: 'Account not found.' });
+    if (!verifyPassword(currentPassword, userRes.rows[0].password_hash)) {
+      return res.status(401).json({ success: false, error: 'Current password is incorrect.' });
+    }
+    await pool.query('UPDATE users SET password_hash = $1, must_change_password = false, updated_at = NOW() WHERE id::text = $2', [
+      hashPassword(newPassword),
+      req.auth!.id,
+    ]);
+    await recordAuditLog(req.auth!.fullName, req.auth!.email, 'ADMIN_PASSWORD_CHANGED', 'account', 'user', req.auth!.id, {}, req);
+    return res.json({ success: true });
+  } catch (error) {
+    console.error('Failed to change admin password:', error);
+    return res.status(500).json({ success: false, error: 'Failed to change password.' });
+  }
+});
 
 // Helper to log administrative actions
 async function recordAuditLog(

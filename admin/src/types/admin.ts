@@ -427,3 +427,25 @@ export interface AdminNotification {
   is_deleted: boolean;
   created_at: string;
 }
+
+export interface GlobalPlatformSettings {
+  platform_name: string;
+  platform_logo: string;
+  platform_email: string;
+  support_email: string;
+  contact_number: string;
+}
+
+export interface AdminAccountProfile {
+  id: string;
+  full_name: string;
+  email: string;
+  mobile_phone: string | null;
+  title: string | null;
+  department: string | null;
+  role: string;
+  status: string;
+  is_active: boolean;
+  profile_picture: string | null;
+  created_at: string;
+}
