@@ -123,6 +123,23 @@ export const DashboardPage: React.FC = () => {
 
   return (
     <div className="max-w-7xl mx-auto space-y-6 pb-10 animate-fadeIn">
+      {/* Page Header */}
+      <div className="bg-white dark:bg-charcoal-850 rounded-2xl border border-pearl-200 dark:border-charcoal-700 p-5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-slideUp">
+        <div className="flex items-center gap-3">
+          <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-rose-600 to-rose-700 text-white flex items-center justify-center shadow-md shadow-rose-500/20 shrink-0">
+            <LayoutGrid size={22} />
+          </div>
+          <div>
+            <h1 className="text-lg font-black text-slate-900 dark:text-white tracking-tight">
+              Dashboard Overview
+            </h1>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Real-time platform metrics, agency growth, revenue, subscriptions, demos, and support activity
+            </p>
+          </div>
+        </div>
+      </div>
+
       {/* 1. Filter Toolbar */}
       <div className="bg-white dark:bg-charcoal-850 rounded-2xl border border-pearl-200 dark:border-charcoal-700 p-4 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-3 animate-slideUp">
         <div className="flex flex-wrap items-center gap-2">

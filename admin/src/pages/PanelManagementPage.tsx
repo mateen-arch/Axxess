@@ -207,13 +207,18 @@ export const PanelManagementPage: React.FC = () => {
     <div className="space-y-6 animate-fadeIn">
       {/* Header Banner */}
       <div className="flex flex-col gap-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm dark:border-charcoal-700 dark:bg-charcoal-800 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
-            Panel Management
-          </h1>
-          <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
-            Control agency-wise access across Axxess Central, Home Health, and Home Care panels, modules, and usage.
-          </p>
+        <div className="flex items-center gap-3.5">
+          <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-rose-600 to-rose-700 text-white flex items-center justify-center shadow-md shadow-rose-500/20 shrink-0">
+            <LayoutGrid className="h-5 w-5" />
+          </div>
+          <div>
+            <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
+              Panel Management
+            </h1>
+            <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
+              Control agency-wise access across Axxess Central, Home Health, and Home Care panels, modules, and usage.
+            </p>
+          </div>
         </div>
 
         <button
