@@ -22,14 +22,12 @@ interface EditFacilityPageProps {
 }
 
 const FACILITY_TYPES: FacilityType[] = [
-  'Hospital',
-  'Nursing Home / SNF',
-  'Assisted Living Facility',
-  'Rehabilitation Hospital',
-  'Hospice Facility',
-  'Residential Care Home',
-  'Long Term Acute Care (LTACH)',
-  'Independent Living',
+  'Long-term nursing facility (NF)',
+  'Skilled nursing facility (SNF / TCU)',
+  'Short-stay acute hospital (IPPS)',
+  'Long-term care hospital (LTCH)',
+  'Inpatient rehabilitation hospital or unit (IRF)',
+  'Psychiatric hospital',
   'Other',
 ];
 
@@ -49,7 +47,7 @@ export const EditFacilityPage: React.FC<EditFacilityPageProps> = ({
   const { organization } = useHealthcare();
 
   const [facilityName, setFacilityName] = useState('');
-  const [facilityType, setFacilityType] = useState<FacilityType>('Hospital');
+  const [facilityType, setFacilityType] = useState<FacilityType | ''>('');
   const [addressLine1, setAddressLine1] = useState('');
   const [addressLine2, setAddressLine2] = useState('');
   const [city, setCity] = useState('');
@@ -84,7 +82,7 @@ export const EditFacilityPage: React.FC<EditFacilityPageProps> = ({
       const item = rows.find(row => String(row.id) === String(facilityId));
       if (!active) return;
       if (!item) { setLoadError('Facility was not found in this agency.'); return; }
-      setFacilityName(item.name || ''); setFacilityType(item.facilityType || 'Other'); setAddressLine1(item.addressLine1 || ''); setAddressLine2(item.addressLine2 || ''); setCity(item.city || ''); setState(item.state || ''); setZip(item.zip || '');
+      setFacilityName(item.name || ''); setFacilityType((FACILITY_TYPES as string[]).includes(item.facilityType) ? (item.facilityType as FacilityType) : item.facilityType ? 'Other' : ''); setAddressLine1(item.addressLine1 || ''); setAddressLine2(item.addressLine2 || ''); setCity(item.city || ''); setState(item.state || ''); setZip(item.zip || '');
       const names = String(item.contactPerson || '').split(/\s+/); setContactFirstName(names.shift() || ''); setContactLastName(names.join(' ')); setEmail(item.email || '');
       const phone = String(item.phone || '').replace(/\D/g, ''); setPhone1(phone.slice(0, 3)); setPhone2(phone.slice(3, 6)); setPhone3(phone.slice(6, 10));
       const fax = String(item.fax || '').replace(/\D/g, ''); setFax1(fax.slice(0, 3)); setFax2(fax.slice(3, 6)); setFax3(fax.slice(6, 10)); setComment(item.comments || '');
@@ -276,6 +274,7 @@ export const EditFacilityPage: React.FC<EditFacilityPageProps> = ({
                     onChange={(e) => setFacilityType(e.target.value as FacilityType)}
                     className="h-9 w-full rounded-xl border border-pearl-300 bg-white px-3 text-xs font-semibold text-slate-800 focus:border-rose-500 focus:outline-none dark:border-charcoal-600 dark:bg-charcoal-700 dark:text-slate-100 cursor-pointer"
                   >
+                    <option value="">-- Select Facility Type --</option>
                     {FACILITY_TYPES.map((t) => (
                       <option key={t} value={t}>
                         {t}

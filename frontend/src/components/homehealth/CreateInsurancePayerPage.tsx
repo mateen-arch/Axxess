@@ -225,7 +225,7 @@ export const CreateInsurancePayerPage: React.FC<CreateInsurancePayerPageProps> =
   const [activeSection, setActiveSection] = useState<SectionKey>('payer_details');
 
   // STEP 1: Contract Details
-  const [hasContract, setHasContract] = useState<'Yes' | 'No'>('Yes');
+  const [hasContract, setHasContract] = useState<'Yes' | 'No'>('No');
   const [contractEffectiveDate, setContractEffectiveDate] = useState<string>('');
   const [contractExpirationDate, setContractExpirationDate] = useState<string>('');
   const [contractDocsCount, setContractDocsCount] = useState<number>(0);
@@ -257,6 +257,23 @@ export const CreateInsurancePayerPage: React.FC<CreateInsurancePayerPageProps> =
   const [submitterId, setSubmitterId] = useState<string>('');
   const [timelyFilingDays, setTimelyFilingDays] = useState<string>('365');
   const [autoBillingLookBackDays, setAutoBillingLookBackDays] = useState<string>('60');
+
+  // Episodic & Per-Visit Billing Modes
+  const [episodicEnabled, setEpisodicEnabled] = useState<boolean>(false);
+  const [perVisitEnabled, setPerVisitEnabled] = useState<boolean>(false);
+
+  // Insurance/Payer Contact Information & Billing Provider
+  const [payerAddressRequired, setPayerAddressRequired] = useState<boolean>(false);
+  const [contactFirstName, setContactFirstName] = useState<string>('');
+  const [contactLastName, setContactLastName] = useState<string>('');
+  const [contactEmail, setContactEmail] = useState<string>('');
+  const [contactPhone1, setContactPhone1] = useState<string>('');
+  const [contactPhone2, setContactPhone2] = useState<string>('');
+  const [contactPhone3, setContactPhone3] = useState<string>('');
+  const [contactFax1, setContactFax1] = useState<string>('');
+  const [contactFax2, setContactFax2] = useState<string>('');
+  const [contactFax3, setContactFax3] = useState<string>('');
+  const [differentPaymentAddress, setDifferentPaymentAddress] = useState<boolean>(false);
 
   // Episodic Billing Rules
   const [episodicTaxonomyCode, setEpisodicTaxonomyCode] = useState<string>('251E00000X');
@@ -300,9 +317,26 @@ export const CreateInsurancePayerPage: React.FC<CreateInsurancePayerPageProps> =
 
   // Per Visit Billing Rules
   const [perVisitTaxonomyCode, setPerVisitTaxonomyCode] = useState<string>('251E00000X');
-  const [perVisitDescription, setPerVisitDescription] = useState<string>('Fee-For-Service Per-Visit Service Line');
-  const [perVisitElectronicBillType, setPerVisitElectronicBillType] = useState<'Institutional' | 'Professional'>('Institutional');
-  const [perVisitPaperInvoiceType, setPerVisitPaperInvoiceType] = useState<string>('UB-04');
+  const [perVisitDescription, setPerVisitDescription] = useState<string>('Home Health');
+  const [perVisitElectronicBillType, setPerVisitElectronicBillType] = useState<'Institutional' | 'Professional'>('Professional');
+  const [perVisitPaperInvoiceType, setPerVisitPaperInvoiceType] = useState<string>('HCFA 1500');
+  const [perVisitInitialClaimType, setPerVisitInitialClaimType] = useState<string>('121 - Home - original claim');
+  const [perVisitContinuationClaimType, setPerVisitContinuationClaimType] = useState<string>('323 - Home Health - Interim-Continuing Claims');
+  const [perVisitFinalClaimType, setPerVisitFinalClaimType] = useState<string>('329 - Home Health - PPS Final');
+  const [perVisitAdmitOnDischarge, setPerVisitAdmitOnDischarge] = useState<string>('321 - Home Health - Admit through Discharge');
+  const [perVisitRequirePrePrintedClaim, setPerVisitRequirePrePrintedClaim] = useState<boolean>(false);
+  const [perVisitIncludeServiceLine, setPerVisitIncludeServiceLine] = useState<boolean>(false);
+  const [perVisitServiceLineDefault, setPerVisitServiceLineDefault] = useState<string>('');
+  const [perVisitRequireLocationOfServices, setPerVisitRequireLocationOfServices] = useState<boolean>(false);
+  const [perVisitRequireTimeInAdmission, setPerVisitRequireTimeInAdmission] = useState<boolean>(false);
+  const [perVisitSocDateNotRequired, setPerVisitSocDateNotRequired] = useState<boolean>(false);
+  const [perVisitRequireSpecialtyCodes, setPerVisitRequireSpecialtyCodes] = useState<boolean>(false);
+  const [perVisitRequireG0154Rule, setPerVisitRequireG0154Rule] = useState<boolean>(false);
+  const [perVisitG0154EffectiveDate, setPerVisitG0154EffectiveDate] = useState<string>('');
+  const [perVisitFollowsPdgm, setPerVisitFollowsPdgm] = useState<boolean>(false);
+  const [perVisitPdgmEffectiveDate, setPerVisitPdgmEffectiveDate] = useState<string>('');
+  const [perVisitRequireG0163G0164, setPerVisitRequireG0163G0164] = useState<boolean>(false);
+  const [perVisitG0163EffectiveDate, setPerVisitG0163EffectiveDate] = useState<string>('');
 
   // STEP 2: Billing Information (UB-04 & HCFA-1500 Locators)
   const [addressFormat, setAddressFormat] = useState<string>('Address with 5 digit zip, no county');
@@ -383,7 +417,7 @@ export const CreateInsurancePayerPage: React.FC<CreateInsurancePayerPageProps> =
       payerId: payerId.trim(),
       providerIdCode: providerIdCode.trim(),
       addressLine1: '', city: '', state: '', zip: '', phone: '',
-      contactName: [accountManagerFirstName, accountManagerLastName].filter(Boolean).join(' '),
+      contactName: hasContract === 'Yes' ? [accountManagerFirstName, accountManagerLastName].filter(Boolean).join(' ') : '',
       status: 'Active',
       createdAt: new Date().toISOString(),
       billingInfo: {
@@ -662,130 +696,136 @@ export const CreateInsurancePayerPage: React.FC<CreateInsurancePayerPageProps> =
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  {hasContract === 'Yes' && (
+                    <>
+                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        <div className="space-y-1.5">
+                          <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                            Contract Effective Date (Optional)
+                          </label>
+                          <input
+                            type="date"
+                            value={contractEffectiveDate}
+                            onChange={(e) => setContractEffectiveDate(e.target.value)}
+                            className="w-full h-10 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-medium text-slate-900 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
+                          />
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                            Contract Expiration Date (Optional)
+                          </label>
+                          <input
+                            type="date"
+                            value={contractExpirationDate}
+                            onChange={(e) => setContractExpirationDate(e.target.value)}
+                            className="w-full h-10 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-medium text-slate-900 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 pt-2">
+                        <div className="rounded-xl border border-dashed border-pearl-300 dark:border-charcoal-700 p-4 text-center bg-pearl-50/50 dark:bg-charcoal-900/40">
+                          <Upload size={20} className="mx-auto mb-1 text-slate-400" />
+                          <div className="text-xs font-bold text-slate-700 dark:text-slate-200">Contract Documents</div>
+                          <div className="text-[11px] text-slate-400">10MB file size limit (PDF, DOCX)</div>
+                          <button
+                            type="button"
+                            onClick={() => setContractDocsCount((c) => c + 1)}
+                            className="mt-2 rounded-lg border border-pearl-200 bg-white px-3 py-1 text-xs font-bold text-rose-600 hover:bg-rose-50 dark:border-charcoal-700 dark:bg-charcoal-800"
+                          >
+                            {contractDocsCount > 0 ? `${contractDocsCount} File Attached` : 'Choose File'}
+                          </button>
+                        </div>
+
+                        <div className="rounded-xl border border-dashed border-pearl-300 dark:border-charcoal-700 p-4 text-center bg-pearl-50/50 dark:bg-charcoal-900/40">
+                          <Upload size={20} className="mx-auto mb-1 text-slate-400" />
+                          <div className="text-xs font-bold text-slate-700 dark:text-slate-200">Additional Documents</div>
+                          <div className="text-[11px] text-slate-400">10MB file size limit</div>
+                          <button
+                            type="button"
+                            onClick={() => setAdditionalDocsCount((c) => c + 1)}
+                            className="mt-2 rounded-lg border border-pearl-200 bg-white px-3 py-1 text-xs font-bold text-slate-700 hover:bg-pearl-50 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-200"
+                          >
+                            {additionalDocsCount > 0 ? `${additionalDocsCount} File Attached` : 'Choose File'}
+                          </button>
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </div>
+              </section>
+
+              {/* Account Manager Panel - shown only when Yes is selected */}
+              {hasContract === 'Yes' && (
+                <section className="glass-panel rounded-2xl border border-pearl-200/90 dark:border-charcoal-700/80 bg-white/95 dark:bg-charcoal-850/95 p-5 sm:p-6 shadow-2xs backdrop-blur-md">
+                  <h2 className="text-sm font-black uppercase tracking-wider text-slate-900 dark:text-white mb-4 flex items-center gap-2">
+                    <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 text-xs font-bold">1.2</span>
+                    Account Manager
+                  </h2>
+
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                     <div className="space-y-1.5">
-                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                        Contract Effective Date (Optional)
-                      </label>
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">First Name</label>
                       <input
-                        type="date"
-                        value={contractEffectiveDate}
-                        onChange={(e) => setContractEffectiveDate(e.target.value)}
+                        type="text"
+                        value={accountManagerFirstName}
+                        onChange={(e) => setAccountManagerFirstName(e.target.value)}
                         className="w-full h-10 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-medium text-slate-900 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
                       />
                     </div>
 
                     <div className="space-y-1.5">
-                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                        Contract Expiration Date (Optional)
-                      </label>
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">Last Name</label>
                       <input
-                        type="date"
-                        value={contractExpirationDate}
-                        onChange={(e) => setContractExpirationDate(e.target.value)}
+                        type="text"
+                        value={accountManagerLastName}
+                        onChange={(e) => setAccountManagerLastName(e.target.value)}
+                        className="w-full h-10 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-medium text-slate-900 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">Phone Number</label>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="text"
+                          maxLength={3}
+                          value={accountManagerPhone1}
+                          onChange={(e) => setAccountManagerPhone1(e.target.value.replace(/\D/g, ''))}
+                          className="w-14 h-10 rounded-xl border border-pearl-200 bg-white text-center text-xs font-medium dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500"
+                        />
+                        <span>-</span>
+                        <input
+                          type="text"
+                          maxLength={3}
+                          value={accountManagerPhone2}
+                          onChange={(e) => setAccountManagerPhone2(e.target.value.replace(/\D/g, ''))}
+                          className="w-14 h-10 rounded-xl border border-pearl-200 bg-white text-center text-xs font-medium dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500"
+                        />
+                        <span>-</span>
+                        <input
+                          type="text"
+                          maxLength={4}
+                          value={accountManagerPhone3}
+                          onChange={(e) => setAccountManagerPhone3(e.target.value.replace(/\D/g, ''))}
+                          className="flex-1 h-10 rounded-xl border border-pearl-200 bg-white text-center text-xs font-medium dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">Email</label>
+                      <input
+                        type="email"
+                        value={accountManagerEmail}
+                        onChange={(e) => setAccountManagerEmail(e.target.value)}
                         className="w-full h-10 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-medium text-slate-900 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
                       />
                     </div>
                   </div>
-
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 pt-2">
-                    <div className="rounded-xl border border-dashed border-pearl-300 dark:border-charcoal-700 p-4 text-center bg-pearl-50/50 dark:bg-charcoal-900/40">
-                      <Upload size={20} className="mx-auto mb-1 text-slate-400" />
-                      <div className="text-xs font-bold text-slate-700 dark:text-slate-200">Contract Documents</div>
-                      <div className="text-[11px] text-slate-400">10MB file size limit (PDF, DOCX)</div>
-                      <button
-                        type="button"
-                        onClick={() => setContractDocsCount((c) => c + 1)}
-                        className="mt-2 rounded-lg border border-pearl-200 bg-white px-3 py-1 text-xs font-bold text-rose-600 hover:bg-rose-50 dark:border-charcoal-700 dark:bg-charcoal-800"
-                      >
-                        {contractDocsCount > 0 ? `${contractDocsCount} File Attached` : 'Choose File'}
-                      </button>
-                    </div>
-
-                    <div className="rounded-xl border border-dashed border-pearl-300 dark:border-charcoal-700 p-4 text-center bg-pearl-50/50 dark:bg-charcoal-900/40">
-                      <Upload size={20} className="mx-auto mb-1 text-slate-400" />
-                      <div className="text-xs font-bold text-slate-700 dark:text-slate-200">Additional Documents</div>
-                      <div className="text-[11px] text-slate-400">10MB file size limit</div>
-                      <button
-                        type="button"
-                        onClick={() => setAdditionalDocsCount((c) => c + 1)}
-                        className="mt-2 rounded-lg border border-pearl-200 bg-white px-3 py-1 text-xs font-bold text-slate-700 hover:bg-pearl-50 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-200"
-                      >
-                        {additionalDocsCount > 0 ? `${additionalDocsCount} File Attached` : 'Choose File'}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </section>
-
-              {/* Account Manager Panel */}
-              <section className="glass-panel rounded-2xl border border-pearl-200/90 dark:border-charcoal-700/80 bg-white/95 dark:bg-charcoal-850/95 p-5 sm:p-6 shadow-2xs backdrop-blur-md">
-                <h2 className="text-sm font-black uppercase tracking-wider text-slate-900 dark:text-white mb-4 flex items-center gap-2">
-                  <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 text-xs font-bold">1.2</span>
-                  Account Manager
-                </h2>
-
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                  <div className="space-y-1.5">
-                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">First Name</label>
-                    <input
-                      type="text"
-                      value={accountManagerFirstName}
-                      onChange={(e) => setAccountManagerFirstName(e.target.value)}
-                      className="w-full h-10 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-medium text-slate-900 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
-                    />
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">Last Name</label>
-                    <input
-                      type="text"
-                      value={accountManagerLastName}
-                      onChange={(e) => setAccountManagerLastName(e.target.value)}
-                      className="w-full h-10 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-medium text-slate-900 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
-                    />
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">Phone Number</label>
-                    <div className="flex items-center gap-1.5">
-                      <input
-                        type="text"
-                        maxLength={3}
-                        value={accountManagerPhone1}
-                        onChange={(e) => setAccountManagerPhone1(e.target.value.replace(/\D/g, ''))}
-                        className="w-14 h-10 rounded-xl border border-pearl-200 bg-white text-center text-xs font-medium dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500"
-                      />
-                      <span>-</span>
-                      <input
-                        type="text"
-                        maxLength={3}
-                        value={accountManagerPhone2}
-                        onChange={(e) => setAccountManagerPhone2(e.target.value.replace(/\D/g, ''))}
-                        className="w-14 h-10 rounded-xl border border-pearl-200 bg-white text-center text-xs font-medium dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500"
-                      />
-                      <span>-</span>
-                      <input
-                        type="text"
-                        maxLength={4}
-                        value={accountManagerPhone3}
-                        onChange={(e) => setAccountManagerPhone3(e.target.value.replace(/\D/g, ''))}
-                        className="flex-1 h-10 rounded-xl border border-pearl-200 bg-white text-center text-xs font-medium dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">Email</label>
-                    <input
-                      type="email"
-                      value={accountManagerEmail}
-                      onChange={(e) => setAccountManagerEmail(e.target.value)}
-                      className="w-full h-10 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-medium text-slate-900 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
-                    />
-                  </div>
-                </div>
-              </section>
+                </section>
+              )}
 
               {/* Insurance / Payer Details Panel */}
               <section className="glass-panel rounded-2xl border border-pearl-200/90 dark:border-charcoal-700/80 bg-white/95 dark:bg-charcoal-850/95 p-5 sm:p-6 shadow-2xs backdrop-blur-md">
@@ -996,12 +1036,45 @@ export const CreateInsurancePayerPage: React.FC<CreateInsurancePayerPageProps> =
                 </div>
               </section>
 
-              {/* Episodic Billing Rules Panel */}
-              <section className="glass-panel rounded-2xl border border-pearl-200/90 dark:border-charcoal-700/80 bg-white/95 dark:bg-charcoal-850/95 p-5 sm:p-6 shadow-2xs backdrop-blur-md">
-                <h2 className="text-sm font-black uppercase tracking-wider text-slate-900 dark:text-white mb-4 flex items-center gap-2">
+              {/* Billing Mode Selection: Episodic & Per-Visit */}
+              <section className="glass-panel rounded-2xl border border-pearl-200/90 dark:border-charcoal-700/80 bg-white/95 dark:bg-charcoal-850/95 p-5 sm:p-6 shadow-2xs backdrop-blur-md space-y-5">
+                <h2 className="text-sm font-black uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-2">
                   <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 text-xs font-bold">1.4</span>
-                  Episodic Billing Rules (CMS PPS / PDGM)
+                  Billing Mode &amp; Claim Rules
                 </h2>
+
+                <div className="flex flex-wrap items-center gap-6 rounded-xl border border-pearl-200 bg-pearl-50/70 p-3.5 dark:border-charcoal-700 dark:bg-charcoal-800/60">
+                  <label className="flex items-center gap-2.5 cursor-pointer text-xs font-bold text-slate-800 dark:text-slate-100">
+                    <input
+                      type="checkbox"
+                      checked={episodicEnabled}
+                      onChange={(e) => setEpisodicEnabled(e.target.checked)}
+                      className="h-4 w-4 rounded accent-rose-600 cursor-pointer"
+                    />
+                    <span>Episodic</span>
+                  </label>
+                  <label className="flex items-center gap-2.5 cursor-pointer text-xs font-bold text-slate-800 dark:text-slate-100">
+                    <input
+                      type="checkbox"
+                      checked={perVisitEnabled}
+                      onChange={(e) => setPerVisitEnabled(e.target.checked)}
+                      className="h-4 w-4 rounded accent-rose-600 cursor-pointer"
+                    />
+                    <span>Per Visit</span>
+                  </label>
+                </div>
+
+                {!episodicEnabled && !perVisitEnabled && (
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Select <strong>Episodic</strong> and/or <strong>Per Visit</strong> above to configure billing rules and claim requirements.
+                  </p>
+                )}
+
+                {episodicEnabled && (
+                  <div className="space-y-4 border-t border-pearl-100 pt-4 dark:border-charcoal-700">
+                    <h3 className="text-xs font-black uppercase tracking-wider text-rose-700 dark:text-rose-400">
+                      Episodic Billing Rules (CMS PPS / PDGM)
+                    </h3>
 
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                   <div className="space-y-1.5">
@@ -1251,7 +1324,325 @@ export const CreateInsurancePayerPage: React.FC<CreateInsurancePayerPageProps> =
                     </div>
                   </div>
                 </div>
+                  </div>
+                )}
+
+                {perVisitEnabled && (
+                  <div className="space-y-4 border-t border-pearl-100 pt-5 dark:border-charcoal-700">
+                    <h3 className="text-xs font-black uppercase tracking-wider text-rose-700 dark:text-rose-400">
+                      Per Visit Billing Rules
+                    </h3>
+
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                      <div className="space-y-1.5">
+                        <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">Taxonomy Code</label>
+                        <input
+                          type="text"
+                          value={perVisitTaxonomyCode}
+                          onChange={(e) => setPerVisitTaxonomyCode(e.target.value)}
+                          className="w-full h-10 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-medium text-slate-900 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
+                        />
+                      </div>
+
+                      <div className="space-y-1.5 sm:col-span-3">
+                        <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">Description</label>
+                        <input
+                          type="text"
+                          value={perVisitDescription}
+                          onChange={(e) => setPerVisitDescription(e.target.value)}
+                          placeholder="Home Health"
+                          className="w-full h-10 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-medium text-slate-900 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
+                        />
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">Electronic Bill Type</label>
+                        <select
+                          value={perVisitElectronicBillType}
+                          onChange={(e) => setPerVisitElectronicBillType(e.target.value as 'Institutional' | 'Professional')}
+                          className="w-full h-10 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-medium text-slate-900 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
+                        >
+                          <option value="Professional">Professional (837P)</option>
+                          <option value="Institutional">Institutional (837I)</option>
+                        </select>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">Paper Invoice Type</label>
+                        <select
+                          value={perVisitPaperInvoiceType}
+                          onChange={(e) => setPerVisitPaperInvoiceType(e.target.value)}
+                          className="w-full h-10 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-medium text-slate-900 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
+                        >
+                          {['HCFA 1500', 'UB-04', 'None', 'Invoice'].map((p) => (
+                            <option key={p} value={p}>{p}</option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="space-y-1.5 sm:col-span-2">
+                        <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">Initial Claim Bill Type</label>
+                        <select
+                          value={perVisitInitialClaimType}
+                          onChange={(e) => setPerVisitInitialClaimType(e.target.value)}
+                          className="w-full h-10 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-medium text-slate-900 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
+                        >
+                          {['121 - Home - original claim', ...BILL_TYPES].map((b) => (
+                            <option key={b} value={b}>{b}</option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="space-y-1.5 sm:col-span-2">
+                        <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">Continuation Claim Bill Type</label>
+                        <select
+                          value={perVisitContinuationClaimType}
+                          onChange={(e) => setPerVisitContinuationClaimType(e.target.value)}
+                          className="w-full h-10 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-medium text-slate-900 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
+                        >
+                          {BILL_TYPES.map((b) => (
+                            <option key={b} value={b}>{b}</option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="space-y-1.5 sm:col-span-2">
+                        <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">Final Claim Bill Type</label>
+                        <select
+                          value={perVisitFinalClaimType}
+                          onChange={(e) => setPerVisitFinalClaimType(e.target.value)}
+                          className="w-full h-10 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-medium text-slate-900 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
+                        >
+                          {BILL_TYPES.map((b) => (
+                            <option key={b} value={b}>{b}</option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="space-y-1.5 sm:col-span-2">
+                        <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">Admit on Discharge Bill</label>
+                        <select
+                          value={perVisitAdmitOnDischarge}
+                          onChange={(e) => setPerVisitAdmitOnDischarge(e.target.value)}
+                          className="w-full h-10 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-medium text-slate-900 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
+                        >
+                          {BILL_TYPES.map((b) => (
+                            <option key={b} value={b}>{b}</option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="mt-4 border-t border-pearl-100 dark:border-charcoal-700 pt-4 space-y-3">
+                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                        <label className="flex items-center gap-2.5 cursor-pointer text-xs text-slate-800 dark:text-slate-200">
+                          <input type="checkbox" checked={perVisitRequirePrePrintedClaim} onChange={(e) => setPerVisitRequirePrePrintedClaim(e.target.checked)} className="accent-rose-600" />
+                          <span>Check here if this payer requires a pre-printed claim form.</span>
+                        </label>
+                        <label className="flex items-center gap-2.5 cursor-pointer text-xs text-slate-800 dark:text-slate-200">
+                          <input type="checkbox" checked={perVisitIncludeServiceLine} onChange={(e) => setPerVisitIncludeServiceLine(e.target.checked)} className="accent-rose-600" />
+                          <span>Check here if the home health service line should be included.</span>
+                        </label>
+                        {perVisitIncludeServiceLine && (
+                          <div className="sm:col-span-2 space-y-1">
+                            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">Home Health Service Line Default</label>
+                            <input
+                              type="text"
+                              value={perVisitServiceLineDefault}
+                              onChange={(e) => setPerVisitServiceLineDefault(e.target.value)}
+                              placeholder="Enter default service line value"
+                              className="w-full h-9 rounded-xl border border-pearl-200 bg-white px-3 text-xs dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-white"
+                            />
+                          </div>
+                        )}
+                        <label className="flex items-center gap-2.5 cursor-pointer text-xs text-slate-800 dark:text-slate-200">
+                          <input type="checkbox" checked={perVisitRequireLocationOfServices} onChange={(e) => setPerVisitRequireLocationOfServices(e.target.checked)} className="accent-rose-600" />
+                          <span>Check here if &apos;Location of Services&apos; is a required line item next to the first billable visit.</span>
+                        </label>
+                        <label className="flex items-center gap-2.5 cursor-pointer text-xs text-slate-800 dark:text-slate-200">
+                          <input type="checkbox" checked={perVisitRequireTimeInAdmission} onChange={(e) => setPerVisitRequireTimeInAdmission(e.target.checked)} className="accent-rose-600" />
+                          <span>Check here if the &apos;Time-in of admission&apos; is required.</span>
+                        </label>
+                        <label className="flex items-center gap-2.5 cursor-pointer text-xs text-slate-800 dark:text-slate-200">
+                          <input type="checkbox" checked={perVisitSocDateNotRequired} onChange={(e) => setPerVisitSocDateNotRequired(e.target.checked)} className="accent-rose-600" />
+                          <span>Check here if the &apos;Date of Admission / SOC&apos; is not required.</span>
+                        </label>
+                        <label className="flex items-center gap-2.5 cursor-pointer text-xs text-slate-800 dark:text-slate-200">
+                          <input type="checkbox" checked={perVisitRequireSpecialtyCodes} onChange={(e) => setPerVisitRequireSpecialtyCodes(e.target.checked)} className="accent-rose-600" />
+                          <span>Check here if the payer requires Provider Specialty Codes.</span>
+                        </label>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 pt-2 border-t border-pearl-100 dark:border-charcoal-700">
+                        <div className="flex items-center justify-between gap-2 rounded-xl bg-pearl-50 p-2.5 dark:bg-charcoal-800">
+                          <label className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer">
+                            <input type="checkbox" checked={perVisitRequireG0154Rule} onChange={(e) => setPerVisitRequireG0154Rule(e.target.checked)} className="accent-rose-600" />
+                            G0154 Rule Change for Skilled Nursing
+                          </label>
+                          <input type="date" value={perVisitG0154EffectiveDate} onChange={(e) => setPerVisitG0154EffectiveDate(e.target.value)} className="h-8 rounded-lg border border-pearl-200 bg-white px-2 text-xs text-slate-700 dark:border-charcoal-600 dark:bg-charcoal-700 dark:text-slate-200" />
+                        </div>
+                        <div className="flex items-center justify-between gap-2 rounded-xl bg-pearl-50 p-2.5 dark:bg-charcoal-800">
+                          <label className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer">
+                            <input type="checkbox" checked={perVisitFollowsPdgm} onChange={(e) => setPerVisitFollowsPdgm(e.target.checked)} className="accent-rose-600" />
+                            Per Visit payer follows PDGM billing
+                          </label>
+                          <input type="date" value={perVisitPdgmEffectiveDate} onChange={(e) => setPerVisitPdgmEffectiveDate(e.target.value)} className="h-8 rounded-lg border border-pearl-200 bg-white px-2 text-xs text-slate-700 dark:border-charcoal-600 dark:bg-charcoal-700 dark:text-slate-200" />
+                        </div>
+                        <div className="flex items-center justify-between gap-2 rounded-xl bg-pearl-50 p-2.5 dark:bg-charcoal-800 sm:col-span-2">
+                          <label className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer">
+                            <input type="checkbox" checked={perVisitRequireG0163G0164} onChange={(e) => setPerVisitRequireG0163G0164(e.target.checked)} className="accent-rose-600" />
+                            G0163 and G0164 Rule Change for Skilled Nursing
+                          </label>
+                          <input type="date" value={perVisitG0163EffectiveDate} onChange={(e) => setPerVisitG0163EffectiveDate(e.target.value)} className="h-8 rounded-lg border border-pearl-200 bg-white px-2 text-xs text-slate-700 dark:border-charcoal-600 dark:bg-charcoal-700 dark:text-slate-200" />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </section>
+
+              {/* 1.5 Insurance/Payer Contact Information & Billing Provider */}
+              <div className="glass-panel rounded-2xl border border-pearl-200/90 bg-white/95 p-5 sm:p-6 shadow-2xs dark:border-charcoal-700/80 dark:bg-charcoal-850/95 space-y-5">
+                <h2 className="text-sm font-black uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-2">
+                  <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 text-xs font-bold">1.5</span>
+                  Insurance/Payer Contact Information &amp; Billing Provider
+                </h2>
+
+                <label className="flex items-center gap-2.5 cursor-pointer text-xs font-bold text-slate-800 dark:text-slate-200">
+                  <input
+                    type="checkbox"
+                    checked={payerAddressRequired}
+                    onChange={(e) => setPayerAddressRequired(e.target.checked)}
+                    className="accent-rose-600"
+                  />
+                  <span>Check here if the payer&apos;s address is required.</span>
+                </label>
+
+                <div className="space-y-3 pt-1">
+                  <h3 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                    Insurance Contact Person
+                  </h3>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div className="space-y-1.5">
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">First Name</label>
+                      <input
+                        type="text"
+                        value={contactFirstName}
+                        onChange={(e) => setContactFirstName(e.target.value)}
+                        placeholder="First name"
+                        className="w-full h-10 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-medium text-slate-900 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">Last Name</label>
+                      <input
+                        type="text"
+                        value={contactLastName}
+                        onChange={(e) => setContactLastName(e.target.value)}
+                        placeholder="Last name"
+                        className="w-full h-10 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-medium text-slate-900 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">Email</label>
+                      <input
+                        type="email"
+                        value={contactEmail}
+                        onChange={(e) => setContactEmail(e.target.value)}
+                        placeholder="name@payer.com"
+                        className="w-full h-10 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-medium text-slate-900 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="space-y-1.5">
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">Phone Number</label>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={3}
+                          value={contactPhone1}
+                          onChange={(e) => setContactPhone1(e.target.value.replace(/\D/g, ''))}
+                          placeholder="000"
+                          className="w-16 h-10 rounded-xl border border-pearl-200 bg-white px-2 text-center text-xs font-medium text-slate-900 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500"
+                        />
+                        <span className="text-slate-400 font-bold">-</span>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={3}
+                          value={contactPhone2}
+                          onChange={(e) => setContactPhone2(e.target.value.replace(/\D/g, ''))}
+                          placeholder="000"
+                          className="w-16 h-10 rounded-xl border border-pearl-200 bg-white px-2 text-center text-xs font-medium text-slate-900 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500"
+                        />
+                        <span className="text-slate-400 font-bold">-</span>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={4}
+                          value={contactPhone3}
+                          onChange={(e) => setContactPhone3(e.target.value.replace(/\D/g, ''))}
+                          placeholder="0000"
+                          className="w-20 h-10 rounded-xl border border-pearl-200 bg-white px-2 text-center text-xs font-medium text-slate-900 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">Fax Number</label>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={3}
+                          value={contactFax1}
+                          onChange={(e) => setContactFax1(e.target.value.replace(/\D/g, ''))}
+                          placeholder="000"
+                          className="w-16 h-10 rounded-xl border border-pearl-200 bg-white px-2 text-center text-xs font-medium text-slate-900 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500"
+                        />
+                        <span className="text-slate-400 font-bold">-</span>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={3}
+                          value={contactFax2}
+                          onChange={(e) => setContactFax2(e.target.value.replace(/\D/g, ''))}
+                          placeholder="000"
+                          className="w-16 h-10 rounded-xl border border-pearl-200 bg-white px-2 text-center text-xs font-medium text-slate-900 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500"
+                        />
+                        <span className="text-slate-400 font-bold">-</span>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={4}
+                          value={contactFax3}
+                          onChange={(e) => setContactFax3(e.target.value.replace(/\D/g, ''))}
+                          placeholder="0000"
+                          className="w-20 h-10 rounded-xl border border-pearl-200 bg-white px-2 text-center text-xs font-medium text-slate-900 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-2 pt-2 border-t border-pearl-200 dark:border-charcoal-700">
+                  <h3 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                    Billing Provider Information
+                  </h3>
+                  <label className="flex items-center gap-2.5 cursor-pointer text-xs font-bold text-slate-800 dark:text-slate-200">
+                    <input
+                      type="checkbox"
+                      checked={differentPaymentAddress}
+                      onChange={(e) => setDifferentPaymentAddress(e.target.checked)}
+                      className="accent-rose-600"
+                    />
+                    <span>Check here if the provider intends payment to be sent to a different address from the agency&apos;s physical location.</span>
+                  </label>
+                </div>
+              </div>
 
               {/* Bottom Continue Button */}
               <div className="flex justify-end pt-3">

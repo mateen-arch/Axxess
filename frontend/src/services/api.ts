@@ -1540,6 +1540,62 @@ export const api = {
     if (!res.ok) throw new Error(json.error || 'Session expired');
     return json;
   },
+
+  // Patient Medication Profile & Drug Search
+  async searchMedications(q: string) {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/medications/search?q=${encodeURIComponent(q)}`);
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.error || 'Failed to search medications');
+    return json as {
+      success: boolean;
+      medications: Array<{
+        name: string;
+        strengths: string[];
+        route: string;
+        classification: string;
+        rxcui: string;
+        source: string;
+      }>;
+    };
+  },
+
+  async getPatientMedicationProfile(patientId: string) {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/patients/${encodeURIComponent(patientId)}/medication-profile`);
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.error || 'Failed to load medication profile');
+    return json;
+  },
+
+  async addPatientMedication(patientId: string, data: any) {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/patients/${encodeURIComponent(patientId)}/medications`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.error || 'Failed to save medication');
+    return json;
+  },
+
+  async updatePatientMedication(patientId: string, medId: string, payload: any) {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/patients/${encodeURIComponent(patientId)}/medications/${encodeURIComponent(medId)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.error || 'Failed to update medication');
+    return json;
+  },
+
+  async deletePatientMedication(patientId: string, medId: string) {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/patients/${encodeURIComponent(patientId)}/medications/${encodeURIComponent(medId)}`, {
+      method: 'DELETE',
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.error || 'Failed to delete medication');
+    return json;
+  },
 };
 
 export const scheduleApi = api;

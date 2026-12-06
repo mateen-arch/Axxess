@@ -449,3 +449,39 @@ export interface AdminAccountProfile {
   profile_picture: string | null;
   created_at: string;
 }
+
+export interface AdminNotification {
+  id: string;
+  type: string;
+  title: string;
+  body: string;
+  organization_id: string | null;
+  agency_name?: string | null;
+  entity_type: string | null;
+  entity_id: string | null;
+  is_read: boolean;
+  is_deleted: boolean;
+  created_at: string;
+}
+
+export interface GlobalPlatformSettings {
+  platform_name: string;
+  platform_logo: string;
+  platform_email: string;
+  support_email: string;
+  contact_number: string;
+}
+
+export interface AdminAccountProfile {
+  id: string;
+  full_name: string;
+  email: string;
+  mobile_phone: string | null;
+  title: string | null;
+  department: string | null;
+  role: string;
+  status: string;
+  is_active: boolean;
+  profile_picture: string | null;
+  created_at: string;
+}

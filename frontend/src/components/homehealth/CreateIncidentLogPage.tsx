@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { api } from '../../services/api';
 import type { Patient } from '../../types';
 
 interface CreateIncidentLogPageProps {
@@ -74,7 +75,27 @@ export const CreateIncidentLogPage: React.FC<CreateIncidentLogPageProps> = ({
   onBack,
   onIncidentLogged,
 }) => {
-  const { patients, clinicians, organization, addIncidentLog } = useHealthcare();
+  const { patients, clinicians, homeHealthEpisodes, organization, addIncidentLog } = useHealthcare();
+  const [agencyPhysicians, setAgencyPhysicians] = useState<Array<{ id: string; fullName: string }>>([]);
+
+  useEffect(() => {
+    let active = true;
+    api
+      .getPhysicians()
+      .then((rows: any[]) => {
+        if (!active) return;
+        setAgencyPhysicians(
+          rows.map((r) => ({
+            id: String(r.id),
+            fullName: r.fullName || `${r.firstName || ''} ${r.lastName || ''}${r.credentials ? `, ${r.credentials}` : ''}`.trim(),
+          }))
+        );
+      })
+      .catch((err) => console.error('Failed to load physicians for incident log:', err));
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const homeHealthPatients = useMemo(() => {
     const hh = patients.filter((p) => p.serviceLine === 'home_health');
@@ -364,12 +385,29 @@ export const CreateIncidentLogPage: React.FC<CreateIncidentLogPageProps> = ({
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
                     Episode Period
                   </label>
-                  <input
-                    type="text"
+                  <select
                     value={episodePeriod}
                     onChange={(e) => setEpisodePeriod(e.target.value)}
                     className="w-full rounded-xl border border-pearl-200 bg-white px-3.5 py-2 text-xs outline-none transition focus:border-rose-500 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-white"
-                  />
+                  >
+                    <option value="">-- Select Episode Period --</option>
+                    {homeHealthEpisodes
+                      .filter((ep) => ep.patientId === selectedPatientId)
+                      .map((ep) => {
+                        const label = `${ep.episodeStartDate} - ${ep.episodeEndDate}`;
+                        return (
+                          <option key={ep.id} value={label}>
+                            {label}
+                          </option>
+                        );
+                      })}
+                    {episodePeriod &&
+                      !homeHealthEpisodes.some(
+                        (ep) =>
+                          ep.patientId === selectedPatientId &&
+                          `${ep.episodeStartDate} - ${ep.episodeEndDate}` === episodePeriod
+                      ) && <option value={episodePeriod}>{episodePeriod}</option>}
+                  </select>
                 </div>
 
                 <div>
@@ -436,12 +474,22 @@ export const CreateIncidentLogPage: React.FC<CreateIncidentLogPageProps> = ({
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
                     Attending Physician
                   </label>
-                  <input
-                    type="text"
+                  <select
                     value={attendingPhysician}
                     onChange={(e) => setAttendingPhysician(e.target.value)}
                     className="w-full rounded-xl border border-pearl-200 bg-white px-3.5 py-2 text-xs outline-none transition focus:border-rose-500 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-white"
-                  />
+                  >
+                    <option value="">-- Select Attending Physician --</option>
+                    {agencyPhysicians.map((doc) => (
+                      <option key={doc.id} value={doc.fullName}>
+                        {doc.fullName}
+                      </option>
+                    ))}
+                    {attendingPhysician &&
+                      !agencyPhysicians.some((doc) => doc.fullName === attendingPhysician) && (
+                        <option value={attendingPhysician}>{attendingPhysician}</option>
+                      )}
+                  </select>
                 </div>
 
                 <div className="lg:col-span-2 flex items-center justify-between p-3 rounded-2xl border border-pearl-200 bg-pearl-50/50 dark:border-charcoal-700 dark:bg-charcoal-800/50">

@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   ArrowLeft,
   Calendar,
@@ -24,10 +24,12 @@ import { useHealthcare } from '../../context/HealthcareContext';
 import type { OrderType, HomeHealthOrder, Patient } from '../../types';
 import { useAgencyCreationFields } from '../../hooks/useAgencyCreationFields';
 import { api } from '../../services/api';
+import { PatientMedicationProfileModal } from './PatientMedicationProfileModal';
 
 interface CreateOrderPageProps {
   onBack: () => void;
   onOrderCreated?: () => void;
+  onNewPhysician?: () => void;
 }
 
 interface MedicationRow {
@@ -56,7 +58,7 @@ interface SupplyRow {
   justification: string;
 }
 
-export const CreateOrderPage: React.FC<CreateOrderPageProps> = ({ onBack, onOrderCreated }) => {
+export const CreateOrderPage: React.FC<CreateOrderPageProps> = ({ onBack, onOrderCreated, onNewPhysician }) => {
   const { patients, clinicians, homeHealthEpisodes, addHomeHealthOrder, organization } = useHealthcare();
   const { isVisible, isRequired } = useAgencyCreationFields('order', ['patient','summaryTitle']);
   const [agencyPhysicians, setAgencyPhysicians] = useState<Array<{ id: string; fullName: string; npi?: string }>>([]);
@@ -148,7 +150,68 @@ export const CreateOrderPage: React.FC<CreateOrderPageProps> = ({ onBack, onOrde
     }
   };
 
+  const [showMedProfileModal, setShowMedProfileModal] = useState(false);
+  const [floatingAlerts, setFloatingAlerts] = useState<string[]>([]);
+
+  const attendingBoxRef = useRef<HTMLDivElement>(null);
+  const sendToBoxRef = useRef<HTMLDivElement>(null);
+  const copyToBoxRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (attendingBoxRef.current && !attendingBoxRef.current.contains(target)) {
+        setShowSearchAttending(false);
+      }
+      if (sendToBoxRef.current && !sendToBoxRef.current.contains(target)) {
+        setShowSearchSendTo(false);
+      }
+      if (copyToBoxRef.current && !copyToBoxRef.current.contains(target)) {
+        setShowSearchCopyTo(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  useEffect(() => {
+    if (!episodeAssociated || !episodeAssociated.includes(' to ')) return;
+    const [rawStart, rawEnd] = episodeAssociated.split(' to ').map((s) => s.trim());
+    if (!rawStart || !rawEnd) return;
+
+    let startStr = rawStart;
+    let endStr = rawEnd;
+    if (orderIsForNextEpisode) {
+      const sDate = new Date(`${rawStart}T00:00:00`);
+      const eDate = new Date(`${rawEnd}T00:00:00`);
+      sDate.setDate(sDate.getDate() + 60);
+      eDate.setDate(eDate.getDate() + 60);
+      startStr = sDate.toISOString().split('T')[0];
+      endStr = eDate.toISOString().split('T')[0];
+    }
+
+    const pushAlert = (msg: string) =>
+      setFloatingAlerts((prev) => (prev.includes(msg) ? prev : [...prev, msg]));
+
+    if (date && (date < startStr || date > endStr)) {
+      pushAlert('The date of the order is outside of the episode date range.');
+    }
+    if (effectiveDate) {
+      if (effectiveDate < startStr) {
+        setEffectiveDate(startStr);
+        pushAlert('Effective date cannot be before episode start date. Date was reset to week one.');
+      } else if (effectiveDate > endStr) {
+        setEffectiveDate(startStr);
+        pushAlert('Effective date is out of episode. Date was reset to week one.');
+      }
+    }
+  }, [date, effectiveDate, episodeAssociated, orderIsForNextEpisode]);
+
   const handleOpenNewPhysician = (target: 'attending' | 'sendTo' | 'copyTo') => {
+    if (onNewPhysician) {
+      onNewPhysician();
+      return;
+    }
     setPhysicianTargetField(target);
     setNewPhysicianName('');
     setNewPhysicianNpi('');
@@ -488,22 +551,26 @@ export const CreateOrderPage: React.FC<CreateOrderPageProps> = ({ onBack, onOrde
                   Attending Physician
                 </label>
                 <div className="flex gap-2">
-                  <div className="relative flex-1">
+                  <div ref={attendingBoxRef} className="relative flex-1">
                     <Search size={14} className="absolute left-3 top-3 text-slate-400" />
                     <input
                       type="text"
-                      readOnly
                       value={attendingPhysician}
-                      onChange={() => undefined}
+                      onChange={(e) => {
+                        setAttendingPhysician(e.target.value);
+                        setShowSearchAttending(true);
+                      }}
                       onFocus={() => setShowSearchAttending(true)}
-                      placeholder="Select an agency physician"
+                      placeholder="Select or search an agency physician"
                       className="w-full h-10 pl-9 pr-3 rounded-xl border border-pearl-200 bg-white text-xs font-medium text-slate-900 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
                     />
 
                     {showSearchAttending && (
                       <div className="absolute left-0 right-0 top-11 z-30 max-h-40 overflow-y-auto rounded-xl border border-pearl-200 bg-white p-1 shadow-lg dark:border-charcoal-700 dark:bg-charcoal-850">
-                        {physicianList.length > 0 ? (
-                          physicianList.map((doc) => (
+                        {physicianList.filter((d) => !attendingPhysician.trim() || d.name.toLowerCase().includes(attendingPhysician.toLowerCase())).length > 0 ? (
+                          physicianList
+                            .filter((d) => !attendingPhysician.trim() || d.name.toLowerCase().includes(attendingPhysician.toLowerCase()))
+                            .map((doc) => (
                             <button
                               key={doc.id}
                               type="button"
@@ -541,22 +608,26 @@ export const CreateOrderPage: React.FC<CreateOrderPageProps> = ({ onBack, onOrde
                   Send To
                 </label>
                 <div className="flex gap-2">
-                  <div className="relative flex-1">
+                  <div ref={sendToBoxRef} className="relative flex-1">
                     <Search size={14} className="absolute left-3 top-3 text-slate-400" />
                     <input
                       type="text"
-                      readOnly
                       value={sendToPhysician}
-                      onChange={() => undefined}
+                      onChange={(e) => {
+                        setSendToPhysician(e.target.value);
+                        setShowSearchSendTo(true);
+                      }}
                       onFocus={() => setShowSearchSendTo(true)}
-                      placeholder="Select an agency physician"
+                      placeholder="Select or search an agency physician"
                       className="w-full h-10 pl-9 pr-3 rounded-xl border border-pearl-200 bg-white text-xs font-medium text-slate-900 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
                     />
 
                     {showSearchSendTo && (
                       <div className="absolute left-0 right-0 top-11 z-30 max-h-40 overflow-y-auto rounded-xl border border-pearl-200 bg-white p-1 shadow-lg dark:border-charcoal-700 dark:bg-charcoal-850">
-                        {physicianList.length > 0 ? (
-                          physicianList.map((doc) => (
+                        {physicianList.filter((d) => !sendToPhysician.trim() || d.name.toLowerCase().includes(sendToPhysician.toLowerCase())).length > 0 ? (
+                          physicianList
+                            .filter((d) => !sendToPhysician.trim() || d.name.toLowerCase().includes(sendToPhysician.toLowerCase()))
+                            .map((doc) => (
                             <button
                               key={doc.id}
                               type="button"
@@ -594,22 +665,26 @@ export const CreateOrderPage: React.FC<CreateOrderPageProps> = ({ onBack, onOrde
                   Copy To (optional)
                 </label>
                 <div className="flex gap-2">
-                  <div className="relative flex-1">
+                  <div ref={copyToBoxRef} className="relative flex-1">
                     <Search size={14} className="absolute left-3 top-3 text-slate-400" />
                     <input
                       type="text"
-                      readOnly
                       value={copyToPhysician}
-                      onChange={() => undefined}
+                      onChange={(e) => {
+                        setCopyToPhysician(e.target.value);
+                        setShowSearchCopyTo(true);
+                      }}
                       onFocus={() => setShowSearchCopyTo(true)}
-                      placeholder="Select an agency physician"
+                      placeholder="Select or search an agency physician"
                       className="w-full h-10 pl-9 pr-3 rounded-xl border border-pearl-200 bg-white text-xs font-medium text-slate-900 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
                     />
 
                     {showSearchCopyTo && (
                       <div className="absolute left-0 right-0 top-11 z-30 max-h-40 overflow-y-auto rounded-xl border border-pearl-200 bg-white p-1 shadow-lg dark:border-charcoal-700 dark:bg-charcoal-850">
-                        {physicianList.length > 0 ? (
-                          physicianList.map((doc) => (
+                        {physicianList.filter((d) => !copyToPhysician.trim() || d.name.toLowerCase().includes(copyToPhysician.toLowerCase())).length > 0 ? (
+                          physicianList
+                            .filter((d) => !copyToPhysician.trim() || d.name.toLowerCase().includes(copyToPhysician.toLowerCase()))
+                            .map((doc) => (
                             <button
                               key={doc.id}
                               type="button"
@@ -734,7 +809,16 @@ export const CreateOrderPage: React.FC<CreateOrderPageProps> = ({ onBack, onOrde
                   <button
                     key={type}
                     type="button"
-                    onClick={() => setOrderType(type)}
+                    onClick={() => {
+                      if (!patientId) {
+                        setFloatingAlerts((prev) =>
+                          prev.includes('Please select a patient.') ? prev : [...prev, 'Please select a patient.']
+                        );
+                        return;
+                      }
+                      setOrderType(type);
+                      setShowMedProfileModal(true);
+                    }}
                     className={`rounded-xl px-4 py-2 text-xs font-bold transition shadow-2xs cursor-pointer ${
                       orderType === type
                         ? 'bg-rose-600 text-white'
@@ -1276,6 +1360,42 @@ export const CreateOrderPage: React.FC<CreateOrderPageProps> = ({ onBack, onOrde
           </div>
         </div>
       )}
+
+      {floatingAlerts.length > 0 && (
+        <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm">
+          {floatingAlerts.length > 1 && (
+            <button
+              type="button"
+              onClick={() => setFloatingAlerts([])}
+              className="self-end text-[11px] font-bold text-slate-500 hover:text-slate-800 dark:text-slate-400"
+            >
+              [ close all ]
+            </button>
+          )}
+          {floatingAlerts.map((msg, idx) => (
+            <div
+              key={`${msg}-${idx}`}
+              className="flex items-start justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-semibold text-amber-900 shadow-lg dark:border-amber-700/60 dark:bg-amber-950/90 dark:text-amber-200"
+            >
+              <span>{msg}</span>
+              <button
+                type="button"
+                onClick={() => setFloatingAlerts((prev) => prev.filter((_, i) => i !== idx))}
+                className="text-amber-700 hover:text-amber-950 dark:text-amber-300"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <PatientMedicationProfileModal
+        isOpen={showMedProfileModal}
+        patientId={patientId}
+        physicians={physicianList.map((p) => ({ id: p.id, fullName: p.name, npi: p.npi }))}
+        onClose={() => setShowMedProfileModal(false)}
+      />
     </div>
   );
 };

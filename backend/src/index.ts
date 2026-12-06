@@ -610,7 +610,7 @@ app.post('/api/central/support-tickets/:id/replies', requireAgencyAdmin, require
   } catch (error) { console.error('Failed to reply to support ticket:', error); return res.status(500).json({ error: 'Failed to send reply.' }); }
 });
 
-const AGENCY_CATALOG_TYPES = new Set(['contact', 'tag', 'template', 'supply', 'authorization', 'non_admit_reason']);
+const AGENCY_CATALOG_TYPES = new Set(['contact', 'tag', 'template', 'supply', 'authorization', 'non_admit_reason', 'patient_medication']);
 app.get('/api/agency/catalog/:type', async (req: Request, res: Response) => {
   const type = String(req.params.type || '').toLowerCase();
   if (!AGENCY_CATALOG_TYPES.has(type)) return res.status(404).json({ error: 'Catalog type not found.' });
@@ -694,6 +694,341 @@ app.delete('/api/agency/catalog/:type/:id', async (req: Request, res: Response) 
   } catch (error) {
     console.error('Failed to delete agency catalog record:', error);
     return res.status(500).json({ error: 'Failed to delete catalog record.' });
+  }
+});
+
+// Live Drug Database Search (NIH NLM RxTerms + Agency Catalog)
+app.get('/api/medications/search', async (req: Request, res: Response) => {
+  const q = String(req.query.q || '').trim();
+  if (!q || q.length < 2) {
+    return res.json({ success: true, medications: [] });
+  }
+
+  const results: Array<{
+    name: string;
+    strengths: string[];
+    route: string;
+    classification: string;
+    rxcui: string;
+    source: string;
+  }> = [];
+
+  try {
+    // 1. Live NIH NLM ClinicalTables RxTerms API
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    const nlmRes = await fetch(
+      `https://clinicaltables.nlm.nih.gov/api/rxterms/v3/search?terms=${encodeURIComponent(q)}&maxList=20&ef=STRENGTHS_AND_FORMS,SXDG_RXCUI,ROUTE`,
+      { signal: controller.signal }
+    ).finally(() => clearTimeout(timer));
+
+    if (nlmRes.ok) {
+      const payload: any = await nlmRes.json().catch(() => null);
+      if (Array.isArray(payload) && Array.isArray(payload[1])) {
+        const names: string[] = payload[1] || [];
+        const extras: Record<string, any> = payload[2] || {};
+        const strengthsArr: string[][] = extras.STRENGTHS_AND_FORMS || [];
+        const rxcuiArr: string[][] = extras.SXDG_RXCUI || [];
+        const routeArr: string[] = extras.ROUTE || [];
+
+        names.forEach((drugName, idx) => {
+          const strengths = Array.isArray(strengthsArr[idx]) ? strengthsArr[idx].slice(0, 6) : [];
+          const route = typeof routeArr[idx] === 'string' ? routeArr[idx] : '';
+          const rxcui = Array.isArray(rxcuiArr[idx]) ? String(rxcuiArr[idx][0] || '') : '';
+          if (strengths.length > 0) {
+            strengths.slice(0, 4).forEach((s) => {
+              results.push({
+                name: `${drugName} ${s}`.trim(),
+                strengths,
+                route,
+                classification: '',
+                rxcui,
+                source: 'NIH RxTerms',
+              });
+            });
+          } else {
+            results.push({
+              name: drugName,
+              strengths: [],
+              route,
+              classification: '',
+              rxcui,
+              source: 'NIH RxTerms',
+            });
+          }
+        });
+      }
+    }
+  } catch (err) {
+    console.warn('NIH RxTerms medication lookup skipped:', err instanceof Error ? err.message : err);
+  }
+
+  // 2. Also include matching recorded agency medications from PostgreSQL
+  try {
+    const dbRes = await pool.query(
+      `SELECT DISTINCT ON (LOWER(name)) name, data
+       FROM agency_catalog_records
+       WHERE organization_id = $1 AND record_type = 'patient_medication' AND name ILIKE $2
+       ORDER BY LOWER(name), updated_at DESC
+       LIMIT 10`,
+      [req.auth!.organizationId, `%${q}%`]
+    );
+    for (const row of dbRes.rows) {
+      const d = row.data || {};
+      if (!results.some((r) => r.name.toLowerCase() === String(row.name).toLowerCase())) {
+        results.push({
+          name: String(row.name),
+          strengths: [],
+          route: String(d.route || ''),
+          classification: String(d.classification || ''),
+          rxcui: String(d.rxcui || ''),
+          source: 'Agency Formulary',
+        });
+      }
+    }
+  } catch (err) {
+    console.warn('Agency medication lookup failed:', err instanceof Error ? err.message : err);
+  }
+
+  return res.json({ success: true, medications: results.slice(0, 30) });
+});
+
+// Patient Medication Profile (dynamic DB query for current episode, allergies, diagnoses, pharmacy, & medications)
+app.get('/api/patients/:id/medication-profile', async (req: Request, res: Response) => {
+  try {
+    const orgId = req.auth!.organizationId!;
+    const patRes = await pool.query(
+      `SELECT p.id, p.mrn, p.first_name, p.last_name, p.primary_diagnosis, p.attending_physician,
+              TO_CHAR(COALESCE(p.episode_start, p.admission_date), 'MM/DD/YYYY') AS episode_start,
+              TO_CHAR(COALESCE(p.episode_end, p.admission_date + INTERVAL '59 days'), 'MM/DD/YYYY') AS episode_end
+       FROM patients p
+       WHERE p.organization_id = $1 AND (p.id::text = $2 OR p.mrn = $2)
+       LIMIT 1`,
+      [orgId, req.params.id]
+    );
+    if (!patRes.rows[0]) {
+      return res.status(404).json({ error: 'Patient not found.' });
+    }
+    const patient = patRes.rows[0];
+
+    // Check optional columns or related tables dynamically
+    const [epRes, pharmRes, medsRes, intakeRes] = await Promise.all([
+      pool
+        .query(
+          `SELECT TO_CHAR(episode_start_date, 'MM/DD/YYYY') AS start_date,
+                  TO_CHAR(episode_end_date, 'MM/DD/YYYY') AS end_date,
+                  primary_diagnosis, secondary_diagnosis, allergies
+           FROM episodes
+           WHERE organization_id = $1 AND patient_id::text = $2
+           ORDER BY episode_start_date DESC
+           LIMIT 1`,
+          [orgId, String(patient.id)]
+        )
+        .catch(() => ({ rows: [] as any[] })),
+      pool
+        .query(
+          `SELECT id, name, phone FROM pharmacies WHERE organization_id = $1 ORDER BY created_at ASC LIMIT 1`,
+          [orgId]
+        )
+        .catch(() => ({ rows: [] as any[] })),
+      pool
+        .query(
+          `SELECT id, name, status, data, created_at, updated_at
+           FROM agency_catalog_records
+           WHERE organization_id = $1 AND record_type = 'patient_medication' AND patient_id = $2
+           ORDER BY created_at DESC`,
+          [orgId, patient.id]
+        )
+        .catch(() => ({ rows: [] as any[] })),
+      pool
+        .query(
+          `SELECT allergies, secondary_diagnosis, pharmacy_name, pharmacy_phone
+           FROM intake_referrals
+           WHERE organization_id = $1 AND patient_id::text = $2
+           ORDER BY created_at DESC LIMIT 1`,
+          [orgId, String(patient.id)]
+        )
+        .catch(() => ({ rows: [] as any[] })),
+    ]);
+
+    const ep = epRes.rows[0];
+    const intake = intakeRes.rows[0];
+    const pharm = pharmRes.rows[0];
+
+    const currentEpisode = ep?.start_date
+      ? `${ep.start_date} - ${ep.end_date}`
+      : patient.episode_start
+      ? `${patient.episode_start} - ${patient.episode_end}`
+      : 'No active episode recorded';
+
+    const medications = medsRes.rows.map((r: any) => {
+      const d = r.data || {};
+      const discDate = d.discontinueDate || '';
+      let effStatus = r.status === 'Discontinued' ? 'Discontinued' : 'Active';
+      if (discDate && new Date(`${discDate}T00:00:00`) < new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00')) {
+        effStatus = 'Discontinued';
+      }
+      return {
+        id: String(r.id),
+        medicationDosage: String(d.medicationDosage || r.name || ''),
+        longStanding: Boolean(d.longStanding),
+        startDate: String(d.startDate || ''),
+        discontinueDate: String(discDate),
+        amount: String(d.amount || ''),
+        classification: String(d.classification || ''),
+        physicianName: String(d.physicianName || ''),
+        prn: Boolean(d.prn),
+        frequency: String(d.frequency || ''),
+        indication: String(d.indication || ''),
+        route: String(d.route || ''),
+        type: String(d.type || 'New'),
+        searchedFromDb: Boolean(d.searchedFromDb),
+        rxcui: String(d.rxcui || ''),
+        createOrderOnSign: Boolean(d.createOrderOnSign),
+        foundInHomeNoOrder: d.foundInHomeNoOrder !== false,
+        status: effStatus,
+        createdAt: r.created_at,
+      };
+    });
+
+    return res.json({
+      success: true,
+      profile: {
+        patientId: String(patient.id),
+        patientName: `${patient.last_name}, ${patient.first_name}`,
+        mrn: patient.mrn,
+        currentEpisode,
+        allergies: ep?.allergies || intake?.allergies || 'No Known Allergies (NKDA) / None Recorded',
+        primaryDiagnosis: ep?.primary_diagnosis || patient.primary_diagnosis || 'None recorded',
+        secondaryDiagnosis: ep?.secondary_diagnosis || intake?.secondary_diagnosis || 'None recorded',
+        pharmacyName: intake?.pharmacy_name || pharm?.name || 'Not assigned',
+        pharmacyPhone: intake?.pharmacy_phone || pharm?.phone || '—',
+        attendingPhysician: patient.attending_physician || '',
+      },
+      medications,
+    });
+  } catch (error) {
+    console.error('Failed to load patient medication profile:', error);
+    return res.status(500).json({ error: 'Failed to load patient medication profile.' });
+  }
+});
+
+app.post('/api/patients/:id/medications', async (req: Request, res: Response) => {
+  try {
+    const orgId = req.auth!.organizationId!;
+    const patRes = await pool.query(
+      'SELECT id FROM patients WHERE organization_id = $1 AND (id::text = $2 OR mrn = $2) LIMIT 1',
+      [orgId, req.params.id]
+    );
+    if (!patRes.rows[0]) {
+      return res.status(404).json({ error: 'Patient not found.' });
+    }
+    const patientUuid = patRes.rows[0].id;
+    const b = req.body || {};
+    const medName = String(b.medicationDosage || '').trim();
+    if (!medName) {
+      return res.status(400).json({ error: 'Medication and Dosage is required.' });
+    }
+
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const discDate = String(b.discontinueDate || '').trim();
+    const status = discDate && discDate < todayStr ? 'Discontinued' : 'Active';
+
+    const data = {
+      longStanding: Boolean(b.longStanding),
+      startDate: String(b.startDate || '').trim(),
+      discontinueDate: discDate,
+      medicationDosage: medName,
+      amount: String(b.amount || '').trim(),
+      classification: String(b.classification || '').trim(),
+      physicianName: String(b.physicianName || '').trim(),
+      prn: Boolean(b.prn),
+      frequency: String(b.frequency || '').trim(),
+      indication: String(b.indication || '').trim(),
+      route: String(b.route || '').trim(),
+      type: ['New', 'Change', 'Continuation'].includes(String(b.type)) ? String(b.type) : 'New',
+      searchedFromDb: Boolean(b.searchedFromDb),
+      rxcui: String(b.rxcui || '').trim(),
+      createOrderOnSign: Boolean(b.createOrderOnSign),
+      foundInHomeNoOrder: Boolean(b.foundInHomeNoOrder),
+    };
+
+    const inserted = await pool.query(
+      `INSERT INTO agency_catalog_records (organization_id, patient_id, record_type, name, status, data, created_by)
+       VALUES ($1, $2, 'patient_medication', $3, $4, $5::jsonb, $6)
+       RETURNING id, name, status, data, created_at`,
+      [orgId, patientUuid, medName.slice(0, 255), status, JSON.stringify(data), req.auth!.id]
+    );
+
+    const row = inserted.rows[0];
+    return res.status(201).json({
+      success: true,
+      medication: {
+        id: String(row.id),
+        status: row.status,
+        ...data,
+        createdAt: row.created_at,
+      },
+    });
+  } catch (error) {
+    console.error('Failed to add patient medication:', error);
+    return res.status(500).json({ error: 'Failed to save medication.' });
+  }
+});
+
+app.patch('/api/patients/:id/medications/:medId', async (req: Request, res: Response) => {
+  try {
+    const orgId = req.auth!.organizationId!;
+    const existing = await pool.query(
+      `SELECT id, status, data
+       FROM agency_catalog_records
+       WHERE id::text = $1 AND organization_id = $2 AND record_type = 'patient_medication'`,
+      [req.params.medId, orgId]
+    );
+    if (!existing.rows[0]) {
+      return res.status(404).json({ error: 'Medication not found.' });
+    }
+    const row = existing.rows[0];
+    const data = { ...(row.data || {}) };
+    let nextStatus = row.status;
+
+    if (typeof req.body.longStanding === 'boolean') {
+      data.longStanding = req.body.longStanding;
+    }
+    if (req.body.action === 'discontinue' || req.body.status === 'Discontinued') {
+      nextStatus = 'Discontinued';
+      data.discontinueDate = req.body.discontinueDate || new Date().toISOString().slice(0, 10);
+    } else if (req.body.action === 'activate' || req.body.status === 'Active') {
+      nextStatus = 'Active';
+      data.discontinueDate = '';
+    }
+
+    const updated = await pool.query(
+      `UPDATE agency_catalog_records SET status = $1, data = $2::jsonb, updated_at = NOW() WHERE id = $3 RETURNING id, status, data`,
+      [nextStatus, JSON.stringify(data), row.id]
+    );
+    return res.json({ success: true, medication: { id: String(updated.rows[0].id), status: updated.rows[0].status, ...updated.rows[0].data } });
+  } catch (error) {
+    console.error('Failed to update medication:', error);
+    return res.status(500).json({ error: 'Failed to update medication.' });
+  }
+});
+
+app.delete('/api/patients/:id/medications/:medId', async (req: Request, res: Response) => {
+  try {
+    const result = await pool.query(
+      `DELETE FROM agency_catalog_records
+       WHERE id::text = $1 AND organization_id = $2 AND record_type = 'patient_medication'
+       RETURNING id`,
+      [req.params.medId, req.auth!.organizationId!]
+    );
+    if (!result.rows[0]) {
+      return res.status(404).json({ error: 'Medication not found.' });
+    }
+    return res.json({ success: true, id: String(result.rows[0].id) });
+  } catch (error) {
+    console.error('Failed to delete medication:', error);
+    return res.status(500).json({ error: 'Failed to delete medication.' });
   }
 });
 

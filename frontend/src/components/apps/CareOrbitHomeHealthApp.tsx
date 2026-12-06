@@ -786,6 +786,7 @@ export const CareOrbitHomeHealthApp: React.FC = () => {
             <CreateOrderPage
               onBack={() => setCurrentTab('orders-management')}
               onOrderCreated={() => setCurrentTab('orders-management')}
+              onNewPhysician={() => setCurrentTab('create-physician')}
             />
           )}
 

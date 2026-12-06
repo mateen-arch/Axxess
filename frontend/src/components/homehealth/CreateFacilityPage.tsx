@@ -22,14 +22,12 @@ interface CreateFacilityPageProps {
 }
 
 const FACILITY_TYPES: FacilityType[] = [
-  'Hospital',
-  'Nursing Home / SNF',
-  'Assisted Living Facility',
-  'Rehabilitation Hospital',
-  'Hospice Facility',
-  'Residential Care Home',
-  'Long Term Acute Care (LTACH)',
-  'Independent Living',
+  'Long-term nursing facility (NF)',
+  'Skilled nursing facility (SNF / TCU)',
+  'Short-stay acute hospital (IPPS)',
+  'Long-term care hospital (LTCH)',
+  'Inpatient rehabilitation hospital or unit (IRF)',
+  'Psychiatric hospital',
   'Other',
 ];
 
@@ -50,7 +48,7 @@ export const CreateFacilityPage: React.FC<CreateFacilityPageProps> = ({
 
   // Form State
   const [facilityName, setFacilityName] = useState('');
-  const [facilityType, setFacilityType] = useState<FacilityType>('Hospital');
+  const [facilityType, setFacilityType] = useState<FacilityType | ''>('');
   const [addressLine1, setAddressLine1] = useState('');
   const [addressLine2, setAddressLine2] = useState('');
   const [city, setCity] = useState('');
@@ -336,6 +334,7 @@ export const CreateFacilityPage: React.FC<CreateFacilityPageProps> = ({
                     onChange={(e) => setFacilityType(e.target.value as FacilityType)}
                     className="w-full h-10 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-medium text-slate-900 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
                   >
+                    <option value="">-- Select Facility Type --</option>
                     {FACILITY_TYPES.map((type) => (
                       <option key={type} value={type}>
                         {type}

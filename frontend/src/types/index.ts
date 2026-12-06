@@ -292,14 +292,12 @@ export interface FaceToFaceEncounter {
 }
 
 export type FacilityType =
-  | 'Assisted Living Facility'
-  | 'Hospice Facility'
-  | 'Hospital'
-  | 'Nursing Home / SNF'
-  | 'Rehabilitation Hospital'
-  | 'Residential Care Home'
-  | 'Long Term Acute Care (LTACH)'
-  | 'Independent Living'
+  | 'Long-term nursing facility (NF)'
+  | 'Skilled nursing facility (SNF / TCU)'
+  | 'Short-stay acute hospital (IPPS)'
+  | 'Long-term care hospital (LTCH)'
+  | 'Inpatient rehabilitation hospital or unit (IRF)'
+  | 'Psychiatric hospital'
   | 'Other';
 
 export interface Facility {

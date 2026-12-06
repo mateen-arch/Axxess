@@ -29,11 +29,11 @@ const US_STATES = [
 ];
 
 const DELIVERY_METHODS = [
-  'Electronic / Portal',
-  'Fax Transmission',
-  'Certified Mail',
-  'In-Person Hand Delivery',
-  'Direct Secure Messaging (Direct)',
+  'Axxess Physician Portal',
+  'Fax',
+  'Mail',
+  'Courier',
+  'Other',
 ];
 
 export const CreatePhysicianPage: React.FC<CreatePhysicianPageProps> = ({
@@ -77,7 +77,7 @@ export const CreatePhysicianPage: React.FC<CreatePhysicianPageProps> = ({
   const [altPhone3, setAltPhone3] = useState('');
 
   // Delivery & Contact
-  const [orderDeliveryMethod, setOrderDeliveryMethod] = useState('Fax Transmission');
+  const [orderDeliveryMethod, setOrderDeliveryMethod] = useState('Fax');
   const [fax1, setFax1] = useState('');
   const [fax2, setFax2] = useState('');
   const [fax3, setFax3] = useState('');
