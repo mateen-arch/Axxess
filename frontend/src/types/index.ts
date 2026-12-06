@@ -22,7 +22,9 @@ export type IntakeStatus =
 export type PatientStatus = 
   | 'active' 
   | 'pending_admission' 
+  | 'pending'
   | 'discharged' 
+  | 'non_admit'
   | 'hospitalized' 
   | 'on_hold';
 
@@ -232,7 +234,7 @@ export interface HomeHealthCommunicationNote {
   id: string;
   patientId: string;
   patientName: string;
-  patientStatus: 'Active' | 'Discharged';
+  patientStatus: 'All' | 'Active' | 'Discharged' | 'Pending' | 'NonAdmit';
   episodeAssociated: string;
   physician: string;
   noteDate: string;

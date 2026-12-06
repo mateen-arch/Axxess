@@ -80,7 +80,8 @@ export const CreateCommunicationNotePage: React.FC<CreateCommunicationNotePagePr
   }, [patients]);
 
   // Form State
-  const [patientStatus, setPatientStatus] = useState<'Active' | 'Discharged'>('Active');
+  type CommNotePatientStatus = 'All' | 'Active' | 'Discharged' | 'Pending' | 'NonAdmit';
+  const [patientStatus, setPatientStatus] = useState<CommNotePatientStatus>('All');
   const [selectedPatientId, setSelectedPatientId] = useState<string>('');
   const [episodeAssociated, setEpisodeAssociated] = useState<string>('');
   const [noteDate, setNoteDate] = useState<string>(getTodayFormatted());
@@ -127,12 +128,27 @@ export const CreateCommunicationNotePage: React.FC<CreateCommunicationNotePagePr
     ];
   }, [selectedPatient, homeHealthEpisodes]);
 
+  const mapPatientRecordStatus = (rawStatus?: string): Exclude<CommNotePatientStatus, 'All'> => {
+    const s = String(rawStatus || '').toLowerCase().trim();
+    if (s === 'discharged') return 'Discharged';
+    if (s.includes('pending')) return 'Pending';
+    if (s === 'non_admit' || s === 'non-admit' || s === 'nonadmit' || s === 'declined') return 'NonAdmit';
+    return 'Active';
+  };
+
+  const statusFilteredPatients = useMemo(() => {
+    if (patientStatus === 'All') return homeHealthPatients;
+    return homeHealthPatients.filter((p) => mapPatientRecordStatus(p.status) === patientStatus);
+  }, [homeHealthPatients, patientStatus]);
+
   // When patient is picked, auto-populate details
   const handlePatientSelect = (patId: string) => {
     setSelectedPatientId(patId);
     const pat = patients.find((p) => p.id === patId || p.mrn === patId);
     if (pat) {
-      setPatientStatus(pat.status === 'discharged' ? 'Discharged' : 'Active');
+      if (patientStatus !== 'All') {
+        setPatientStatus(mapPatientRecordStatus(pat.status));
+      }
       if (pat.attendingPhysician) {
         setPhysician(pat.attendingPhysician);
       }
@@ -210,10 +226,15 @@ export const CreateCommunicationNotePage: React.FC<CreateCommunicationNotePagePr
         ? `${selectedPatient.lastName}, ${selectedPatient.firstName}`
         : 'Selected Patient';
 
+      const resolvedPatientStatus =
+        patientStatus === 'All'
+          ? mapPatientRecordStatus(selectedPatient?.status)
+          : patientStatus;
+
       await addCommunicationNote({
         patientId: selectedPatientId,
         patientName,
-        patientStatus,
+        patientStatus: resolvedPatientStatus,
         episodeAssociated,
         physician: physician.trim() || (selectedPatient?.attendingPhysician || 'Attending Physician'),
         noteDate,
@@ -475,11 +496,24 @@ export const CreateCommunicationNotePage: React.FC<CreateCommunicationNotePagePr
                     </label>
                     <select
                       value={patientStatus}
-                      onChange={(e) => setPatientStatus(e.target.value as 'Active' | 'Discharged')}
+                      onChange={(e) => {
+                        const nextStatus = e.target.value as CommNotePatientStatus;
+                        setPatientStatus(nextStatus);
+                        if (
+                          nextStatus !== 'All' &&
+                          selectedPatient &&
+                          mapPatientRecordStatus(selectedPatient.status) !== nextStatus
+                        ) {
+                          setSelectedPatientId('');
+                        }
+                      }}
                       className="h-10 w-full rounded-xl border border-pearl-200 bg-white dark:border-charcoal-700 dark:bg-charcoal-800 px-3.5 text-xs font-medium text-slate-900 dark:text-slate-100 shadow-2xs outline-none transition focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
                     >
+                      <option value="All">All</option>
                       <option value="Active">Active</option>
                       <option value="Discharged">Discharged</option>
+                      <option value="Pending">Pending</option>
+                      <option value="NonAdmit">NonAdmit</option>
                     </select>
                   </div>
 
@@ -499,7 +533,7 @@ export const CreateCommunicationNotePage: React.FC<CreateCommunicationNotePagePr
                         }`}
                       >
                         <option value="">Select Patient</option>
-                        {homeHealthPatients.map((pat) => (
+                        {statusFilteredPatients.map((pat) => (
                           <option key={pat.id} value={pat.id}>
                             {pat.lastName}, {pat.firstName} (#{pat.mrn})
                           </option>
