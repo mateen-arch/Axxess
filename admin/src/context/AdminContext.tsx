@@ -4,6 +4,50 @@ import { AdminAuthUser } from '../types/admin';
 
 export type { AdminAuthUser };
 
+export type AdminTab =
+  | 'dashboard'
+  | 'agency-management'
+  | 'role-permission-management'
+  | 'branch-overview'
+  | 'panel-management'
+  | 'sales-demo-management'
+  | 'subscription-plans'
+  | 'payments-invoices'
+  | 'analytics-reports'
+  | 'support-tickets'
+  | 'notifications'
+  | 'global-settings'
+  | 'my-account';
+
+export const ADMIN_TAB_ROUTES: Record<AdminTab, string> = {
+  dashboard: '/dashboard',
+  'agency-management': '/agency-management',
+  'role-permission-management': '/role-permission-management',
+  'branch-overview': '/branch-overview',
+  'panel-management': '/panel-management',
+  'sales-demo-management': '/sales-demo-management',
+  'subscription-plans': '/subscription-plans',
+  'payments-invoices': '/payments-invoices',
+  'analytics-reports': '/analytics-reports',
+  'support-tickets': '/support-tickets',
+  notifications: '/notifications',
+  'global-settings': '/global-settings',
+  'my-account': '/my-account',
+};
+
+function parseAdminTabFromPath(pathname: string): AdminTab {
+  const clean = pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
+  if (!clean || clean === 'login' || clean === 'dashboard' || clean === 'overview') {
+    return 'dashboard';
+  }
+  for (const [tab, route] of Object.entries(ADMIN_TAB_ROUTES)) {
+    if (clean === route.replace(/^\/+/, '').toLowerCase() || clean === tab.toLowerCase()) {
+      return tab as AdminTab;
+    }
+  }
+  return 'dashboard';
+}
+
 interface Toast {
   id: string;
   type: 'success' | 'error' | 'info' | 'warning';
@@ -16,6 +60,8 @@ interface AdminContextType {
   isAuthChecking: boolean;
   setAdminSession: (admin: AdminAuthUser, token: string) => void;
   logoutAdmin: () => void;
+  activeTab: AdminTab;
+  setActiveTab: (tab: AdminTab) => void;
   isDarkMode: boolean;
   toggleDarkMode: () => void;
   toasts: Toast[];
@@ -35,10 +81,46 @@ export const AdminProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     }
   });
   const [isAuthChecking, setIsAuthChecking] = useState<boolean>(true);
+  const [activeTab, setActiveTabState] = useState<AdminTab>(() =>
+    typeof window !== 'undefined' ? parseAdminTabFromPath(window.location.pathname) : 'dashboard'
+  );
   const [isDarkMode, setIsDarkMode] = useState<boolean>(() => {
     return localStorage.getItem('careorbit_admin_dark_mode') === 'true';
   });
   const [toasts, setToasts] = useState<Toast[]>([]);
+
+  const setActiveTab = (tab: AdminTab) => {
+    setActiveTabState(tab);
+    if (typeof window !== 'undefined') {
+      const targetPath = ADMIN_TAB_ROUTES[tab] || '/dashboard';
+      if (window.location.pathname !== targetPath) {
+        window.history.pushState({ tab }, '', targetPath);
+      }
+    }
+  };
+
+  useEffect(() => {
+    const handlePopState = () => {
+      setActiveTabState(parseAdminTabFromPath(window.location.pathname));
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  useEffect(() => {
+    if (isAuthChecking || typeof window === 'undefined') return;
+    if (!adminUser) {
+      if (window.location.pathname !== '/login') {
+        window.history.replaceState(null, '', '/login');
+      }
+    } else {
+      const currentPath = window.location.pathname;
+      if (currentPath === '/' || currentPath === '/login') {
+        const targetPath = ADMIN_TAB_ROUTES[activeTab] || '/dashboard';
+        window.history.replaceState({ tab: activeTab }, '', targetPath);
+      }
+    }
+  }, [adminUser, isAuthChecking, activeTab]);
 
   useEffect(() => {
     const token = localStorage.getItem('careorbit_admin_token');
@@ -108,6 +190,8 @@ export const AdminProvider: React.FC<{ children: ReactNode }> = ({ children }) =
         isAuthChecking,
         setAdminSession,
         logoutAdmin,
+        activeTab,
+        setActiveTab,
         isDarkMode,
         toggleDarkMode,
         toasts,

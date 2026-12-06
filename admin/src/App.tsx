@@ -1,45 +1,51 @@
-import React from 'react';
-import { LogOut, ShieldCheck } from 'lucide-react';
+import React, { useState } from 'react';
 import { AdminProvider, useAdmin } from './context/AdminContext';
+import { AdminSidebar, SIDEBAR_SECTIONS } from './components/layout/AdminSidebar';
+import { AdminHeader } from './components/layout/AdminHeader';
 import { ToastContainer } from './components/common/ToastContainer';
 import { AdminLoginPage } from './pages/AdminLoginPage';
+import { ComingSoonPage } from './pages/ComingSoonPage';
 
 const AdminShell: React.FC = () => {
-  const { adminUser, logoutAdmin } = useAdmin();
+  const { activeTab } = useAdmin();
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+
+  const renderPage = () => {
+    for (const section of SIDEBAR_SECTIONS) {
+      const match = section.items.find(item => item.id === activeTab);
+      if (match) {
+        return (
+          <ComingSoonPage
+            sectionTitle={section.title}
+            pageTitle={match.label}
+            icon={match.icon}
+          />
+        );
+      }
+    }
+    const fallbackSection = SIDEBAR_SECTIONS[0];
+    const fallbackItem = fallbackSection.items[0];
+    return (
+      <ComingSoonPage
+        sectionTitle={fallbackSection.title}
+        pageTitle={fallbackItem.label}
+        icon={fallbackItem.icon}
+      />
+    );
+  };
 
   return (
-    <div className="min-h-screen w-full bg-pearl-50 text-slate-900 dark:bg-charcoal-900 dark:text-slate-100 font-sans flex flex-col">
-      <header className="h-16 px-6 bg-white dark:bg-charcoal-850 border-b border-pearl-200 dark:border-charcoal-700 flex items-center justify-between">
-        <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-rose-600 to-rose-700 text-white flex items-center justify-center">
-            <ShieldCheck size={20} />
-          </div>
-          <div>
-            <div className="text-sm font-black tracking-tight">CareOrbit Super Admin</div>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400">
-              Signed in as {adminUser?.fullName}
-            </div>
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={logoutAdmin}
-          className="flex items-center gap-2 px-3.5 py-2 rounded-xl border border-pearl-200 dark:border-charcoal-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-rose-300 hover:text-rose-600 transition cursor-pointer"
-        >
-          <LogOut size={14} />
-          <span>Sign Out</span>
-        </button>
-      </header>
-
-      <main className="flex-1 flex items-center justify-center p-6">
-        <div className="max-w-md w-full rounded-2xl border border-pearl-200 dark:border-charcoal-700 bg-white dark:bg-charcoal-850 p-8 text-center shadow-xs">
-          <ShieldCheck size={32} className="mx-auto text-rose-600 mb-3" />
-          <h1 className="text-lg font-black tracking-tight">Super Admin Authenticated</h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5">
-            Clean slate ready. Tell me what modules you want to build and every view will be backed by live PostgreSQL data.
-          </p>
-        </div>
-      </main>
+    <div className="flex h-screen w-screen overflow-hidden bg-pearl-50 text-slate-900 transition-colors dark:bg-charcoal-900 dark:text-slate-100 font-sans">
+      <AdminSidebar
+        mobileOpen={mobileSidebarOpen}
+        onCloseMobile={() => setMobileSidebarOpen(false)}
+      />
+      <div className="relative flex h-full min-w-0 flex-1 flex-col overflow-hidden">
+        <AdminHeader onOpenMobileSidebar={() => setMobileSidebarOpen(true)} />
+        <main className="flex-1 overflow-y-auto px-6 py-5">
+          {renderPage()}
+        </main>
+      </div>
       <ToastContainer />
     </div>
   );
