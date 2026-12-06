@@ -116,7 +116,43 @@ export interface AdminSubscriptionPlan {
   annual_price: string | number;
   currency: string;
   panels: string[];
+  max_users?: number | null;
+  max_branches?: number | null;
+  storage_limit_gb?: string | number | null;
+  features?: string[];
+  trial_days?: number;
   status: string;
+  active_subscribers?: number;
+  archived_at?: string | null;
+  created_at?: string;
+}
+
+export type SubscriptionStatus =
+  | 'trial'
+  | 'active'
+  | 'expiring_soon'
+  | 'expired'
+  | 'cancelled'
+  | 'suspended';
+
+export interface AdminSubscription {
+  id: string;
+  organization_id: string;
+  agency_name: string;
+  agency_code?: string;
+  plan_id: string | null;
+  plan_name: string | null;
+  monthly_price?: string | number | null;
+  annual_price?: string | number | null;
+  currency?: string;
+  plan_panels?: string[];
+  status: SubscriptionStatus;
+  effective_status?: SubscriptionStatus;
+  starts_at: string | null;
+  ends_at: string | null;
+  cancelled_at: string | null;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface AdminAgency {

@@ -11,6 +11,7 @@ import { RolePermissionManagementPage } from './pages/RolePermissionManagementPa
 import { BranchOverviewPage } from './pages/BranchOverviewPage';
 import { PanelManagementPage } from './pages/PanelManagementPage';
 import { SalesDemoManagementPage } from './pages/SalesDemoManagementPage';
+import { SubscriptionPlansPage } from './pages/SubscriptionPlansPage';
 
 const AdminShell: React.FC = () => {
   const { activeTab } = useAdmin();
@@ -34,6 +35,9 @@ const AdminShell: React.FC = () => {
     }
     if (activeTab === 'sales-demo-management') {
       return <SalesDemoManagementPage />;
+    }
+    if (activeTab === 'subscription-plans') {
+      return <SubscriptionPlansPage />;
     }
     for (const section of SIDEBAR_SECTIONS) {
       const match = section.items.find(item => item.id === activeTab);

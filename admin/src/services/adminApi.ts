@@ -8,6 +8,7 @@ import {
   AdminInquiryFollowup,
   AdminPlatformRole,
   AdminPlatformUser,
+  AdminSubscription,
   AdminSubscriptionPlan,
   AgencyStatus,
   DashboardDateRange,
@@ -382,5 +383,84 @@ export const adminApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     });
+  },
+
+  // Subscription & Plans
+  async createSubscriptionPlan(payload: {
+    name: string;
+    description: string;
+    monthlyPrice: number;
+    annualPrice: number;
+    currency?: string;
+    panels: string[];
+    maxUsers?: number | null;
+    maxBranches?: number | null;
+    storageLimitGb?: number | null;
+    features: string[];
+    trialDays: number;
+    status: string;
+  }): Promise<{ success: boolean; plan: AdminSubscriptionPlan }> {
+    return adminRequest('/plans', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async updateSubscriptionPlan(
+    id: string,
+    payload: {
+      name: string;
+      description: string;
+      monthlyPrice: number;
+      annualPrice: number;
+      currency?: string;
+      panels: string[];
+      maxUsers?: number | null;
+      maxBranches?: number | null;
+      storageLimitGb?: number | null;
+      features: string[];
+      trialDays: number;
+      status: string;
+    }
+  ): Promise<{ success: boolean; plan: AdminSubscriptionPlan }> {
+    return adminRequest(`/plans/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async updatePlanStatus(
+    id: string,
+    status: 'active' | 'inactive' | 'archived'
+  ): Promise<{ success: boolean; plan: AdminSubscriptionPlan }> {
+    return adminRequest(`/plans/${encodeURIComponent(id)}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    });
+  },
+
+  async getSubscriptions(): Promise<{ success: boolean; subscriptions: AdminSubscription[] }> {
+    return adminRequest('/subscriptions');
+  },
+
+  async updateSubscription(
+    id: string,
+    payload: Partial<{
+      planId: string;
+      status: string;
+      startsAt: string;
+      endsAt: string;
+    }>
+  ): Promise<{ success: boolean; subscription: AdminSubscription }> {
+    return adminRequest(`/subscriptions/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async getAgencySubscriptionHistory(
+    agencyId: string
+  ): Promise<{ success: boolean; history: AdminSubscription[] }> {
+    return adminRequest(`/agencies/${encodeURIComponent(agencyId)}/subscriptions/history`);
   },
 };

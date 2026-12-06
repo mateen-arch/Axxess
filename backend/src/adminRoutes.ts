@@ -818,15 +818,221 @@ adminRouter.post('/inquiries/:id/convert', async (req: Request, res: Response) =
   }
 });
 
-adminRouter.get('/plans',async(_req:Request,res:Response)=>{try{const rows=await pool.query('SELECT * FROM platform_subscription_plans ORDER BY created_at DESC');return res.json({success:true,plans:rows.rows});}catch(error){console.error('Failed to list plans:',error);return res.status(500).json({success:false,error:'Failed to load subscription plans.'});}});
-adminRouter.post('/plans',async(req:Request,res:Response)=>{const name=String(req.body.name||'').trim();if(!name)return res.status(400).json({success:false,error:'Plan name is required.'});try{const result=await pool.query(`INSERT INTO platform_subscription_plans(name,description,monthly_price,annual_price,currency,panels,max_users,max_branches,storage_limit_gb,features,trial_days,status)
-  VALUES($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10::jsonb,$11,$12) RETURNING *`,[name,req.body.description||'',req.body.monthlyPrice||0,req.body.annualPrice||0,req.body.currency||'USD',JSON.stringify(req.body.panels||[]),req.body.maxUsers||null,req.body.maxBranches||null,req.body.storageLimitGb||null,JSON.stringify(req.body.features||[]),req.body.trialDays||0,req.body.status||'active']);return res.status(201).json({success:true,plan:result.rows[0]});}catch(error){console.error('Failed to create plan:',error);return res.status(500).json({success:false,error:'Failed to create subscription plan.'});}});
-adminRouter.put('/plans/:id',async(req:Request,res:Response)=>{try{const result=await pool.query(`UPDATE platform_subscription_plans SET name=$1,description=$2,monthly_price=$3,annual_price=$4,currency=$5,panels=$6::jsonb,max_users=$7,max_branches=$8,storage_limit_gb=$9,features=$10::jsonb,trial_days=$11,status=$12,updated_at=NOW() WHERE id::text=$13 RETURNING *`,[req.body.name,req.body.description||'',req.body.monthlyPrice||0,req.body.annualPrice||0,req.body.currency||'USD',JSON.stringify(req.body.panels||[]),req.body.maxUsers||null,req.body.maxBranches||null,req.body.storageLimitGb||null,JSON.stringify(req.body.features||[]),req.body.trialDays||0,req.body.status||'active',req.params.id]);if(!result.rows[0])return res.status(404).json({success:false,error:'Plan not found.'});return res.json({success:true,plan:result.rows[0]});}catch(error){console.error('Failed to update plan:',error);return res.status(500).json({success:false,error:'Failed to update subscription plan.'});}});
-adminRouter.post('/plans/:id/archive',async(req:Request,res:Response)=>{try{const result=await pool.query("UPDATE platform_subscription_plans SET status='archived',archived_at=NOW(),updated_at=NOW() WHERE id::text=$1 RETURNING *",[req.params.id]);if(!result.rows[0])return res.status(404).json({success:false,error:'Plan not found.'});return res.json({success:true,plan:result.rows[0]});}catch(error){console.error('Failed to archive plan:',error);return res.status(500).json({success:false,error:'Failed to archive plan.'});}});
+adminRouter.get('/plans', async (_req: Request, res: Response) => {
+  try {
+    const rows = await pool.query(`
+      SELECT p.*,
+             COALESCE(sc.cnt, 0)::int AS active_subscribers
+      FROM platform_subscription_plans p
+      LEFT JOIN LATERAL (
+        SELECT COUNT(*)::int AS cnt
+        FROM platform_subscriptions s
+        WHERE s.plan_id = p.id AND s.status IN ('active', 'trial', 'expiring_soon')
+      ) sc ON true
+      ORDER BY p.created_at DESC
+    `);
+    return res.json({ success: true, plans: rows.rows });
+  } catch (error) {
+    console.error('Failed to list plans:', error);
+    return res.status(500).json({ success: false, error: 'Failed to load subscription plans.' });
+  }
+});
 
-adminRouter.get('/subscriptions',async(_req:Request,res:Response)=>{try{const rows=await pool.query(`SELECT s.*,o.name as agency_name,p.name as plan_name,p.monthly_price,p.annual_price FROM platform_subscriptions s JOIN organizations o ON o.id=s.organization_id LEFT JOIN platform_subscription_plans p ON p.id=s.plan_id ORDER BY s.created_at DESC`);return res.json({success:true,subscriptions:rows.rows});}catch(error){console.error('Failed to list subscriptions:',error);return res.status(500).json({success:false,error:'Failed to load subscriptions.'});}});
-adminRouter.post('/agencies/:id/subscriptions',async(req:Request,res:Response)=>{const planId=String(req.body.planId||'');try{const plan=await pool.query("SELECT id FROM platform_subscription_plans WHERE id::text=$1 AND status='active'",[planId]);if(!plan.rows[0])return res.status(404).json({success:false,error:'Active subscription plan not found.'});const result=await pool.query(`INSERT INTO platform_subscriptions(organization_id,plan_id,status,starts_at,ends_at) VALUES($1,$2,$3,$4::date,$5::date) RETURNING *`,[req.params.id,planId,req.body.status||'active',req.body.startsAt||null,req.body.endsAt||null]);if(!result.rows[0])return res.status(404).json({success:false,error:'Agency not found.'});return res.status(201).json({success:true,subscription:result.rows[0]});}catch(error){console.error('Failed to assign subscription:',error);return res.status(500).json({success:false,error:'Failed to assign subscription.'});}});
-adminRouter.patch('/subscriptions/:id',async(req:Request,res:Response)=>{const statuses=new Set(['trial','active','expiring_soon','expired','cancelled','suspended']);try{const result=await pool.query(`UPDATE platform_subscriptions SET plan_id=COALESCE($1::uuid,plan_id),status=COALESCE($2,status),starts_at=COALESCE($3::date,starts_at),ends_at=COALESCE($4::date,ends_at),cancelled_at=CASE WHEN $2='cancelled' THEN NOW() ELSE cancelled_at END,updated_at=NOW() WHERE id::text=$5 RETURNING *`,[req.body.planId||null,statuses.has(req.body.status)?req.body.status:null,req.body.startsAt||null,req.body.endsAt||null,req.params.id]);if(!result.rows[0])return res.status(404).json({success:false,error:'Subscription not found.'});return res.json({success:true,subscription:result.rows[0]});}catch(error){console.error('Failed to update subscription:',error);return res.status(500).json({success:false,error:'Failed to update subscription.'});}});
+adminRouter.post('/plans', async (req: Request, res: Response) => {
+  const name = String(req.body.name || '').trim();
+  if (!name) return res.status(400).json({ success: false, error: 'Plan name is required.' });
+  try {
+    const result = await pool.query(
+      `INSERT INTO platform_subscription_plans(name, description, monthly_price, annual_price, currency, panels, max_users, max_branches, storage_limit_gb, features, trial_days, status)
+       VALUES($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9, $10::jsonb, $11, $12) RETURNING *`,
+      [
+        name,
+        req.body.description || '',
+        Number(req.body.monthlyPrice || 0),
+        Number(req.body.annualPrice || 0),
+        req.body.currency || 'USD',
+        JSON.stringify(req.body.panels || []),
+        req.body.maxUsers ? Number(req.body.maxUsers) : null,
+        req.body.maxBranches ? Number(req.body.maxBranches) : null,
+        req.body.storageLimitGb ? Number(req.body.storageLimitGb) : null,
+        JSON.stringify(req.body.features || []),
+        Number(req.body.trialDays || 0),
+        req.body.status || 'active',
+      ]
+    );
+    await recordAuditLog(req.auth!.fullName, req.auth!.email, 'SUBSCRIPTION_PLAN_CREATED', 'subscriptions', 'plan', String(result.rows[0].id), { name }, req);
+    return res.status(201).json({ success: true, plan: result.rows[0] });
+  } catch (error: any) {
+    if (error?.code === '23505') return res.status(409).json({ success: false, error: 'A plan with that name already exists.' });
+    console.error('Failed to create plan:', error);
+    return res.status(500).json({ success: false, error: 'Failed to create subscription plan.' });
+  }
+});
+
+adminRouter.put('/plans/:id', async (req: Request, res: Response) => {
+  try {
+    const result = await pool.query(
+      `UPDATE platform_subscription_plans
+       SET name=$1, description=$2, monthly_price=$3, annual_price=$4, currency=$5, panels=$6::jsonb,
+           max_users=$7, max_branches=$8, storage_limit_gb=$9, features=$10::jsonb, trial_days=$11, status=$12, updated_at=NOW()
+       WHERE id::text=$13 RETURNING *`,
+      [
+        String(req.body.name || '').trim(),
+        req.body.description || '',
+        Number(req.body.monthlyPrice || 0),
+        Number(req.body.annualPrice || 0),
+        req.body.currency || 'USD',
+        JSON.stringify(req.body.panels || []),
+        req.body.maxUsers ? Number(req.body.maxUsers) : null,
+        req.body.maxBranches ? Number(req.body.maxBranches) : null,
+        req.body.storageLimitGb ? Number(req.body.storageLimitGb) : null,
+        JSON.stringify(req.body.features || []),
+        Number(req.body.trialDays || 0),
+        req.body.status || 'active',
+        req.params.id,
+      ]
+    );
+    if (!result.rows[0]) return res.status(404).json({ success: false, error: 'Plan not found.' });
+    await recordAuditLog(req.auth!.fullName, req.auth!.email, 'SUBSCRIPTION_PLAN_UPDATED', 'subscriptions', 'plan', req.params.id, { name: result.rows[0].name }, req);
+    return res.json({ success: true, plan: result.rows[0] });
+  } catch (error) {
+    console.error('Failed to update plan:', error);
+    return res.status(500).json({ success: false, error: 'Failed to update subscription plan.' });
+  }
+});
+
+adminRouter.patch('/plans/:id/status', async (req: Request, res: Response) => {
+  const status = String(req.body.status || '').toLowerCase();
+  if (!['active', 'inactive', 'archived'].includes(status)) {
+    return res.status(400).json({ success: false, error: 'Invalid plan status.' });
+  }
+  try {
+    const result = await pool.query(
+      `UPDATE platform_subscription_plans
+       SET status = $1,
+           archived_at = CASE WHEN $1 = 'archived' THEN NOW() ELSE NULL END,
+           updated_at = NOW()
+       WHERE id::text = $2
+       RETURNING *`,
+      [status, req.params.id]
+    );
+    if (!result.rows[0]) return res.status(404).json({ success: false, error: 'Plan not found.' });
+    await recordAuditLog(req.auth!.fullName, req.auth!.email, 'SUBSCRIPTION_PLAN_STATUS_UPDATED', 'subscriptions', 'plan', req.params.id, { status }, req);
+    return res.json({ success: true, plan: result.rows[0] });
+  } catch (error) {
+    console.error('Failed to update plan status:', error);
+    return res.status(500).json({ success: false, error: 'Failed to update plan status.' });
+  }
+});
+
+adminRouter.post('/plans/:id/archive', async (req: Request, res: Response) => {
+  try {
+    const result = await pool.query(
+      "UPDATE platform_subscription_plans SET status='archived', archived_at=NOW(), updated_at=NOW() WHERE id::text=$1 RETURNING *",
+      [req.params.id]
+    );
+    if (!result.rows[0]) return res.status(404).json({ success: false, error: 'Plan not found.' });
+    return res.json({ success: true, plan: result.rows[0] });
+  } catch (error) {
+    console.error('Failed to archive plan:', error);
+    return res.status(500).json({ success: false, error: 'Failed to archive plan.' });
+  }
+});
+
+adminRouter.get('/subscriptions', async (_req: Request, res: Response) => {
+  try {
+    const rows = await pool.query(`
+      SELECT s.*,
+             o.name AS agency_name,
+             o.code AS agency_code,
+             p.name AS plan_name,
+             p.monthly_price,
+             p.annual_price,
+             p.currency,
+             p.panels AS plan_panels,
+             CASE
+               WHEN s.status IN ('cancelled', 'suspended', 'expired') THEN s.status
+               WHEN s.ends_at IS NOT NULL AND s.ends_at < CURRENT_DATE THEN 'expired'
+               WHEN s.ends_at IS NOT NULL AND s.ends_at <= CURRENT_DATE + INTERVAL '14 days' THEN 'expiring_soon'
+               ELSE s.status
+             END AS effective_status
+      FROM platform_subscriptions s
+      JOIN organizations o ON o.id = s.organization_id
+      LEFT JOIN platform_subscription_plans p ON p.id = s.plan_id
+      ORDER BY s.created_at DESC
+    `);
+    return res.json({ success: true, subscriptions: rows.rows });
+  } catch (error) {
+    console.error('Failed to list subscriptions:', error);
+    return res.status(500).json({ success: false, error: 'Failed to load subscriptions.' });
+  }
+});
+
+adminRouter.get('/agencies/:id/subscriptions/history', async (req: Request, res: Response) => {
+  try {
+    const rows = await pool.query(
+      `SELECT s.*, p.name AS plan_name, p.monthly_price, p.annual_price, p.currency
+       FROM platform_subscriptions s
+       LEFT JOIN platform_subscription_plans p ON p.id = s.plan_id
+       WHERE s.organization_id::text = $1
+       ORDER BY s.created_at DESC`,
+      [req.params.id]
+    );
+    return res.json({ success: true, history: rows.rows });
+  } catch (error) {
+    console.error('Failed to load subscription history:', error);
+    return res.status(500).json({ success: false, error: 'Failed to load subscription history.' });
+  }
+});
+
+adminRouter.post('/agencies/:id/subscriptions', async (req: Request, res: Response) => {
+  const planId = String(req.body.planId || '');
+  try {
+    const plan = await pool.query("SELECT id, name FROM platform_subscription_plans WHERE id::text=$1 AND status='active'", [planId]);
+    if (!plan.rows[0]) return res.status(404).json({ success: false, error: 'Active subscription plan not found.' });
+    const result = await pool.query(
+      `INSERT INTO platform_subscriptions(organization_id, plan_id, status, starts_at, ends_at)
+       VALUES($1, $2, $3, $4::date, $5::date) RETURNING *`,
+      [req.params.id, planId, req.body.status || 'active', req.body.startsAt || null, req.body.endsAt || null]
+    );
+    if (!result.rows[0]) return res.status(404).json({ success: false, error: 'Agency not found.' });
+    await recordAuditLog(req.auth!.fullName, req.auth!.email, 'SUBSCRIPTION_ASSIGNED', 'subscriptions', 'subscription', String(result.rows[0].id), { plan: plan.rows[0].name }, req, req.params.id);
+    return res.status(201).json({ success: true, subscription: result.rows[0] });
+  } catch (error) {
+    console.error('Failed to assign subscription:', error);
+    return res.status(500).json({ success: false, error: 'Failed to assign subscription.' });
+  }
+});
+
+adminRouter.patch('/subscriptions/:id', async (req: Request, res: Response) => {
+  const statuses = new Set(['trial', 'active', 'expiring_soon', 'expired', 'cancelled', 'suspended']);
+  try {
+    const result = await pool.query(
+      `UPDATE platform_subscriptions
+       SET plan_id = COALESCE($1::uuid, plan_id),
+           status = COALESCE($2, status),
+           starts_at = COALESCE($3::date, starts_at),
+           ends_at = COALESCE($4::date, ends_at),
+           cancelled_at = CASE WHEN $2 = 'cancelled' THEN NOW() ELSE cancelled_at END,
+           updated_at = NOW()
+       WHERE id::text = $5
+       RETURNING *`,
+      [
+        req.body.planId || null,
+        statuses.has(req.body.status) ? req.body.status : null,
+        req.body.startsAt || null,
+        req.body.endsAt || null,
+        req.params.id,
+      ]
+    );
+    if (!result.rows[0]) return res.status(404).json({ success: false, error: 'Subscription not found.' });
+    await recordAuditLog(req.auth!.fullName, req.auth!.email, 'SUBSCRIPTION_UPDATED', 'subscriptions', 'subscription', req.params.id, { status: req.body.status, planId: req.body.planId }, req, String(result.rows[0].organization_id));
+    return res.json({ success: true, subscription: result.rows[0] });
+  } catch (error) {
+    console.error('Failed to update subscription:', error);
+    return res.status(500).json({ success: false, error: 'Failed to update subscription.' });
+  }
+});
 
 adminRouter.get('/payments',async(_req:Request,res:Response)=>{try{const rows=await pool.query(`SELECT pay.*,o.name as agency_name,p.name as plan_name FROM platform_payments pay JOIN organizations o ON o.id=pay.organization_id LEFT JOIN platform_subscriptions s ON s.id=pay.subscription_id LEFT JOIN platform_subscription_plans p ON p.id=s.plan_id ORDER BY pay.created_at DESC`);return res.json({success:true,payments:rows.rows});}catch(error){console.error('Failed to list payments:',error);return res.status(500).json({success:false,error:'Failed to load payments.'});}});
 adminRouter.post('/payments',async(req:Request,res:Response)=>{const transactionId=String(req.body.transactionId||'').trim(),organizationId=String(req.body.organizationId||'');const amount=Number(req.body.amount);if(!transactionId||!organizationId||!Number.isFinite(amount)||amount<0)return res.status(400).json({success:false,error:'Agency, transaction ID, and a valid amount are required.'});try{const result=await pool.query(`INSERT INTO platform_payments(organization_id,subscription_id,transaction_id,amount,currency,status,paid_at,details) VALUES($1,$2::uuid,$3,$4,$5,$6,CASE WHEN $6='paid' THEN COALESCE($7::timestamptz,NOW()) ELSE NULL END,$8::jsonb) RETURNING *`,[organizationId,req.body.subscriptionId||null,transactionId,amount,req.body.currency||'USD',req.body.status||'pending',req.body.paidAt||null,JSON.stringify(req.body.details||{})]);if(!result.rows[0])return res.status(404).json({success:false,error:'Agency not found.'});return res.status(201).json({success:true,payment:result.rows[0]});}catch(error){console.error('Failed to record payment:',error);return res.status(500).json({success:false,error:'Failed to record payment.'});}});
