@@ -885,17 +885,108 @@ adminRouter.post('/agencies', async (req: Request, res: Response) => {
 
 adminRouter.get('/branches', async (req: Request, res: Response) => {
   try {
-    const agencyId = String(req.query.agencyId || '');
+    const [tblRes, orgColRes] = await Promise.all([
+      pool.query(
+        `SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'agency_branches'`
+      ),
+      pool.query(
+        `SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'organizations' AND column_name IN ('city', 'country', 'display_name')`
+      ),
+    ]);
+
+    if (!tblRes.rows.length) {
+      return res.json({ success: true, branches: [] });
+    }
+
+    const orgCols = new Set(orgColRes.rows.map((r: any) => String(r.column_name)));
+    const agencyId = String(req.query.agencyId || '').trim();
     const params: any[] = [];
     let where = '';
-    if (agencyId) { params.push(agencyId); where = 'WHERE b.organization_id::text=$1'; }
-    const rows = await pool.query(`SELECT b.id,b.name as branch_name,o.name as agency_name,b.organization_id,b.code,b.address,b.phone,b.is_active as status,
-      (SELECT full_name FROM users WHERE id=(SELECT u.id FROM users u WHERE u.organization_id=b.organization_id AND LOWER(COALESCE(u.title,'')) LIKE '%branch manager%' ORDER BY u.created_at LIMIT 1)) as branch_manager,
-      (SELECT email FROM users u WHERE u.organization_id=b.organization_id AND LOWER(COALESCE(u.title,'')) LIKE '%branch manager%' ORDER BY u.created_at LIMIT 1) as email,
-      o.city,o.country,(SELECT COUNT(*)::int FROM users u WHERE u.organization_id=b.organization_id AND COALESCE(u.is_super_admin,false)=false) as total_users
-      FROM agency_branches b JOIN organizations o ON o.id=b.organization_id ${where} ORDER BY o.name,b.name`, params);
+    if (agencyId) {
+      params.push(agencyId);
+      where = 'WHERE b.organization_id::text = $1';
+    }
+
+    const agencyNameExpr = orgCols.has('display_name')
+      ? `COALESCE(NULLIF(o.display_name, ''), o.name)`
+      : `o.name`;
+    const cityExpr = orgCols.has('city') ? 'o.city' : 'NULL::text AS city';
+    const countryExpr = orgCols.has('country') ? 'o.country' : 'NULL::text AS country';
+
+    const rows = await pool.query(
+      `SELECT b.id,
+              b.name AS branch_name,
+              ${agencyNameExpr} AS agency_name,
+              o.code AS agency_code,
+              b.organization_id,
+              b.code,
+              b.address,
+              b.phone,
+              b.is_active AS status,
+              b.created_at,
+              b.updated_at,
+              mgr.full_name AS branch_manager,
+              mgr.email AS email,
+              ${cityExpr},
+              ${countryExpr},
+              COALESCE(uc.cnt, 0)::int AS total_users
+       FROM agency_branches b
+       JOIN organizations o ON o.id = b.organization_id
+       LEFT JOIN LATERAL (
+         SELECT u.full_name, u.email
+         FROM users u
+         WHERE u.organization_id = b.organization_id
+           AND LOWER(COALESCE(u.title, '')) LIKE '%branch manager%'
+         ORDER BY u.created_at ASC
+         LIMIT 1
+       ) mgr ON true
+       LEFT JOIN LATERAL (
+         SELECT COUNT(*)::int AS cnt
+         FROM users u
+         WHERE u.organization_id = b.organization_id
+           AND COALESCE(u.is_super_admin, false) = false
+       ) uc ON true
+       ${where}
+       ORDER BY o.name ASC, b.name ASC`,
+      params
+    );
     return res.json({ success: true, branches: rows.rows });
-  } catch (error) { console.error('Failed to list platform branches:', error); return res.status(500).json({ success:false,error:'Failed to load branch overview.' }); }
+  } catch (error: any) {
+    console.error('Failed to list platform branches:', error);
+    return res.status(500).json({
+      success: false,
+      error: `Failed to load branch overview: ${error?.message || 'Database error'}`,
+    });
+  }
+});
+
+adminRouter.get('/branches/:id/users', async (req: Request, res: Response) => {
+  try {
+    const branchRes = await pool.query(
+      `SELECT b.id, b.name, b.code, b.organization_id, o.name AS agency_name
+       FROM agency_branches b
+       JOIN organizations o ON o.id = b.organization_id
+       WHERE b.id::text = $1`,
+      [req.params.id]
+    );
+    if (!branchRes.rows[0]) {
+      return res.status(404).json({ success: false, error: 'Branch not found.' });
+    }
+    const branch = branchRes.rows[0];
+    const usersRes = await pool.query(
+      `SELECT u.id, u.full_name, u.email, u.role, u.title, u.department,
+              u.status, u.is_active, u.mobile_phone, u.created_at
+       FROM users u
+       WHERE u.organization_id = $1
+         AND COALESCE(u.is_super_admin, false) = false
+       ORDER BY u.full_name ASC`,
+      [branch.organization_id]
+    );
+    return res.json({ success: true, branch, users: usersRes.rows });
+  } catch (error: any) {
+    console.error('Failed to load branch users:', error);
+    return res.status(500).json({ success: false, error: 'Failed to load branch users.' });
+  }
 });
 
 adminRouter.patch('/agencies/:id/panels', async (req: Request, res: Response) => {

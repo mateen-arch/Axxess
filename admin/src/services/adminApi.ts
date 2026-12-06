@@ -162,6 +162,19 @@ export const adminApi = {
     return adminRequest(`/branches?agencyId=${encodeURIComponent(id)}`);
   },
 
+  async getAllBranches(agencyId?: string): Promise<{ success: boolean; branches: AdminAgencyBranch[] }> {
+    const query = agencyId ? `?agencyId=${encodeURIComponent(agencyId)}` : '';
+    return adminRequest(`/branches${query}`);
+  },
+
+  async getBranchUsers(branchId: string): Promise<{
+    success: boolean;
+    branch: { id: string; name: string; code: string; organization_id: string; agency_name: string };
+    users: AdminAgencyUser[];
+  }> {
+    return adminRequest(`/branches/${encodeURIComponent(branchId)}/users`);
+  },
+
   async resendAgencyAdminInvitation(id: string): Promise<{ success: boolean; invitationSent: boolean }> {
     return adminRequest(`/agencies/${encodeURIComponent(id)}/admin-invitation/resend`, {
       method: 'POST',

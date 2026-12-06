@@ -8,6 +8,7 @@ import { ComingSoonPage } from './pages/ComingSoonPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { AgencyManagementPage } from './pages/AgencyManagementPage';
 import { RolePermissionManagementPage } from './pages/RolePermissionManagementPage';
+import { BranchOverviewPage } from './pages/BranchOverviewPage';
 
 const AdminShell: React.FC = () => {
   const { activeTab } = useAdmin();
@@ -22,6 +23,9 @@ const AdminShell: React.FC = () => {
     }
     if (activeTab === 'role-permission-management') {
       return <RolePermissionManagementPage />;
+    }
+    if (activeTab === 'branch-overview') {
+      return <BranchOverviewPage />;
     }
     for (const section of SIDEBAR_SECTIONS) {
       const match = section.items.find(item => item.id === activeTab);

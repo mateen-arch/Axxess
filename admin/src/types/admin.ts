@@ -177,6 +177,7 @@ export interface AdminAgencyBranch {
   id: string;
   branch_name: string;
   agency_name: string;
+  agency_code?: string | null;
   organization_id: string;
   code: string;
   address?: string | null;
@@ -187,6 +188,8 @@ export interface AdminAgencyBranch {
   city?: string | null;
   country?: string | null;
   total_users: number;
+  created_at?: string | null;
+  updated_at?: string | null;
 }
 
 export type PlatformPermissionAction = 'view' | 'create' | 'edit' | 'delete' | 'manage';
