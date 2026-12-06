@@ -12,6 +12,8 @@ import { BranchOverviewPage } from './pages/BranchOverviewPage';
 import { PanelManagementPage } from './pages/PanelManagementPage';
 import { SalesDemoManagementPage } from './pages/SalesDemoManagementPage';
 import { SubscriptionPlansPage } from './pages/SubscriptionPlansPage';
+import { PaymentsInvoicesPage } from './pages/PaymentsInvoicesPage';
+import { AnalyticsReportsPage } from './pages/AnalyticsReportsPage';
 
 const AdminShell: React.FC = () => {
   const { activeTab } = useAdmin();
@@ -38,6 +40,12 @@ const AdminShell: React.FC = () => {
     }
     if (activeTab === 'subscription-plans') {
       return <SubscriptionPlansPage />;
+    }
+    if (activeTab === 'payments-invoices') {
+      return <PaymentsInvoicesPage />;
+    }
+    if (activeTab === 'analytics-reports') {
+      return <AnalyticsReportsPage />;
     }
     for (const section of SIDEBAR_SECTIONS) {
       const match = section.items.find(item => item.id === activeTab);

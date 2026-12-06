@@ -357,3 +357,23 @@ export interface AdminDemo {
   notes: string | null;
   created_at: string;
 }
+
+export type PaymentStatus = 'paid' | 'pending' | 'failed' | 'refunded';
+
+export interface AdminPayment {
+  id: string;
+  organization_id: string;
+  agency_name: string;
+  agency_code?: string | null;
+  subscription_id: string | null;
+  plan_name: string | null;
+  subscription_starts_at?: string | null;
+  subscription_ends_at?: string | null;
+  transaction_id: string;
+  amount: string | number;
+  currency: string;
+  status: PaymentStatus;
+  paid_at: string | null;
+  details: Record<string, any> | null;
+  created_at: string;
+}

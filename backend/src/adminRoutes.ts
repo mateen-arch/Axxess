@@ -1034,8 +1034,402 @@ adminRouter.patch('/subscriptions/:id', async (req: Request, res: Response) => {
   }
 });
 
-adminRouter.get('/payments',async(_req:Request,res:Response)=>{try{const rows=await pool.query(`SELECT pay.*,o.name as agency_name,p.name as plan_name FROM platform_payments pay JOIN organizations o ON o.id=pay.organization_id LEFT JOIN platform_subscriptions s ON s.id=pay.subscription_id LEFT JOIN platform_subscription_plans p ON p.id=s.plan_id ORDER BY pay.created_at DESC`);return res.json({success:true,payments:rows.rows});}catch(error){console.error('Failed to list payments:',error);return res.status(500).json({success:false,error:'Failed to load payments.'});}});
-adminRouter.post('/payments',async(req:Request,res:Response)=>{const transactionId=String(req.body.transactionId||'').trim(),organizationId=String(req.body.organizationId||'');const amount=Number(req.body.amount);if(!transactionId||!organizationId||!Number.isFinite(amount)||amount<0)return res.status(400).json({success:false,error:'Agency, transaction ID, and a valid amount are required.'});try{const result=await pool.query(`INSERT INTO platform_payments(organization_id,subscription_id,transaction_id,amount,currency,status,paid_at,details) VALUES($1,$2::uuid,$3,$4,$5,$6,CASE WHEN $6='paid' THEN COALESCE($7::timestamptz,NOW()) ELSE NULL END,$8::jsonb) RETURNING *`,[organizationId,req.body.subscriptionId||null,transactionId,amount,req.body.currency||'USD',req.body.status||'pending',req.body.paidAt||null,JSON.stringify(req.body.details||{})]);if(!result.rows[0])return res.status(404).json({success:false,error:'Agency not found.'});return res.status(201).json({success:true,payment:result.rows[0]});}catch(error){console.error('Failed to record payment:',error);return res.status(500).json({success:false,error:'Failed to record payment.'});}});
+adminRouter.get('/payments', async (req: Request, res: Response) => {
+  try {
+    const search = String(req.query.search || '').trim();
+    const agencyId = String(req.query.agencyId || '').trim();
+    const status = String(req.query.status || '').trim();
+    const startDate = String(req.query.startDate || '').trim();
+    const endDate = String(req.query.endDate || '').trim();
+
+    const params: any[] = [];
+    const where: string[] = [];
+    if (search) {
+      params.push(`%${search}%`);
+      where.push(`(pay.transaction_id ILIKE $${params.length} OR o.name ILIKE $${params.length} OR COALESCE(p.name, '') ILIKE $${params.length})`);
+    }
+    if (agencyId && agencyId !== 'all') {
+      params.push(agencyId);
+      where.push(`pay.organization_id::text = $${params.length}`);
+    }
+    if (status && status !== 'all') {
+      params.push(status);
+      where.push(`pay.status = $${params.length}`);
+    }
+    if (startDate && Number.isFinite(Date.parse(startDate))) {
+      params.push(startDate);
+      where.push(`COALESCE(pay.paid_at, pay.created_at)::date >= $${params.length}::date`);
+    }
+    if (endDate && Number.isFinite(Date.parse(endDate))) {
+      params.push(endDate);
+      where.push(`COALESCE(pay.paid_at, pay.created_at)::date <= $${params.length}::date`);
+    }
+
+    const rows = await pool.query(
+      `SELECT pay.*,
+              o.name AS agency_name,
+              o.code AS agency_code,
+              p.name AS plan_name,
+              s.starts_at AS subscription_starts_at,
+              s.ends_at AS subscription_ends_at
+       FROM platform_payments pay
+       JOIN organizations o ON o.id = pay.organization_id
+       LEFT JOIN platform_subscriptions s ON s.id = pay.subscription_id
+       LEFT JOIN platform_subscription_plans p ON p.id = s.plan_id
+       ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
+       ORDER BY COALESCE(pay.paid_at, pay.created_at) DESC`,
+      params
+    );
+    return res.json({ success: true, payments: rows.rows });
+  } catch (error) {
+    console.error('Failed to list payments:', error);
+    return res.status(500).json({ success: false, error: 'Failed to load payments.' });
+  }
+});
+
+adminRouter.get('/agencies/:id/payments', async (req: Request, res: Response) => {
+  try {
+    const rows = await pool.query(
+      `SELECT pay.*, o.name AS agency_name, p.name AS plan_name
+       FROM platform_payments pay
+       JOIN organizations o ON o.id = pay.organization_id
+       LEFT JOIN platform_subscriptions s ON s.id = pay.subscription_id
+       LEFT JOIN platform_subscription_plans p ON p.id = s.plan_id
+       WHERE pay.organization_id::text = $1
+       ORDER BY COALESCE(pay.paid_at, pay.created_at) DESC`,
+      [req.params.id]
+    );
+    return res.json({ success: true, payments: rows.rows });
+  } catch (error) {
+    console.error('Failed to load agency payment history:', error);
+    return res.status(500).json({ success: false, error: 'Failed to load payment history.' });
+  }
+});
+
+adminRouter.post('/payments', async (req: Request, res: Response) => {
+  const transactionId = String(req.body.transactionId || '').trim();
+  const organizationId = String(req.body.organizationId || '').trim();
+  const amount = Number(req.body.amount);
+  const validStatuses = new Set(['paid', 'pending', 'failed', 'refunded']);
+  const status = validStatuses.has(req.body.status) ? String(req.body.status) : 'pending';
+
+  if (!transactionId || !organizationId || !Number.isFinite(amount) || amount < 0) {
+    return res.status(400).json({
+      success: false,
+      error: 'Agency, transaction ID, and a valid amount are required.',
+    });
+  }
+  try {
+    const details = {
+      ...(req.body.details && typeof req.body.details === 'object' ? req.body.details : {}),
+      invoiceNumber:
+        req.body.details?.invoiceNumber ||
+        `INV-${new Date().getFullYear()}-${transactionId.slice(-6).toUpperCase()}`,
+    };
+    const result = await pool.query(
+      `INSERT INTO platform_payments(organization_id, subscription_id, transaction_id, amount, currency, status, paid_at, details)
+       VALUES($1, $2::uuid, $3, $4, $5, $6, CASE WHEN $6 = 'paid' THEN COALESCE($7::timestamptz, NOW()) ELSE NULL END, $8::jsonb)
+       RETURNING *`,
+      [
+        organizationId,
+        req.body.subscriptionId || null,
+        transactionId,
+        amount,
+        req.body.currency || 'USD',
+        status,
+        req.body.paidAt || null,
+        JSON.stringify(details),
+      ]
+    );
+    if (!result.rows[0]) return res.status(404).json({ success: false, error: 'Agency not found.' });
+    await recordAuditLog(req.auth!.fullName, req.auth!.email, 'PAYMENT_RECORDED', 'payments', 'payment', String(result.rows[0].id), { transactionId, amount, status }, req, organizationId);
+    return res.status(201).json({ success: true, payment: result.rows[0] });
+  } catch (error: any) {
+    if (error?.code === '23505') return res.status(409).json({ success: false, error: 'A payment with that Transaction ID already exists.' });
+    console.error('Failed to record payment:', error);
+    return res.status(500).json({ success: false, error: 'Failed to record payment.' });
+  }
+});
+
+adminRouter.patch('/payments/:id/status', async (req: Request, res: Response) => {
+  const validStatuses = new Set(['paid', 'pending', 'failed', 'refunded']);
+  const status = String(req.body.status || '').toLowerCase();
+  if (!validStatuses.has(status)) {
+    return res.status(400).json({ success: false, error: 'Invalid payment status.' });
+  }
+  try {
+    const result = await pool.query(
+      `UPDATE platform_payments
+       SET status = $1,
+           paid_at = CASE WHEN $1 = 'paid' THEN COALESCE(paid_at, NOW()) ELSE paid_at END,
+           details = COALESCE(details, '{}'::jsonb) || $2::jsonb
+       WHERE id::text = $3
+       RETURNING *`,
+      [status, JSON.stringify(req.body.details || {}), req.params.id]
+    );
+    if (!result.rows[0]) return res.status(404).json({ success: false, error: 'Payment not found.' });
+    await recordAuditLog(req.auth!.fullName, req.auth!.email, 'PAYMENT_STATUS_UPDATED', 'payments', 'payment', req.params.id, { status }, req, String(result.rows[0].organization_id));
+    return res.json({ success: true, payment: result.rows[0] });
+  } catch (error) {
+    console.error('Failed to update payment status:', error);
+    return res.status(500).json({ success: false, error: 'Failed to update payment status.' });
+  }
+});
+
+adminRouter.get('/analytics/reports', async (req: Request, res: Response) => {
+  try {
+    const startDate = String(req.query.startDate || '').trim();
+    const endDate = String(req.query.endDate || '').trim();
+    const agencyId = String(req.query.agencyId || '').trim();
+    const planId = String(req.query.planId || '').trim();
+
+    const hasStart = Boolean(startDate && Number.isFinite(Date.parse(startDate)));
+    const hasEnd = Boolean(endDate && Number.isFinite(Date.parse(endDate)));
+    const hasAgency = Boolean(agencyId && agencyId !== 'all');
+    const hasPlan = Boolean(planId && planId !== 'all');
+
+    const orgWhere: string[] = [];
+    const orgParams: any[] = [];
+    if (hasAgency) {
+      orgParams.push(agencyId);
+      orgWhere.push(`o.id::text = $${orgParams.length}`);
+    }
+    if (hasStart) {
+      orgParams.push(startDate);
+      orgWhere.push(`o.created_at::date >= $${orgParams.length}::date`);
+    }
+    if (hasEnd) {
+      orgParams.push(endDate);
+      orgWhere.push(`o.created_at::date <= $${orgParams.length}::date`);
+    }
+
+    const subWhere: string[] = [];
+    const subParams: any[] = [];
+    if (hasAgency) {
+      subParams.push(agencyId);
+      subWhere.push(`s.organization_id::text = $${subParams.length}`);
+    }
+    if (hasPlan) {
+      subParams.push(planId);
+      subWhere.push(`s.plan_id::text = $${subParams.length}`);
+    }
+    if (hasStart) {
+      subParams.push(startDate);
+      subWhere.push(`s.created_at::date >= $${subParams.length}::date`);
+    }
+    if (hasEnd) {
+      subParams.push(endDate);
+      subWhere.push(`s.created_at::date <= $${subParams.length}::date`);
+    }
+
+    const payWhere: string[] = [];
+    const payParams: any[] = [];
+    if (hasAgency) {
+      payParams.push(agencyId);
+      payWhere.push(`pay.organization_id::text = $${payParams.length}`);
+    }
+    if (hasPlan) {
+      payParams.push(planId);
+      payWhere.push(`s.plan_id::text = $${payParams.length}`);
+    }
+    if (hasStart) {
+      payParams.push(startDate);
+      payWhere.push(`COALESCE(pay.paid_at, pay.created_at)::date >= $${payParams.length}::date`);
+    }
+    if (hasEnd) {
+      payParams.push(endDate);
+      payWhere.push(`COALESCE(pay.paid_at, pay.created_at)::date <= $${payParams.length}::date`);
+    }
+
+    const inqWhere: string[] = [];
+    const inqParams: any[] = [];
+    if (hasStart) {
+      inqParams.push(startDate);
+      inqWhere.push(`i.created_at::date >= $${inqParams.length}::date`);
+    }
+    if (hasEnd) {
+      inqParams.push(endDate);
+      inqWhere.push(`i.created_at::date <= $${inqParams.length}::date`);
+    }
+
+    const userWhere: string[] = [`COALESCE(u.is_super_admin, false) = false`];
+    const userParams: any[] = [];
+    if (hasAgency) {
+      userParams.push(agencyId);
+      userWhere.push(`u.organization_id::text = $${userParams.length}`);
+    }
+    if (hasStart) {
+      userParams.push(startDate);
+      userWhere.push(`u.created_at::date >= $${userParams.length}::date`);
+    }
+    if (hasEnd) {
+      userParams.push(endDate);
+      userWhere.push(`u.created_at::date <= $${userParams.length}::date`);
+    }
+
+    const [
+      agencyRegRes,
+      agencyStatusRes,
+      userGrowthRes,
+      subReportRes,
+      monthlyRevRes,
+      planWiseRes,
+      subExpiryRes,
+      panelUsageRes,
+      paymentReportRes,
+      inquiryReportRes,
+      salesPerfRes,
+    ] = await Promise.all([
+      pool.query(
+        `SELECT o.id, o.name, o.code, o.is_active, o.created_at
+         FROM organizations o
+         ${orgWhere.length ? `WHERE ${orgWhere.join(' AND ')}` : ''}
+         ORDER BY o.created_at DESC`,
+        orgParams
+      ),
+      pool.query(
+        `SELECT CASE WHEN o.is_active THEN 'active' ELSE 'inactive' END AS status, COUNT(*)::int AS count
+         FROM organizations o
+         ${hasAgency ? 'WHERE o.id::text = $1' : ''}
+         GROUP BY 1`,
+        hasAgency ? [agencyId] : []
+      ),
+      pool.query(
+        `SELECT TO_CHAR(DATE_TRUNC('month', u.created_at), 'YYYY-MM') AS month,
+                COUNT(*)::int AS new_users,
+                COUNT(*) FILTER (WHERE u.is_active = true)::int AS active_users
+         FROM users u
+         WHERE ${userWhere.join(' AND ')}
+         GROUP BY 1
+         ORDER BY 1 DESC
+         LIMIT 12`,
+        userParams
+      ),
+      pool.query(
+        `SELECT s.id, o.name AS agency_name, p.name AS plan_name, s.status, s.starts_at, s.ends_at, s.created_at
+         FROM platform_subscriptions s
+         JOIN organizations o ON o.id = s.organization_id
+         LEFT JOIN platform_subscription_plans p ON p.id = s.plan_id
+         ${subWhere.length ? `WHERE ${subWhere.join(' AND ')}` : ''}
+         ORDER BY s.created_at DESC`,
+        subParams
+      ),
+      pool.query(
+        `SELECT TO_CHAR(DATE_TRUNC('month', COALESCE(pay.paid_at, pay.created_at)), 'YYYY-MM') AS month,
+                COALESCE(SUM(pay.amount) FILTER (WHERE pay.status = 'paid'), 0)::numeric(12,2) AS revenue,
+                COUNT(*)::int AS transactions_count
+         FROM platform_payments pay
+         LEFT JOIN platform_subscriptions s ON s.id = pay.subscription_id
+         ${payWhere.length ? `WHERE ${payWhere.join(' AND ')}` : ''}
+         GROUP BY 1
+         ORDER BY 1 DESC
+         LIMIT 12`,
+        payParams
+      ),
+      pool.query(
+        `SELECT p.id, p.name AS plan_name, p.monthly_price, p.annual_price, p.status AS plan_status,
+                COUNT(s.id) FILTER (WHERE s.status = 'active')::int AS active_count,
+                COUNT(s.id) FILTER (WHERE s.status = 'trial')::int AS trial_count,
+                COUNT(s.id)::int AS total_count
+         FROM platform_subscription_plans p
+         LEFT JOIN platform_subscriptions s ON s.plan_id = p.id
+         ${hasPlan ? 'WHERE p.id::text = $1' : ''}
+         GROUP BY p.id
+         ORDER BY total_count DESC, p.name ASC`,
+        hasPlan ? [planId] : []
+      ),
+      pool.query(
+        `SELECT s.id, o.name AS agency_name, p.name AS plan_name, s.status, s.ends_at
+         FROM platform_subscriptions s
+         JOIN organizations o ON o.id = s.organization_id
+         LEFT JOIN platform_subscription_plans p ON p.id = s.plan_id
+         WHERE s.ends_at IS NOT NULL
+           AND s.ends_at <= CURRENT_DATE + INTERVAL '30 days'
+           ${hasAgency ? 'AND s.organization_id::text = $1' : ''}
+         ORDER BY s.ends_at ASC`,
+        hasAgency ? [agencyId] : []
+      ),
+      pool.query(
+        `SELECT o.id, o.name AS agency_name, o.code, o.is_active,
+                COALESCE(o.panel_access, '["central","home_health"]'::jsonb) AS panel_access,
+                (SELECT COUNT(*)::int FROM users u WHERE u.organization_id = o.id AND u.is_active = true AND COALESCE(u.is_super_admin, false) = false) AS active_users
+         FROM organizations o
+         ${hasAgency ? 'WHERE o.id::text = $1' : ''}
+         ORDER BY o.name ASC`,
+        hasAgency ? [agencyId] : []
+      ),
+      pool.query(
+        `SELECT pay.id, pay.transaction_id, o.name AS agency_name, p.name AS plan_name,
+                pay.amount, pay.currency, pay.status, COALESCE(pay.paid_at, pay.created_at) AS payment_date
+         FROM platform_payments pay
+         JOIN organizations o ON o.id = pay.organization_id
+         LEFT JOIN platform_subscriptions s ON s.id = pay.subscription_id
+         LEFT JOIN platform_subscription_plans p ON p.id = s.plan_id
+         ${payWhere.length ? `WHERE ${payWhere.join(' AND ')}` : ''}
+         ORDER BY payment_date DESC`,
+        payParams
+      ),
+      pool.query(
+        `SELECT i.id, i.first_name, i.last_name, i.company_name, i.email, i.country, i.state, i.status, i.created_at
+         FROM platform_inquiries i
+         ${inqWhere.length ? `WHERE ${inqWhere.join(' AND ')}` : ''}
+         ORDER BY i.created_at DESC`,
+        inqParams
+      ),
+      pool.query(
+        `SELECT COALESCE(u.full_name, 'Unassigned') AS executive_name,
+                COUNT(i.id)::int AS assigned_inquiries,
+                COUNT(i.id) FILTER (WHERE i.status = 'demo_scheduled')::int AS demos_scheduled,
+                COUNT(i.id) FILTER (WHERE i.status = 'demo_completed')::int AS demos_completed,
+                COUNT(i.id) FILTER (WHERE i.status = 'converted')::int AS converted_count,
+                COUNT(i.id) FILTER (WHERE i.status = 'lost')::int AS lost_count
+         FROM platform_inquiries i
+         LEFT JOIN users u ON u.id = i.assigned_to
+         ${inqWhere.length ? `WHERE ${inqWhere.join(' AND ')}` : ''}
+         GROUP BY 1
+         ORDER BY converted_count DESC, assigned_inquiries DESC`,
+        inqParams
+      ),
+    ]);
+
+    const inqRows = inquiryReportRes.rows;
+    const totalInq = inqRows.length;
+    const convertedInq = inqRows.filter((r: any) => r.status === 'converted').length;
+    const demoConversion = {
+      total_inquiries: totalInq,
+      new_inquiries: inqRows.filter((r: any) => r.status === 'new').length,
+      demos_scheduled: inqRows.filter((r: any) => r.status === 'demo_scheduled').length,
+      demos_completed: inqRows.filter((r: any) => r.status === 'demo_completed').length,
+      converted: convertedInq,
+      lost: inqRows.filter((r: any) => r.status === 'lost').length,
+      conversion_rate: totalInq > 0 ? Math.round((convertedInq / totalInq) * 1000) / 10 : 0,
+    };
+
+    return res.json({
+      success: true,
+      reports: {
+        agencyRegistration: agencyRegRes.rows,
+        agencyStatusBreakdown: agencyStatusRes.rows,
+        userGrowth: userGrowthRes.rows,
+        subscriptions: subReportRes.rows,
+        monthlyRevenue: monthlyRevRes.rows,
+        planWiseSubscriptions: planWiseRes.rows,
+        subscriptionExpiry: subExpiryRes.rows,
+        panelUsage: panelUsageRes.rows,
+        payments: paymentReportRes.rows,
+        websiteInquiries: inqRows,
+        demoConversion,
+        salesPerformance: salesPerfRes.rows,
+      },
+    });
+  } catch (error: any) {
+    console.error('Failed to generate analytics reports:', error);
+    return res.status(500).json({
+      success: false,
+      error: `Failed to generate analytics reports: ${error?.message || 'Database error'}`,
+    });
+  }
+});
 
 adminRouter.get('/notifications',async(_req:Request,res:Response)=>{try{const rows=await pool.query('SELECT * FROM platform_notifications WHERE is_deleted=false ORDER BY created_at DESC LIMIT 500');return res.json({success:true,notifications:rows.rows});}catch(error){console.error('Failed to list notifications:',error);return res.status(500).json({success:false,error:'Failed to load notifications.'});}});
 adminRouter.patch('/notifications/:id',async(req:Request,res:Response)=>{try{const result=await pool.query('UPDATE platform_notifications SET is_read=COALESCE($1,is_read),is_deleted=COALESCE($2,is_deleted) WHERE id::text=$3 RETURNING *',[typeof req.body.isRead==='boolean'?req.body.isRead:null,typeof req.body.isDeleted==='boolean'?req.body.isDeleted:null,req.params.id]);if(!result.rows[0])return res.status(404).json({success:false,error:'Notification not found.'});return res.json({success:true,notification:result.rows[0]});}catch(error){console.error('Failed to update notification:',error);return res.status(500).json({success:false,error:'Failed to update notification.'});}});

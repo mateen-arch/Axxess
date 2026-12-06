@@ -6,6 +6,7 @@ import {
   AdminDemo,
   AdminInquiry,
   AdminInquiryFollowup,
+  AdminPayment,
   AdminPlatformRole,
   AdminPlatformUser,
   AdminSubscription,
@@ -462,5 +463,69 @@ export const adminApi = {
     agencyId: string
   ): Promise<{ success: boolean; history: AdminSubscription[] }> {
     return adminRequest(`/agencies/${encodeURIComponent(agencyId)}/subscriptions/history`);
+  },
+
+  // Payments & Invoices
+  async getPayments(params?: {
+    search?: string;
+    agencyId?: string;
+    status?: string;
+    startDate?: string;
+    endDate?: string;
+  }): Promise<{ success: boolean; payments: AdminPayment[] }> {
+    const qs = new URLSearchParams();
+    if (params?.search) qs.set('search', params.search);
+    if (params?.agencyId && params.agencyId !== 'all') qs.set('agencyId', params.agencyId);
+    if (params?.status && params.status !== 'all') qs.set('status', params.status);
+    if (params?.startDate) qs.set('startDate', params.startDate);
+    if (params?.endDate) qs.set('endDate', params.endDate);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return adminRequest(`/payments${suffix}`);
+  },
+
+  async getAgencyPaymentHistory(agencyId: string): Promise<{ success: boolean; payments: AdminPayment[] }> {
+    return adminRequest(`/agencies/${encodeURIComponent(agencyId)}/payments`);
+  },
+
+  async recordPayment(payload: {
+    organizationId: string;
+    subscriptionId?: string;
+    transactionId: string;
+    amount: number;
+    currency?: string;
+    status?: string;
+    details?: Record<string, any>;
+  }): Promise<{ success: boolean; payment: AdminPayment }> {
+    return adminRequest('/payments', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async updatePaymentStatus(
+    id: string,
+    status: string,
+    details?: Record<string, any>
+  ): Promise<{ success: boolean; payment: AdminPayment }> {
+    return adminRequest(`/payments/${encodeURIComponent(id)}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status, details }),
+    });
+  },
+
+  // Analytics & Reports
+  async getAnalyticsReports(params?: {
+    startDate?: string;
+    endDate?: string;
+    agencyId?: string;
+    planId?: string;
+  }): Promise<{ success: boolean; reports: any }> {
+    const qs = new URLSearchParams();
+    if (params?.startDate) qs.set('startDate', params.startDate);
+    if (params?.endDate) qs.set('endDate', params.endDate);
+    if (params?.agencyId && params.agencyId !== 'all') qs.set('agencyId', params.agencyId);
+    if (params?.planId && params.planId !== 'all') qs.set('planId', params.planId);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return adminRequest(`/analytics/reports${suffix}`);
   },
 };
