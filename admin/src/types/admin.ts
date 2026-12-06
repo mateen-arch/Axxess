@@ -377,3 +377,39 @@ export interface AdminPayment {
   details: Record<string, any> | null;
   created_at: string;
 }
+
+export type TicketStatus = 'open' | 'in_progress' | 'waiting_for_response' | 'resolved' | 'closed';
+export type TicketPriority = 'low' | 'normal' | 'high' | 'urgent';
+
+export interface AdminSupportTicket {
+  id: string;
+  organization_id: string;
+  agency_name: string;
+  created_by: string | null;
+  subject: string;
+  category: string;
+  priority: TicketPriority;
+  status: TicketStatus;
+  description?: string;
+  resolution?: string | null;
+  attachments?: Array<{ name: string; url: string }> | null;
+  assigned_to: string | null;
+  assigned_support_member: string | null;
+  reply_count?: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AdminSupportReply {
+  id: string;
+  author_name: string;
+  body: string;
+  internal: boolean;
+  created_at: string;
+}
+
+export interface AdminSupportAssignee {
+  id: string;
+  full_name: string;
+  email: string;
+}

@@ -11,6 +11,9 @@ import {
   AdminPlatformUser,
   AdminSubscription,
   AdminSubscriptionPlan,
+  AdminSupportAssignee,
+  AdminSupportReply,
+  AdminSupportTicket,
   AgencyStatus,
   DashboardDateRange,
   DashboardResponseData,
@@ -527,5 +530,48 @@ export const adminApi = {
     if (params?.planId && params.planId !== 'all') qs.set('planId', params.planId);
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
     return adminRequest(`/analytics/reports${suffix}`);
+  },
+
+  // Support Tickets
+  async getSupportTickets(params?: {
+    search?: string;
+    status?: string;
+    agencyId?: string;
+  }): Promise<{ success: boolean; tickets: AdminSupportTicket[] }> {
+    const qs = new URLSearchParams();
+    if (params?.search) qs.set('search', params.search);
+    if (params?.status && params.status !== 'all') qs.set('status', params.status);
+    if (params?.agencyId && params.agencyId !== 'all') qs.set('agencyId', params.agencyId);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return adminRequest(`/support-tickets${suffix}`);
+  },
+
+  async getSupportAssignees(): Promise<{ success: boolean; assignees: AdminSupportAssignee[] }> {
+    return adminRequest('/support-tickets/assignees');
+  },
+
+  async getSupportTicketDetail(id: string): Promise<{
+    success: boolean;
+    ticket: AdminSupportTicket;
+    replies: AdminSupportReply[];
+  }> {
+    return adminRequest(`/support-tickets/${encodeURIComponent(id)}`);
+  },
+
+  async updateSupportTicket(
+    id: string,
+    payload: Partial<{
+      status: string;
+      priority: string;
+      assignedTo: string | null;
+      resolution: string;
+      reply: string;
+      internalNote: string;
+    }>
+  ): Promise<{ success: boolean; ticket: AdminSupportTicket }> {
+    return adminRequest(`/support-tickets/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
   },
 };
