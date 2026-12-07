@@ -296,6 +296,33 @@ textarea:focus-visible {
 }
 
 @media print {
+  body:has(.orders-print-mode) #root * {
+    visibility: hidden !important;
+  }
+  body:has(.orders-print-mode) .orders-print-mode .order-print-document,
+  body:has(.orders-print-mode) .orders-print-mode .order-print-document * {
+    visibility: visible !important;
+  }
+  body:has(.orders-print-mode) .orders-print-mode .order-print-document {
+    display: block !important;
+    position: absolute !important;
+    inset: 0 auto auto 0 !important;
+    width: 100% !important;
+  }
+  .order-print-sheet {
+    padding: 12mm;
+    min-height: 250mm;
+    page-break-after: always;
+    break-after: page;
+    font: 11pt/1.5 Arial, sans-serif;
+  }
+  .order-print-header { display: flex; justify-content: space-between; border-bottom: 2px solid #be123c; padding-bottom: 10pt; }
+  .order-print-sheet h1 { margin: 18pt 0; font-size: 18pt; }
+  .order-print-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8pt 18pt; }
+  .order-print-grid p { margin: 0; border-bottom: 1px solid #cbd5e1; padding: 5pt 0; }
+  .order-print-grid b, .order-print-notes h2 { display: block; font-size: 9pt; text-transform: uppercase; color: #475569 !important; }
+  .order-print-notes { margin-top: 20pt; min-height: 70pt; border: 1px solid #94a3b8; padding: 10pt; }
+  .order-print-signatures { display: flex; justify-content: space-between; margin-top: 45pt; }
   /* 1. Page margin and clean orientation setup */
   @page {
     size: letter portrait;

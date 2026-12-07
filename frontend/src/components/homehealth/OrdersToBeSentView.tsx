@@ -32,6 +32,7 @@ interface OrderToBeSentItem {
   deliveryMethod: string;
   orderDate: string;
   notes: string;
+  orderContent: string;
   status: 'Active' | 'Discharged' | 'Non-Admission';
 }
 
@@ -45,6 +46,11 @@ export const OrdersToBeSentView: React.FC<OrdersToBeSentViewProps> = ({
   useEffect(() => {
     void refreshDashboardData();
   }, [refreshDashboardData]);
+  useEffect(() => {
+    const clearPrintSelection = () => setPrintOrderIds(null);
+    window.addEventListener('afterprint', clearPrintSelection);
+    return () => window.removeEventListener('afterprint', clearPrintSelection);
+  }, []);
 
   const [selectedBranch, setSelectedBranch] = useState('All');
   const [filterBy, setFilterBy] = useState('All');
@@ -55,6 +61,7 @@ export const OrdersToBeSentView: React.FC<OrdersToBeSentViewProps> = ({
   const [statusNonAdmission, setStatusNonAdmission] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedOrderIds, setSelectedOrderIds] = useState<Set<string>>(new Set());
+  const [printOrderIds, setPrintOrderIds] = useState<string[] | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const showToast = (msg: string) => {
@@ -92,6 +99,7 @@ export const OrdersToBeSentView: React.FC<OrdersToBeSentViewProps> = ({
         deliveryMethod: order.sendTo || 'Fax',
         orderDate: String(order.date || '').slice(0, 10),
         notes: order.summaryTitle || '',
+        orderContent: order.orderContent || '',
         status: pat?.status === 'discharged' ? 'Discharged' : 'Active',
       };
     });
@@ -132,10 +140,8 @@ export const OrdersToBeSentView: React.FC<OrdersToBeSentViewProps> = ({
       showToast('Please select at least one order to bulk print.');
       return;
     }
-    showToast(`Generating bulk print PDF for ${selectedOrderIds.size} order(s)...`);
-    setTimeout(() => {
-      window.print();
-    }, 500);
+    setPrintOrderIds(Array.from(selectedOrderIds));
+    requestAnimationFrame(() => window.print());
   };
 
   const handleExportToExcel = () => {
@@ -173,7 +179,22 @@ export const OrdersToBeSentView: React.FC<OrdersToBeSentViewProps> = ({
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-pearl-100 font-sans text-slate-900 transition-colors dark:bg-charcoal-900 dark:text-slate-100">
+    <div className={`flex h-full min-h-0 flex-col bg-pearl-100 font-sans text-slate-900 transition-colors dark:bg-charcoal-900 dark:text-slate-100 ${printOrderIds ? 'orders-print-mode' : ''}`}>
+      <section className="print-only order-print-document">
+        {liveOrders.filter((order) => printOrderIds?.includes(order.id)).map((order) => (
+          <article key={order.id} className="order-print-sheet">
+            <header className="order-print-header"><strong>{organization.name || 'Home Health Agency'}</strong><span>Physician Order</span></header>
+            <h1>{order.orderType}</h1>
+            <div className="order-print-grid">
+              <p><b>Patient</b>{order.patientName}</p><p><b>Order number</b>{order.orderNumber}</p>
+              <p><b>Branch</b>{order.branch}</p><p><b>Order date</b>{order.orderDate || '—'}</p>
+              <p><b>Attending physician</b>{order.physicianName || '—'}</p><p><b>Delivery method</b>{order.deliveryMethod}</p>
+            </div>
+            <section className="order-print-notes"><h2>Order details</h2><p>{order.orderContent || order.notes || 'No additional order details provided.'}</p>{order.orderContent && order.notes && <p><b>Summary</b>{order.notes}</p>}</section>
+            <footer className="order-print-signatures"><span>Ordering clinician: {order.physicianName || '______________________________'}<br />Physician signature: ______________________________</span><span>Date: ______________</span></footer>
+          </article>
+        ))}
+      </section>
       {/* Toast Notification */}
       {toastMessage && (
         <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-600 px-4 py-3 text-xs font-semibold text-white shadow-xl animate-in fade-in slide-in-from-bottom-2">
@@ -474,8 +495,8 @@ export const OrdersToBeSentView: React.FC<OrdersToBeSentViewProps> = ({
                             type="button"
                             title="Print Order"
                             onClick={() => {
-                              showToast(`Printing order #${ord.orderNumber}...`);
-                              setTimeout(() => window.print(), 400);
+                              setPrintOrderIds([ord.id]);
+                              requestAnimationFrame(() => window.print());
                             }}
                             className="text-slate-500 hover:text-rose-700 p-1 rounded hover:bg-pearl-100 dark:hover:bg-charcoal-700 cursor-pointer"
                           >
