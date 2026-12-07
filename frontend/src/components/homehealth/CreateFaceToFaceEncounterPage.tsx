@@ -60,6 +60,7 @@ export const CreateFaceToFaceEncounterPage: React.FC<CreateFaceToFaceEncounterPa
   // UI & Feedback State
   const [showErrors, setShowErrors] = useState<boolean>(false);
   const [isSuccess, setIsSuccess] = useState<boolean>(false);
+  const [saveError, setSaveError] = useState<string>('');
   const [physicianSearchQuery, setPhysicianSearchQuery] = useState<string>('');
   const [showPhysicianDropdown, setShowPhysicianDropdown] = useState<boolean>(false);
   const [agencyPhysicians, setAgencyPhysicians] = useState<PhysicianOption[]>([]);
@@ -169,18 +170,28 @@ export const CreateFaceToFaceEncounterPage: React.FC<CreateFaceToFaceEncounterPa
     };
 
     try {
+      setSaveError('');
       await addFaceToFaceEncounter(newEncounter);
-    } catch (error) {
+    } catch (error: any) {
       console.error('Failed to save face-to-face encounter:', error);
+      setSaveError(error?.message || 'Failed to add Face-to-Face Encounter.');
       setShowErrors(true);
       return;
     }
-    setIsSuccess(true);
 
-    setTimeout(() => {
-      onEncounterCreated?.();
-      onBack();
-    }, 1200);
+    // Reset all fields cleanly
+    setPatientStatus('All');
+    setPatientId('');
+    setEpisodeAssociated('');
+    setPhysician('');
+    setPhysicianSearchQuery('');
+    setRequestDate(new Date().toISOString().split('T')[0]);
+    setCertifyingType('POC Certifying Physician');
+    setShowErrors(false);
+
+    setIsSuccess(true);
+    onEncounterCreated?.();
+    setTimeout(() => setIsSuccess(false), 4500);
   };
 
   return (
@@ -239,9 +250,20 @@ export const CreateFaceToFaceEncounterPage: React.FC<CreateFaceToFaceEncounterPa
 
       {/* Success Notification */}
       {isSuccess && (
-        <div className="flex items-center gap-2 border-b border-emerald-200 bg-emerald-50 px-6 py-2.5 text-xs font-bold text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-200">
-          <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
-          <span>Face-to-Face Encounter request generated and submitted to {physician}! Returning...</span>
+        <>
+          <div className="flex items-center gap-2 border-b border-emerald-200 bg-emerald-50 px-6 py-2.5 text-xs font-bold text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-200">
+            <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
+            <span>Face-to-Face Encounter successfully added!</span>
+          </div>
+          <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 rounded-xl border border-emerald-500/30 bg-emerald-600 px-4 py-3 text-xs font-bold text-white shadow-xl">
+            <CheckCircle2 size={16} />
+            <span>Face-to-Face Encounter successfully added!</span>
+          </div>
+        </>
+      )}
+      {saveError && (
+        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 rounded-xl border border-rose-500/30 bg-rose-600 px-4 py-3 text-xs font-bold text-white shadow-xl">
+          <span>{saveError}</span>
         </div>
       )}
 

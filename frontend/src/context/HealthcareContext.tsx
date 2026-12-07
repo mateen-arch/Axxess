@@ -101,6 +101,8 @@ interface HealthcareContextType {
   addHomeHealthOrder: (order: Omit<HomeHealthOrder, 'id' | 'createdAt'>) => Promise<any> | void;
   incidentLogs: IncidentLog[];
   addIncidentLog: (log: Omit<IncidentLog, 'id' | 'createdAt'>) => Promise<any> | void;
+  infectionLogs: any[];
+  addInfectionLog: (log: any) => Promise<any>;
   faceToFaceEncounters: FaceToFaceEncounter[];
   addFaceToFaceEncounter: (encounter: Omit<FaceToFaceEncounter, 'id' | 'createdAt'>) => Promise<any>;
   facilities: Facility[];
@@ -446,7 +448,8 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       const [
         orgRes, metricsRes, msgRes, annRes, inqRes, refRes,
         patRes, clinRes, visitsRes, unassignedRes, huvSfvRes, schedStatsRes,
-        connectConvRes, connectCallLogsRes, episodesRes, commNotesRes, ordersRes, incidentLogsRes, faceToFaceRes
+        connectConvRes, connectCallLogsRes, episodesRes, commNotesRes, ordersRes, incidentLogsRes, faceToFaceRes,
+        infectionLogsRes, facilitiesRes, pharmaciesRes, payersRes
       ] = await Promise.allSettled([
         api.getOrganization(),
         api.getDashboardMetrics(),
@@ -467,6 +470,10 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         api.getOrders(),
         api.getIncidentLogs(),
         api.getFaceToFaceEncounters(),
+        api.getInfectionLogs(),
+        api.getFacilities(),
+        api.getPharmacies(),
+        api.getInsurancePayers(),
       ]);
 
       if (connectConvRes.status === 'fulfilled' && Array.isArray(connectConvRes.value)) {
@@ -586,6 +593,18 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       if (faceToFaceRes.status === 'fulfilled' && Array.isArray(faceToFaceRes.value)) {
         setFaceToFaceEncounters(faceToFaceRes.value);
       }
+      if (infectionLogsRes.status === 'fulfilled' && Array.isArray(infectionLogsRes.value)) {
+        setInfectionLogs(infectionLogsRes.value);
+      }
+      if (facilitiesRes.status === 'fulfilled' && Array.isArray(facilitiesRes.value)) {
+        setFacilities(facilitiesRes.value);
+      }
+      if (pharmaciesRes.status === 'fulfilled' && Array.isArray(pharmaciesRes.value)) {
+        setPharmacies(pharmaciesRes.value);
+      }
+      if (payersRes.status === 'fulfilled' && Array.isArray(payersRes.value)) {
+        setInsurancePayers(payersRes.value);
+      }
     } catch (err) {
       console.error('[HealthcareContext] Error fetching dashboard data from backend:', err);
     }
@@ -597,7 +616,7 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       setCensus({ total: 0, homeHealth: 0, homeCare: 0, hospice: 0, percentageHealth: 0, percentageCare: 0 });
       setScheduledSummary({ total: 0, completed: 0, inProgress: 0, notYetStarted: 0, unassigned: 0, missed: 0, homeHealthTotal: 0, homeHealthCompleted: 0, homeHealthMissed: 0, homeHealthUnassigned: 0, homeCareTotal: 0, homeCareCompleted: 0, homeCareMissed: 0, homeCareUnassigned: 0 });
       setMessages([]); setAnnouncements([]); setPatients([]); setClinicians([]); setEmployeeVisits([]); setUnassignedVisits([]); setHuvSfvRecords([]);
-      setHomeHealthEpisodes([]); setCommunicationNotes([]); setOrders([]); setIncidentLogs([]); setFaceToFaceEncounters([]);
+      setHomeHealthEpisodes([]); setCommunicationNotes([]); setOrders([]); setIncidentLogs([]); setInfectionLogs([]); setFaceToFaceEncounters([]);
       setFacilities([]); setPharmacies([]); setInsurancePayers([]); setInquiries([]); setReferrals([]); setConversations([]);
       setCallLogs([]); setPlannerTasks([]); setActiveConversationId(null); setMessagesMap({});
     };
@@ -608,6 +627,7 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [communicationNotes, setCommunicationNotes] = useState<HomeHealthCommunicationNote[]>([]);
   const [orders, setOrders] = useState<HomeHealthOrder[]>([]);
   const [incidentLogs, setIncidentLogs] = useState<IncidentLog[]>([]);
+  const [infectionLogs, setInfectionLogs] = useState<any[]>([]);
   const [faceToFaceEncounters, setFaceToFaceEncounters] = useState<FaceToFaceEncounter[]>([]);
   const [facilities, setFacilities] = useState<Facility[]>([]);
   const [pharmacies, setPharmacies] = useState<Pharmacy[]>([]);
@@ -1014,9 +1034,22 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
   };
 
+  const addInfectionLog = async (log: any) => {
+    try {
+      const created = await api.createInfectionLog(log);
+      setInfectionLogs(prev => [created, ...prev]);
+      void refreshDashboardData();
+      return created;
+    } catch (err) {
+      console.error('[HealthcareContext] Failed to create infection log:', err);
+      throw err;
+    }
+  };
+
   const addFaceToFaceEncounter = async (encounter: Omit<FaceToFaceEncounter, 'id' | 'createdAt'>) => {
     const created = await api.createFaceToFaceEncounter(encounter);
     setFaceToFaceEncounters(prev => [created, ...prev]);
+    void refreshDashboardData();
     return created;
   };
 
@@ -1027,6 +1060,7 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       comments: facility.comment,
     });
     setFacilities(prev => [created, ...prev.filter(item => item.id !== created.id)]);
+    void refreshDashboardData();
     return created;
   };
 
@@ -1037,6 +1071,7 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       comments: pharmacy.comment,
     });
     setPharmacies(prev => [created, ...prev.filter(item => item.id !== created.id)]);
+    void refreshDashboardData();
     return created;
   };
 
@@ -1048,6 +1083,7 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       configuration: { ...((payer as any).billingInfo || {}), ...((payer as any).configuration || {}), displayName: (payer as any).displayName || '', providerIdCode: (payer as any).providerIdCode || '' },
     });
     setInsurancePayers(prev => [created, ...prev.filter(item => item.id !== created.id)]);
+    void refreshDashboardData();
     return created;
   };
 
@@ -1195,6 +1231,8 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         addHomeHealthOrder,
         incidentLogs,
         addIncidentLog,
+        infectionLogs,
+        addInfectionLog,
         faceToFaceEncounters,
         addFaceToFaceEncounter,
         facilities,

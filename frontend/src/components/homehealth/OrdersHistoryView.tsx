@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   ArrowLeft,
   Search,
@@ -44,12 +44,15 @@ export const OrdersHistoryView: React.FC<OrdersHistoryViewProps> = ({
   onBack,
   onSelectPatient,
 }) => {
-  const { organization } = useHealthcare();
+  const { organization, orders, patients, refreshDashboardData } = useHealthcare();
+  useEffect(() => {
+    void refreshDashboardData();
+  }, [refreshDashboardData]);
 
   const [selectedBranch, setSelectedBranch] = useState('All');
-  const [selectedStatus, setSelectedStatus] = useState('Active');
-  const [startDate, setStartDate] = useState('2026-10-25');
-  const [endDate, setEndDate] = useState('2026-11-08');
+  const [selectedStatus, setSelectedStatus] = useState('All');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -71,10 +74,35 @@ export const OrdersHistoryView: React.FC<OrdersHistoryViewProps> = ({
     }
   };
 
+  const liveHistory = useMemo<OrderHistoryRecord[]>(() => {
+    return (orders || []).map((order) => {
+      const pat = patients.find((p) => p.id === order.patientId || p.mrn === order.patientId);
+      const ordDate = String(order.date || '').slice(0, 10);
+      return {
+        id: order.id,
+        orderNumber: String(order.id).slice(0, 10),
+        patientName: order.patientName || '',
+        orderType: order.orderType || 'Physician Order',
+        physicianName: order.attendingPhysician || '',
+        electronic: 'Yes',
+        orderDate: ordDate,
+        sentDate: ordDate,
+        receivedDate: order.physicianSignatureReceived ? ordDate : 'Pending',
+        mdSignDate: order.physicianSignatureReceived ? ordDate : 'Pending',
+        receivedBy: order.clinicianSignature || 'Clinical Staff',
+        notes: order.summaryTitle || '',
+        branch: pat?.branch || organization.name || 'Main Branch',
+        status: pat?.status === 'discharged' ? 'Discharged' : 'Active',
+      };
+    });
+  }, [orders, patients, organization.name]);
+
   const filteredOrders = useMemo(() => {
-    return SAMPLE_ORDER_HISTORY.filter((ord) => {
+    return liveHistory.filter((ord) => {
       if (selectedBranch !== 'All' && ord.branch !== selectedBranch) return false;
       if (selectedStatus !== 'All' && ord.status !== selectedStatus) return false;
+      if (startDate && ord.orderDate && ord.orderDate < startDate) return false;
+      if (endDate && ord.orderDate && ord.orderDate > endDate) return false;
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         return (
@@ -92,7 +120,7 @@ export const OrdersHistoryView: React.FC<OrdersHistoryViewProps> = ({
         ? String(aVal).localeCompare(String(bVal))
         : String(bVal).localeCompare(String(aVal));
     });
-  }, [selectedBranch, selectedStatus, searchQuery, sortField, sortOrder]);
+  }, [liveHistory, selectedBranch, selectedStatus, startDate, endDate, searchQuery, sortField, sortOrder]);
 
   const handleExportToExcel = () => {
     const headers = [

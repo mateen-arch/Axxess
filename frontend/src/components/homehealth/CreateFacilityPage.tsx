@@ -74,6 +74,7 @@ export const CreateFacilityPage: React.FC<CreateFacilityPageProps> = ({
   // Feedback State
   const [showErrors, setShowErrors] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [saveError, setSaveError] = useState('');
 
   const facilityValues: Record<string, string> = { type: facilityType, address: addressLine1, city, state, zip, phone: `${phone1}${phone2}${phone3}`, fax: `${fax1}${fax2}${fax3}`, contactPerson: `${contactFirstName}${contactLastName}`, email, comments: comment };
   const isValid = Boolean(facilityName.trim() && Object.entries(facilityValues).every(([key, value]) => !isVisible(key) || !isRequired(key) || value.trim()));
@@ -141,18 +142,38 @@ export const CreateFacilityPage: React.FC<CreateFacilityPageProps> = ({
     };
 
     try {
+      setSaveError('');
       await addFacility(newFacility);
     } catch (error: any) {
       setShowErrors(true);
+      setSaveError(error?.message || 'Failed to add facility.');
       console.error('Failed to save facility:', error);
       return;
     }
-    setIsSuccess(true);
 
-    setTimeout(() => {
-      onFacilityCreated?.();
-      onBack();
-    }, 1200);
+    // Reset all fields cleanly
+    setFacilityName('');
+    setFacilityType('');
+    setAddressLine1('');
+    setAddressLine2('');
+    setCity('');
+    setState('MA');
+    setZip('');
+    setContactFirstName('');
+    setContactLastName('');
+    setEmail('');
+    setPhone1('');
+    setPhone2('');
+    setPhone3('');
+    setFax1('');
+    setFax2('');
+    setFax3('');
+    setComment('');
+    setShowErrors(false);
+
+    setIsSuccess(true);
+    onFacilityCreated?.();
+    setTimeout(() => setIsSuccess(false), 4500);
   };
 
   return (
@@ -211,9 +232,20 @@ export const CreateFacilityPage: React.FC<CreateFacilityPageProps> = ({
 
       {/* Success Notification */}
       {isSuccess && (
-        <div className="flex items-center gap-2 border-b border-emerald-200 bg-emerald-50 px-6 py-2.5 text-xs font-bold text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-200">
-          <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
-          <span>Facility "{facilityName}" added successfully to institution directory!</span>
+        <>
+          <div className="flex items-center gap-2 border-b border-emerald-200 bg-emerald-50 px-6 py-2.5 text-xs font-bold text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-200">
+            <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
+            <span>Facility successfully added to directory!</span>
+          </div>
+          <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 rounded-xl border border-emerald-500/30 bg-emerald-600 px-4 py-3 text-xs font-bold text-white shadow-xl">
+            <CheckCircle2 size={16} />
+            <span>Facility successfully added!</span>
+          </div>
+        </>
+      )}
+      {saveError && (
+        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 rounded-xl border border-rose-500/30 bg-rose-600 px-4 py-3 text-xs font-bold text-white shadow-xl">
+          <span>{saveError}</span>
         </div>
       )}
 

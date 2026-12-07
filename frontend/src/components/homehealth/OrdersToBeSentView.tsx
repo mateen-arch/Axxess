@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   ArrowLeft,
   Search,
@@ -41,12 +41,15 @@ export const OrdersToBeSentView: React.FC<OrdersToBeSentViewProps> = ({
   onBack,
   onSelectPatient,
 }) => {
-  const { organization } = useHealthcare();
+  const { organization, orders, patients, refreshDashboardData } = useHealthcare();
+  useEffect(() => {
+    void refreshDashboardData();
+  }, [refreshDashboardData]);
 
   const [selectedBranch, setSelectedBranch] = useState('All');
   const [filterBy, setFilterBy] = useState('All');
-  const [startDate, setStartDate] = useState('2026-09-10');
-  const [endDate, setEndDate] = useState('2026-11-08');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
   const [statusActive, setStatusActive] = useState(true);
   const [statusDischarged, setStatusDischarged] = useState(true);
   const [statusNonAdmission, setStatusNonAdmission] = useState(false);
@@ -76,9 +79,29 @@ export const OrdersToBeSentView: React.FC<OrdersToBeSentViewProps> = ({
     });
   };
 
+  const liveOrders = useMemo<OrderToBeSentItem[]>(() => {
+    return (orders || []).map((order) => {
+      const pat = patients.find((p) => p.id === order.patientId || p.mrn === order.patientId);
+      return {
+        id: order.id,
+        orderNumber: String(order.id).slice(0, 10),
+        branch: pat?.branch || organization.name || 'Main Branch',
+        patientName: order.patientName || '',
+        orderType: order.orderType || 'Physician Order',
+        physicianName: order.attendingPhysician || '',
+        deliveryMethod: order.sendTo || 'Fax',
+        orderDate: String(order.date || '').slice(0, 10),
+        notes: order.summaryTitle || '',
+        status: pat?.status === 'discharged' ? 'Discharged' : 'Active',
+      };
+    });
+  }, [orders, patients, organization.name]);
+
   const filteredOrders = useMemo(() => {
-    return SAMPLE_ORDERS_TO_BE_SENT.filter((ord) => {
+    return liveOrders.filter((ord) => {
       if (selectedBranch !== 'All' && ord.branch !== selectedBranch) return false;
+      if (startDate && ord.orderDate && ord.orderDate < startDate) return false;
+      if (endDate && ord.orderDate && ord.orderDate > endDate) return false;
       if (ord.status === 'Active' && !statusActive) return false;
       if (ord.status === 'Discharged' && !statusDischarged) return false;
       if (ord.status === 'Non-Admission' && !statusNonAdmission) return false;
@@ -93,7 +116,7 @@ export const OrdersToBeSentView: React.FC<OrdersToBeSentViewProps> = ({
       }
       return true;
     });
-  }, [selectedBranch, statusActive, statusDischarged, statusNonAdmission, searchQuery]);
+  }, [liveOrders, selectedBranch, startDate, endDate, statusActive, statusDischarged, statusNonAdmission, searchQuery]);
 
   const handleSendSelected = () => {
     if (selectedOrderIds.size === 0) {

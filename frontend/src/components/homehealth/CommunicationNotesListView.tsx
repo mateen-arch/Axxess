@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   ArrowLeft,
   Search,
@@ -35,7 +35,11 @@ export const CommunicationNotesListView: React.FC<CommunicationNotesListViewProp
   onBack,
   onNewCommunicationNote,
 }) => {
-  const { organization, communicationNotes } = useHealthcare();
+  const { organization, communicationNotes, refreshDashboardData } = useHealthcare();
+
+  useEffect(() => {
+    void refreshDashboardData();
+  }, [refreshDashboardData]);
 
   const notes = useMemo<CommunicationNoteListItem[]>(() => {
     const list: CommunicationNoteListItem[] = [];
@@ -71,8 +75,8 @@ export const CommunicationNotesListView: React.FC<CommunicationNotesListViewProp
     return list;
   }, [communicationNotes]);
 
-  const [startDate, setStartDate] = useState('2026-10-01');
-  const [endDate, setEndDate] = useState('2026-11-08');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);

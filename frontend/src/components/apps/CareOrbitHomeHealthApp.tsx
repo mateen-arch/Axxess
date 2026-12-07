@@ -386,7 +386,6 @@ export const CareOrbitHomeHealthApp: React.FC = () => {
     setLastMrnUsed(updatedLastMrnUsed);
     setAdmissionDraft(createInitialPatientAdmissionForm(String(updatedLastMrnUsed + 1)));
     setAdmissionDraftSaved(false);
-    setCurrentTab('dashboard');
   };
 
   const isCreationTab = [
@@ -786,7 +785,6 @@ export const CareOrbitHomeHealthApp: React.FC = () => {
           {currentTab === 'create-order' && (
             <CreateOrderPage
               onBack={() => setCurrentTab('orders-management')}
-              onOrderCreated={() => setCurrentTab('orders-management')}
               onNewPhysician={() => setCurrentTab('create-physician')}
             />
           )}
@@ -794,7 +792,6 @@ export const CareOrbitHomeHealthApp: React.FC = () => {
           {currentTab === 'create-face-to-face-encounter' && (
             <CreateFaceToFaceEncounterPage
               onBack={() => setCurrentTab('orders-management')}
-              onEncounterCreated={() => setCurrentTab('orders-management')}
               onNewPhysician={() => setCurrentTab('create-physician')}
             />
           )}
@@ -802,21 +799,18 @@ export const CareOrbitHomeHealthApp: React.FC = () => {
           {currentTab === 'create-episode' && (
             <CreateEpisodePage
               onBack={() => setCurrentTab('dashboard')}
-              onEpisodeCreated={() => setCurrentTab('dashboard')}
             />
           )}
 
           {currentTab === 'compose-message' && (
             <ComposeMessagePage
               onBack={() => setCurrentTab('dashboard')}
-              onMessageSent={() => setCurrentTab('dashboard')}
             />
           )}
 
           {currentTab === 'create-communication-note' && (
             <CreateCommunicationNotePage
               onBack={() => setCurrentTab('dashboard')}
-              onNoteCreated={() => setCurrentTab('list-communication-notes')}
               onNewPhysician={() => setCurrentTab('create-physician')}
             />
           )}
@@ -824,35 +818,30 @@ export const CareOrbitHomeHealthApp: React.FC = () => {
           {currentTab === 'create-facility' && (
             <CreateFacilityPage
               onBack={() => setCurrentTab('dashboard')}
-              onFacilityCreated={() => setCurrentTab('dashboard')}
             />
           )}
 
           {currentTab === 'create-pharmacy' && (
             <CreatePharmacyPage
               onBack={() => setCurrentTab('dashboard')}
-              onPharmacyCreated={() => setCurrentTab('dashboard')}
             />
           )}
 
           {currentTab === 'create-insurance-payer' && (
             <CreateInsurancePayerPage
               onBack={() => setCurrentTab('dashboard')}
-              onPayerCreated={() => setCurrentTab('dashboard')}
             />
           )}
 
           {currentTab === 'create-physician' && (
             <CreatePhysicianPage
               onBack={() => setCurrentTab('dashboard')}
-              onPhysicianCreated={() => setCurrentTab('dashboard')}
             />
           )}
 
           {currentTab === 'create-incident-log' && (
             <CreateIncidentLogPage
               onBack={() => setCurrentTab('dashboard')}
-              onIncidentLogged={() => setCurrentTab('dashboard')}
               onAddNewOrder={() => setCurrentTab('create-order')}
               onAddTemplate={() => {
                 setOpenNewTemplateModal(true);
@@ -864,7 +853,6 @@ export const CareOrbitHomeHealthApp: React.FC = () => {
           {currentTab === 'create-infection-log' && (
             <CreateInfectionLogPage
               onBack={() => setCurrentTab('dashboard')}
-              onLogCreated={() => setCurrentTab('dashboard')}
             />
           )}
 

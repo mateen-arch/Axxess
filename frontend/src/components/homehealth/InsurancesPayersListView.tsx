@@ -43,7 +43,7 @@ export const InsurancesPayersListView: React.FC<InsurancesPayersListViewProps> =
   const { organization } = useHealthcare();
 
   const [payers, setPayers] = useState<InsurancePayerListItem[]>(INITIAL_INSURANCES_PAYERS);
-  const [selectedStatus, setSelectedStatus] = useState<'Active' | 'Inactive' | 'All'>('Active');
+  const [selectedStatus, setSelectedStatus] = useState<'Active' | 'Inactive' | 'All'>('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);

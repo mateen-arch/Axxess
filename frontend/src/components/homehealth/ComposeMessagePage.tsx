@@ -107,6 +107,7 @@ export const ComposeMessagePage: React.FC<ComposeMessagePageProps> = ({ onBack, 
   const [showErrors, setShowErrors] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [sendError, setSendError] = useState('');
   const [isAddRecipientOpen, setIsAddRecipientOpen] = useState(false);
   const [isAddingRecipient, setIsAddingRecipient] = useState(false);
   const [recipientError, setRecipientError] = useState('');
@@ -226,6 +227,7 @@ export const ComposeMessagePage: React.FC<ComposeMessagePageProps> = ({ onBack, 
 
     try {
       setIsSending(true);
+      setSendError('');
       const patientName = selectedPatientObj
         ? `${selectedPatientObj.lastName}, ${selectedPatientObj.firstName}`
         : undefined;
@@ -253,13 +255,27 @@ export const ComposeMessagePage: React.FC<ComposeMessagePageProps> = ({ onBack, 
         attachments: attachmentsPayload,
       } as any);
 
+      // Reset all fields cleanly
+      setSelectedRecipientIds(new Set());
+      setSearchQuery('');
+      setSubject('');
+      setRegardingPatientId('');
+      setRequestReadReceipt(false);
+      setAttachment(null);
+      setMessageBody('');
+      setMessagePlainText('');
+      setPriority('routine');
+      setShowErrors(false);
+      if (editorRef.current) {
+        editorRef.current.innerHTML = '';
+      }
+
       setIsSuccess(true);
-      setTimeout(() => {
-        if (onMessageSent) onMessageSent();
-        else onBack();
-      }, 1000);
-    } catch (err) {
+      onMessageSent?.();
+      setTimeout(() => setIsSuccess(false), 4500);
+    } catch (err: any) {
       console.error('Failed to send message:', err);
+      setSendError(err?.message || 'Failed to send message. Please try again.');
     } finally {
       setIsSending(false);
     }
@@ -432,9 +448,20 @@ export const ComposeMessagePage: React.FC<ComposeMessagePageProps> = ({ onBack, 
 
       {/* Success Notification Banner */}
       {isSuccess && (
-        <div className="flex items-center gap-2 border-b border-emerald-200 bg-emerald-50 px-6 py-3 text-xs font-bold text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-200">
-          <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
-          <span>Message successfully sent to {selectedRecipientIds.size} recipient(s)! Returning to dashboard...</span>
+        <>
+          <div className="flex items-center gap-2 border-b border-emerald-200 bg-emerald-50 px-6 py-3 text-xs font-bold text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-200">
+            <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
+            <span>Message successfully sent and added!</span>
+          </div>
+          <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 rounded-xl border border-emerald-500/30 bg-emerald-600 px-4 py-3 text-xs font-bold text-white shadow-xl">
+            <CheckCircle2 size={16} />
+            <span>Message successfully sent and added!</span>
+          </div>
+        </>
+      )}
+      {sendError && (
+        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 rounded-xl border border-rose-500/30 bg-rose-600 px-4 py-3 text-xs font-bold text-white shadow-xl">
+          <span>{sendError}</span>
         </div>
       )}
 

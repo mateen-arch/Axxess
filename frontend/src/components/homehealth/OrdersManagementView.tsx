@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   FileText,
   UserCheck,
@@ -18,7 +18,10 @@ interface OrdersManagementViewProps {
 }
 
 export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({ onNavigate }) => {
-  const { orders, faceToFaceEncounters } = useHealthcare();
+  const { orders, faceToFaceEncounters, refreshDashboardData } = useHealthcare();
+  useEffect(() => {
+    void refreshDashboardData();
+  }, [refreshDashboardData]);
   const [activeTab, setActiveTab] = useState<'orders' | 'f2f'>('orders');
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -114,7 +117,7 @@ export const OrdersManagementView: React.FC<OrdersManagementViewProps> = ({ onNa
             <Clock size={16} className="text-amber-500" />
           </div>
           <div className="mt-2 text-2xl font-black text-slate-900 dark:text-white">
-            {faceToFaceEncounters.filter((e) => e.status === 'Pending').length}
+            {faceToFaceEncounters.filter((e) => e.status === 'Pending' || e.status === 'Submitted').length}
           </div>
           <div className="mt-1 text-[11px] text-amber-600 dark:text-amber-400">
             Awaiting MD certification

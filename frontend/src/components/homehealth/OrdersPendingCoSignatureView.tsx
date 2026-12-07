@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   ArrowLeft,
   Search,
@@ -38,11 +38,14 @@ export const OrdersPendingCoSignatureView: React.FC<OrdersPendingCoSignatureView
   onBack,
   onSelectPatient,
 }) => {
-  const { organization } = useHealthcare();
+  const { organization, orders, patients, refreshDashboardData } = useHealthcare();
+  useEffect(() => {
+    void refreshDashboardData();
+  }, [refreshDashboardData]);
 
   const [selectedBranch, setSelectedBranch] = useState('All');
-  const [startDate, setStartDate] = useState('2026-10-25');
-  const [endDate, setEndDate] = useState('2026-11-08');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [pageSize, setPageSize] = useState(10);
   const [sortField, setSortField] = useState<keyof PendingCoSignatureOrder>('orderDate');
@@ -63,9 +66,30 @@ export const OrdersPendingCoSignatureView: React.FC<OrdersPendingCoSignatureView
     }
   };
 
+  const liveCoSignOrders = useMemo<PendingCoSignatureOrder[]>(() => {
+    return (orders || [])
+      .filter((o) => o.status === 'Draft' || !o.clinicianSignature)
+      .map((order) => {
+        const pat = patients.find((p) => p.id === order.patientId || p.mrn === order.patientId);
+        return {
+          id: order.id,
+          orderNumber: String(order.id).slice(0, 10),
+          orderDate: String(order.date || '').slice(0, 10),
+          patientName: order.patientName || '',
+          orderType: order.orderType || 'Physician Order',
+          physicianName: order.attendingPhysician || '',
+          clinicianName: order.clinicianSignature || 'Pending Co-Signature',
+          signDate: String(order.signatureDate || '').slice(0, 10),
+          branch: pat?.branch || organization.name || 'Main Branch',
+        };
+      });
+  }, [orders, patients, organization.name]);
+
   const filteredOrders = useMemo(() => {
-    return SAMPLE_PENDING_CO_SIGN_ORDERS.filter((ord) => {
+    return liveCoSignOrders.filter((ord) => {
       if (selectedBranch !== 'All' && ord.branch !== selectedBranch) return false;
+      if (startDate && ord.orderDate && ord.orderDate < startDate) return false;
+      if (endDate && ord.orderDate && ord.orderDate > endDate) return false;
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         return (
@@ -78,7 +102,7 @@ export const OrdersPendingCoSignatureView: React.FC<OrdersPendingCoSignatureView
       }
       return true;
     });
-  }, [selectedBranch, searchQuery]);
+  }, [liveCoSignOrders, selectedBranch, startDate, endDate, searchQuery]);
 
   const handleExportToExcel = () => {
     const headers = [

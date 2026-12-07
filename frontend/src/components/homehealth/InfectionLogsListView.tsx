@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   ArrowLeft,
   Search,
@@ -11,6 +11,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { api } from '../../services/api';
 
 interface InfectionLogsListViewProps {
   onBack: () => void;
@@ -21,11 +22,12 @@ export const InfectionLogsListView: React.FC<InfectionLogsListViewProps> = ({
   onBack,
   onNewInfectionLog,
 }) => {
-  const { organization } = useHealthcare();
+  const { organization, patients, infectionLogs, refreshDashboardData } = useHealthcare();
 
-  const [startDate, setStartDate] = useState('2026-10-09');
-  const [endDate, setEndDate] = useState('2026-11-08');
-  const [selectedStatus, setSelectedStatus] = useState('Active');
+  const [localLogs, setLocalLogs] = useState<any[]>([]);
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [selectedStatus, setSelectedStatus] = useState('All');
   const [selectedTag, setSelectedTag] = useState('Select Option');
   const [searchQuery, setSearchQuery] = useState('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -35,7 +37,69 @@ export const InfectionLogsListView: React.FC<InfectionLogsListViewProps> = ({
     setTimeout(() => setToastMessage(null), 3000);
   };
 
+  const loadInfectionLogs = useCallback(async () => {
+    try {
+      const rows = await api.getInfectionLogs();
+      if (Array.isArray(rows)) setLocalLogs(rows);
+    } catch (err) {
+      console.error('Failed to load infection logs:', err);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadInfectionLogs();
+  }, [loadInfectionLogs, infectionLogs]);
+
+  const combinedLogs = useMemo(() => {
+    const map = new Map<string, any>();
+    [...(infectionLogs || []), ...localLogs].forEach((row) => {
+      if (row?.id) map.set(String(row.id), row);
+    });
+    return Array.from(map.values());
+  }, [infectionLogs, localLogs]);
+
+  const filteredInfections = useMemo(() => {
+    return combinedLogs.filter((inf) => {
+      const infStatus = inf.resolved ? 'Resolved' : 'Active';
+      if (selectedStatus !== 'All' && infStatus !== selectedStatus) return false;
+      const infDate = String(inf.dateOfInfection || '').slice(0, 10);
+      if (startDate && infDate && infDate < startDate) return false;
+      if (endDate && infDate && infDate > endDate) return false;
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase();
+        const matchesPatient = String(inf.patientName || '').toLowerCase().includes(q);
+        const matchesType = String(inf.infectionType || '').toLowerCase().includes(q);
+        const matchesSite = String(inf.infectionSite || '').toLowerCase().includes(q);
+        const matchesPhysician = String(inf.physicianName || '').toLowerCase().includes(q);
+        const matchesPathogen = String(inf.pathogen || '').toLowerCase().includes(q);
+        if (!matchesPatient && !matchesType && !matchesSite && !matchesPhysician && !matchesPathogen) {
+          return false;
+        }
+      }
+      return true;
+    });
+  }, [combinedLogs, selectedStatus, startDate, endDate, searchQuery]);
+
   const handleExportToExcel = () => {
+    const headers = ['Patient Name', 'Branch', 'Physician', 'Type of Infection', 'Infection Date', 'Precautions'];
+    const rows = filteredInfections.map((inf) => {
+      const pat = patients.find((p) => String(p.id) === String(inf.patientId) || p.mrn === inf.mrn);
+      return [
+        `"${inf.patientName || ''}"`,
+        `"${pat?.branch || organization.name || 'Main Branch'}"`,
+        `"${inf.physicianName || pat?.attendingPhysician || ''}"`,
+        `"${inf.infectionType || ''}"`,
+        `"${String(inf.dateOfInfection || '').slice(0, 10)}"`,
+        `"${inf.precautions || ''}"`,
+      ];
+    });
+    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
+    const link = document.createElement('a');
+    link.setAttribute('href', encodeURI(csvContent));
+    link.setAttribute('download', `CareOrbit_Infections_${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
     showToast('Exported infections log to Excel.');
   };
 
@@ -92,7 +156,10 @@ export const InfectionLogsListView: React.FC<InfectionLogsListViewProps> = ({
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
           <button
             type="button"
-            onClick={() => showToast('Infections log refreshed.')}
+            onClick={async () => {
+              await Promise.all([loadInfectionLogs(), refreshDashboardData()]);
+              showToast('Infections log refreshed.');
+            }}
             className="flex h-8 items-center gap-1.5 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-bold text-slate-700 shadow-2xs transition hover:border-pearl-300 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-200 cursor-pointer"
           >
             <RefreshCw size={13} />
@@ -198,7 +265,7 @@ export const InfectionLogsListView: React.FC<InfectionLogsListViewProps> = ({
             />
           </div>
           <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            0 active infection control surveillance reports
+            {filteredInfections.length} active infection control surveillance report{filteredInfections.length === 1 ? '' : 's'}
           </div>
         </div>
 
@@ -217,28 +284,67 @@ export const InfectionLogsListView: React.FC<InfectionLogsListViewProps> = ({
                 <th className="py-2.5 pr-6 text-right w-24">Actions</th>
               </tr>
             </thead>
-            <tbody>
-              <tr>
-                <td colSpan={7} className="py-24 text-center">
-                  <div className="mx-auto flex max-w-sm flex-col items-center justify-center text-center">
-                    <ShieldAlert className="h-10 w-10 text-slate-300 dark:text-charcoal-600 mb-2" />
-                    <h2 className="text-base font-bold text-slate-700 dark:text-slate-200">
-                      No Infection Found.
-                    </h2>
-                    <p className="mt-1 text-xs text-slate-400">
-                      There are currently no active or historical infection control reports recorded.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={onNewInfectionLog}
-                      className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-rose-700 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-rose-800 transition active:scale-95 cursor-pointer"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                      Create New Infection Log
-                    </button>
-                  </div>
-                </td>
-              </tr>
+            <tbody className="divide-y divide-pearl-100 dark:divide-charcoal-750">
+              {filteredInfections.length > 0 ? (
+                filteredInfections.map((inf) => {
+                  const pat = patients.find((p) => String(p.id) === String(inf.patientId) || p.mrn === inf.mrn);
+                  return (
+                    <tr key={inf.id} className="hover:bg-pearl-50/60 dark:hover:bg-charcoal-750/50 transition-colors">
+                      <td className="py-3 px-4 font-bold text-slate-900 dark:text-white">
+                        {inf.patientName || 'Unknown Patient'}
+                      </td>
+                      <td className="py-3 px-4 text-slate-600 dark:text-slate-300">
+                        {pat?.branch || organization.name || 'Main Branch'}
+                      </td>
+                      <td className="py-3 px-4 text-slate-700 dark:text-slate-200">
+                        {inf.physicianName || pat?.attendingPhysician || '—'}
+                      </td>
+                      <td className="py-3 px-4">
+                        <span className="inline-flex rounded-lg border border-rose-200 bg-rose-50 px-2 py-0.5 font-semibold text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300">
+                          {inf.infectionType || inf.infectionSite || 'Clinical Infection'}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 text-slate-600 dark:text-slate-300">
+                        {String(inf.dateOfInfection || '').slice(0, 10) || '—'}
+                      </td>
+                      <td className="py-3 px-3 text-slate-600 dark:text-slate-300 truncate max-w-[160px]">
+                        {inf.precautions || 'Standard'}
+                      </td>
+                      <td className="py-3 pr-6 text-right">
+                        <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          inf.resolved
+                            ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
+                            : 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'
+                        }`}>
+                          {inf.resolved ? 'Resolved' : 'Active'}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })
+              ) : (
+                <tr>
+                  <td colSpan={7} className="py-24 text-center">
+                    <div className="mx-auto flex max-w-sm flex-col items-center justify-center text-center">
+                      <ShieldAlert className="h-10 w-10 text-slate-300 dark:text-charcoal-600 mb-2" />
+                      <h2 className="text-base font-bold text-slate-700 dark:text-slate-200">
+                        No Infection Found.
+                      </h2>
+                      <p className="mt-1 text-xs text-slate-400">
+                        There are currently no active or historical infection control reports recorded.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={onNewInfectionLog}
+                        className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-rose-700 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-rose-800 transition active:scale-95 cursor-pointer"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        Create New Infection Log
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
           </div>

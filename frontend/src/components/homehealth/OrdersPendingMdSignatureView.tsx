@@ -50,8 +50,8 @@ export const OrdersPendingMdSignatureView: React.FC<OrdersPendingMdSignatureView
     return { id: order.id, age: Math.max(0, Math.floor((Date.now() - new Date(date).getTime()) / 86400000)), orderNumber: order.id.slice(0, 10), branch: patient?.branch || '', patientName: order.patientName, payer: patient?.insuranceName || '', orderType: order.orderType, physicianName: order.attendingPhysician || '', deliveryMethod: order.sendTo || '', orderDate: order.date, sentDate: order.createdAt, status: patient?.status === 'discharged' ? 'Discharged' : 'Active' };
   }), [orders, patients]);
   const [selectedBranch, setSelectedBranch] = useState('All');
-  const [startDate, setStartDate] = useState('2026-09-10');
-  const [endDate, setEndDate] = useState('2026-11-08');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
   const [statusActive, setStatusActive] = useState(true);
   const [statusDischarged, setStatusDischarged] = useState(true);
   const [statusNonAdmission, setStatusNonAdmission] = useState(false);

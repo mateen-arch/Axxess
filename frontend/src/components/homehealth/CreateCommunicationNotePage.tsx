@@ -103,6 +103,7 @@ export const CreateCommunicationNotePage: React.FC<CreateCommunicationNotePagePr
   const [showErrors, setShowErrors] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [saveError, setSaveError] = useState('');
   const [messageRecipientIds, setMessageRecipientIds] = useState<Set<string>>(new Set());
   const physicianBoxRef = React.useRef<HTMLDivElement>(null);
   const todayStr = getTodayFormatted();
@@ -262,6 +263,7 @@ export const CreateCommunicationNotePage: React.FC<CreateCommunicationNotePagePr
 
     try {
       setIsSaving(true);
+      setSaveError('');
       const patientName = selectedPatient
         ? `${selectedPatient.lastName}, ${selectedPatient.firstName}`
         : 'Selected Patient';
@@ -275,7 +277,7 @@ export const CreateCommunicationNotePage: React.FC<CreateCommunicationNotePagePr
         patientId: selectedPatientId,
         patientName,
         patientStatus: resolvedPatientStatus,
-        episodeAssociated,
+        episodeAssociated: episodeAssociated || 'Current Active Episode',
         physician: physician.trim() || (selectedPatient?.attendingPhysician || 'Attending Physician'),
         noteDate,
         communicationText: communicationText.trim(),
@@ -308,13 +310,28 @@ export const CreateCommunicationNotePage: React.FC<CreateCommunicationNotePagePr
         } as any);
       }
 
+      // Reset all fields cleanly
+      setPatientStatus('All');
+      setSelectedPatientId('');
+      setEpisodeAssociated('');
+      setNoteDate(getTodayFormatted());
+      setPhysician('');
+      setPhysicianSearchQuery('');
+      setSelectedTemplate('');
+      setCommunicationText('');
+      setSendAsMessage(false);
+      setMessageRecipientIds(new Set());
+      setStaffSignature('');
+      setSignatureDate(getTodayFormatted());
+      setSignatureTime(getCurrentTimeFormatted());
+      setShowErrors(false);
+
       setIsSuccess(true);
-      setTimeout(() => {
-        if (onNoteCreated) onNoteCreated();
-        else onBack();
-      }, 1000);
-    } catch (err) {
+      onNoteCreated?.();
+      setTimeout(() => setIsSuccess(false), 4500);
+    } catch (err: any) {
       console.error('Failed to create communication note:', err);
+      setSaveError(err?.message || 'Failed to add communication note. Please try again.');
     } finally {
       setIsSaving(false);
     }
@@ -380,9 +397,20 @@ export const CreateCommunicationNotePage: React.FC<CreateCommunicationNotePagePr
 
       {/* Success Notification */}
       {isSuccess && (
-        <div className="flex items-center gap-2 border-b border-emerald-200 bg-emerald-50 px-6 py-3 text-xs font-bold text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-200">
-          <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
-          <span>Communication note successfully saved and recorded to the patient chart!</span>
+        <>
+          <div className="flex items-center gap-2 border-b border-emerald-200 bg-emerald-50 px-6 py-3 text-xs font-bold text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-200">
+            <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
+            <span>Communication Note successfully added!</span>
+          </div>
+          <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 rounded-xl border border-emerald-500/30 bg-emerald-600 px-4 py-3 text-xs font-bold text-white shadow-xl">
+            <CheckCircle2 size={16} />
+            <span>Communication Note successfully added!</span>
+          </div>
+        </>
+      )}
+      {saveError && (
+        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 rounded-xl border border-rose-500/30 bg-rose-600 px-4 py-3 text-xs font-bold text-white shadow-xl">
+          <span>{saveError}</span>
         </div>
       )}
 

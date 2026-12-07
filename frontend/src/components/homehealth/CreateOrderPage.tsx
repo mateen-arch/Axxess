@@ -118,6 +118,7 @@ export const CreateOrderPage: React.FC<CreateOrderPageProps> = ({ onBack, onOrde
   const [showErrors, setShowErrors] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [saveError, setSaveError] = useState('');
 
   const selectedPatient = useMemo<Patient | undefined>(() => {
     return homeHealthPatients.find((p) => p.id === patientId);
@@ -326,14 +327,38 @@ export const CreateOrderPage: React.FC<CreateOrderPageProps> = ({ onBack, onOrde
       };
 
       await addHomeHealthOrder(newOrder);
-      setIsSuccess(true);
 
-      setTimeout(() => {
-        onOrderCreated?.();
-        onBack();
-      }, 1000);
-    } catch (err) {
+      // Reset all fields cleanly
+      const todayIso = new Date().toISOString().split('T')[0];
+      setPatientId('');
+      setEpisodeAssociated('');
+      setAttendingPhysician('');
+      setSendToPhysician('');
+      setCopyToPhysician('');
+      setDate(todayIso);
+      setTime('14:30');
+      setEffectiveDate(todayIso);
+      setOrderIsForNextEpisode(false);
+      setSummaryTitle('');
+      setOrderType('Medication Orders');
+      setOrderReadBackAndVerified(true);
+      setClinicianSignature('');
+      setSignatureDate(todayIso);
+      setSignatureTime('14:32');
+      setOrderNarrative('');
+      setMedications([]);
+      setDisciplines([]);
+      setSupplies([]);
+      setFloatingAlerts([]);
+      setShowErrors(false);
+      setSaveError('');
+
+      setIsSuccess(true);
+      onOrderCreated?.();
+      setTimeout(() => setIsSuccess(false), 4500);
+    } catch (err: any) {
       console.error('Failed to create order:', err);
+      setSaveError(err?.message || 'Failed to add order. Please try again.');
     } finally {
       setIsSaving(false);
     }
@@ -395,9 +420,20 @@ export const CreateOrderPage: React.FC<CreateOrderPageProps> = ({ onBack, onOrde
 
       {/* Success Notification */}
       {isSuccess && (
-        <div className="flex items-center gap-2 border-b border-emerald-200 bg-emerald-50 px-6 py-2.5 text-xs font-bold text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-200">
-          <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
-          <span>Order "{summaryTitle}" created and transmitted for physician signature!</span>
+        <>
+          <div className="flex items-center gap-2 border-b border-emerald-200 bg-emerald-50 px-6 py-2.5 text-xs font-bold text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-200">
+            <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
+            <span>Order successfully added!</span>
+          </div>
+          <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 rounded-xl border border-emerald-500/30 bg-emerald-600 px-4 py-3 text-xs font-bold text-white shadow-xl">
+            <CheckCircle2 size={16} />
+            <span>Order successfully added!</span>
+          </div>
+        </>
+      )}
+      {saveError && (
+        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 rounded-xl border border-rose-500/30 bg-rose-600 px-4 py-3 text-xs font-bold text-white shadow-xl">
+          <span>{saveError}</span>
         </div>
       )}
 

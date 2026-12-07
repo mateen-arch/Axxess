@@ -66,22 +66,23 @@ export const CreateInfectionLogPage: React.FC<CreateInfectionLogPageProps> = ({
   onBack,
   onLogCreated,
 }) => {
-  const { patients, organization, clinicians } = useHealthcare();
+  const { patients, organization, clinicians, addInfectionLog } = useHealthcare();
 
   // Active home health patients
   const homeHealthPatients = useMemo(() => {
-    return patients.filter((p) => p.serviceLine === 'home_health');
+    const hh = patients.filter((p) => p.serviceLine === 'home_health');
+    return hh.length > 0 ? hh : patients;
   }, [patients]);
 
   // Section 1: Patient Information
   const [selectedPatientId, setSelectedPatientId] = useState<string>('');
   const [episodePeriod, setEpisodePeriod] = useState<string>('Current 60-Day Episode');
   const [dateOfInfection, setDateOfInfection] = useState<string>(new Date().toISOString().split('T')[0]);
-  const [startOfCareDate, setStartOfCareDate] = useState<string>('2026-11-01');
+  const [startOfCareDate, setStartOfCareDate] = useState<string>('');
   const [primaryDiagnosis, setPrimaryDiagnosis] = useState<string>('');
   const [secondaryDiagnosis, setSecondaryDiagnosis] = useState<string>('');
-  const [attendingPhysician, setAttendingPhysician] = useState<string>('Dr. Anita Gupta, MD');
-  const [physicianNotified, setPhysicianNotified] = useState<'Yes' | 'No'>('Yes');
+  const [attendingPhysician, setAttendingPhysician] = useState<string>('');
+  const [physicianNotified, setPhysicianNotified] = useState<'Yes' | 'No'>('No');
 
   // Selected Patient Details
   const selectedPatient = useMemo<Patient | undefined>(() => {
@@ -91,50 +92,40 @@ export const CreateInfectionLogPage: React.FC<CreateInfectionLogPageProps> = ({
   // Section 2: Evaluation and Treatment
   const [nosocomialSource, setNosocomialSource] = useState<
     'Community' | 'Healthcare-Associated' | ''
-  >('Community');
+  >('');
   const [chestXRay, setChestXRay] = useState<'Yes' | 'No' | 'N/A'>('N/A');
-  const [cultureCompleted, setCultureCompleted] = useState<'Yes' | 'No' | 'N/A'>('Yes');
-  const [antibioticPrescribed, setAntibioticPrescribed] = useState<'Yes' | 'No' | 'N/A'>('Yes');
-  const [labsCompleted, setLabsCompleted] = useState<string>('CBC with diff, Urinalysis with micro (11/08/2026)');
-  const [treatmentPrescribed, setTreatmentPrescribed] = useState<string>(
-    'Ciprofloxacin 500 mg PO BID x 7 days; increased hydration protocol'
-  );
+  const [cultureCompleted, setCultureCompleted] = useState<'Yes' | 'No' | 'N/A'>('N/A');
+  const [antibioticPrescribed, setAntibioticPrescribed] = useState<'Yes' | 'No' | 'N/A'>('N/A');
+  const [labsCompleted, setLabsCompleted] = useState<string>('');
+  const [treatmentPrescribed, setTreatmentPrescribed] = useState<string>('');
 
   // Section 3: Type of Infection / Signs and Symptoms
-  const [selectedInfectionTypes, setSelectedInfectionTypes] = useState<string[]>([
-    'Catheter-associated UTI',
-    'Urinary',
-  ]);
+  const [selectedInfectionTypes, setSelectedInfectionTypes] = useState<string[]>([]);
 
   // Section 4: Reportable Diseases
   const [reportableDiseasePresent, setReportableDiseasePresent] = useState<boolean>(false);
   const [showCdcModal, setShowCdcModal] = useState<boolean>(false);
 
   // Section 5: Infection Control
-  const [selectedPrecautions, setSelectedPrecautions] = useState<string[]>([
-    'Universal precautions',
-    'Contact precautions',
-  ]);
+  const [selectedPrecautions, setSelectedPrecautions] = useState<string[]>([]);
 
   // Section 6: Comments
-  const [comments, setComments] = useState<string>(
-    'Patient presented with dysuria, low-grade temperature 99.4F, and cloudy catheter bag drainage. Urine culture sent to Beverly Hospital Lab.'
-  );
+  const [comments, setComments] = useState<string>('');
 
   // Section 7: Follow-Up
   const [followUpOption, setFollowUpOption] = useState<'performed' | 'na'>('performed');
-  const [followUpComments, setFollowUpComments] = useState<string>(
-    'Follow-up visit conducted on day 3 of antibiotics. Symptoms resolved, clear urine output, afebrile.'
-  );
+  const [followUpComments, setFollowUpComments] = useState<string>('');
 
   // Section 8: Electronic Signature
-  const [clinicianSignature, setClinicianSignature] = useState<string>('Hilder M., RN');
+  const [clinicianSignature, setClinicianSignature] = useState<string>('');
   const [signatureDate, setSignatureDate] = useState<string>(new Date().toISOString().split('T')[0]);
-  const [signatureTime, setSignatureTime] = useState<string>('14:30');
+  const [signatureTime, setSignatureTime] = useState<string>('');
 
   // UI State
   const [showErrors, setShowErrors] = useState<boolean>(false);
   const [isSuccess, setIsSuccess] = useState<boolean>(false);
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [saveError, setSaveError] = useState<string>('');
 
   const toggleInfectionType = (type: string) => {
     setSelectedInfectionTypes((prev) =>
@@ -155,16 +146,74 @@ export const CreateInfectionLogPage: React.FC<CreateInfectionLogPageProps> = ({
       selectedInfectionTypes.length > 0
   );
 
-  const handleSubmit = (action: 'draft' | 'complete') => {
+  const handleSubmit = async (action: 'draft' | 'complete') => {
+    setSaveError('');
     if (action === 'complete' && !isValid) {
       setShowErrors(true);
       return;
     }
-    setIsSuccess(true);
-    setTimeout(() => {
+    if (!selectedPatientId) {
+      setShowErrors(true);
+      return;
+    }
+
+    try {
+      setIsSubmitting(true);
+      await addInfectionLog({
+        patientId: selectedPatientId,
+        patientName: selectedPatient ? `${selectedPatient.lastName}, ${selectedPatient.firstName}` : 'Selected Patient',
+        dateOfInfection: dateOfInfection || new Date().toISOString().split('T')[0],
+        episodePeriod: episodePeriod || 'Current 60-Day Episode',
+        infectionSite: selectedInfectionTypes[0] || 'Clinical Infection',
+        infectionType: selectedInfectionTypes.length > 0 ? selectedInfectionTypes.join(', ') : 'Clinical Infection',
+        pathogen: labsCompleted.trim(),
+        treatment: treatmentPrescribed.trim(),
+        precautions: selectedPrecautions.length > 0 ? selectedPrecautions.join(', ') : 'Universal precautions',
+        physicianNotified: physicianNotified === 'Yes',
+        physicianName: attendingPhysician.trim() || selectedPatient?.attendingPhysician || '',
+        resolved: followUpOption === 'performed' && Boolean(followUpComments.trim()),
+        surveillanceNotes: [comments.trim(), followUpOption === 'performed' ? followUpComments.trim() : 'Follow-Up: N/A']
+          .filter(Boolean)
+          .join('\n\n'),
+        createdBy: clinicianSignature.trim() || 'Clinical Staff',
+      });
+
+      // Reset all fields cleanly
+      const todayIso = new Date().toISOString().split('T')[0];
+      setSelectedPatientId('');
+      setEpisodePeriod('Current 60-Day Episode');
+      setDateOfInfection(todayIso);
+      setStartOfCareDate('');
+      setPrimaryDiagnosis('');
+      setSecondaryDiagnosis('');
+      setAttendingPhysician('');
+      setPhysicianNotified('No');
+      setNosocomialSource('');
+      setChestXRay('N/A');
+      setCultureCompleted('N/A');
+      setAntibioticPrescribed('N/A');
+      setLabsCompleted('');
+      setTreatmentPrescribed('');
+      setSelectedInfectionTypes([]);
+      setReportableDiseasePresent(false);
+      setSelectedPrecautions([]);
+      setComments('');
+      setFollowUpOption('performed');
+      setFollowUpComments('');
+      setClinicianSignature('');
+      setSignatureDate(todayIso);
+      setSignatureTime('');
+      setShowErrors(false);
+
+      setIsSuccess(true);
       onLogCreated?.();
-      onBack();
-    }, 1200);
+      setTimeout(() => setIsSuccess(false), 4500);
+    } catch (err: any) {
+      console.error('Failed to create infection log:', err);
+      setSaveError(err?.message || 'Failed to add Infection Log. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -223,9 +272,20 @@ export const CreateInfectionLogPage: React.FC<CreateInfectionLogPageProps> = ({
 
       {/* Success Notification */}
       {isSuccess && (
-        <div className="flex items-center gap-2 border-b border-emerald-200 bg-emerald-50 px-6 py-2.5 text-xs font-bold text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-200">
-          <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
-          <span>Infection log successfully recorded and submitted for QA review. Returning...</span>
+        <>
+          <div className="flex items-center gap-2 border-b border-emerald-200 bg-emerald-50 px-6 py-2.5 text-xs font-bold text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-200">
+            <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
+            <span>Infection Log successfully added!</span>
+          </div>
+          <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 rounded-xl border border-emerald-500/30 bg-emerald-600 px-4 py-3 text-xs font-bold text-white shadow-xl">
+            <CheckCircle2 size={16} />
+            <span>Infection Log successfully added!</span>
+          </div>
+        </>
+      )}
+      {saveError && (
+        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 rounded-xl border border-rose-500/30 bg-rose-600 px-4 py-3 text-xs font-bold text-white shadow-xl">
+          <span>{saveError}</span>
         </div>
       )}
 

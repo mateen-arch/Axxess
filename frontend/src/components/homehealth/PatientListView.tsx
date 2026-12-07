@@ -55,7 +55,10 @@ export const PatientListView: React.FC<PatientListViewProps> = ({
   onNewPatient,
   onEditPatient,
 }) => {
-  const { organization, patients } = useHealthcare();
+  const { organization, patients, refreshDashboardData } = useHealthcare();
+  useEffect(() => {
+    void refreshDashboardData();
+  }, [refreshDashboardData]);
 
   // State
   const [patientData, setPatientData] = useState<PatientListItem[]>([]);
@@ -88,7 +91,7 @@ export const PatientListView: React.FC<PatientListViewProps> = ({
   }, [patients]);
 
   const [selectedBranch, setSelectedBranch] = useState('All Branches');
-  const [selectedStatus, setSelectedStatus] = useState<'All' | 'Active' | 'Discharged' | 'Pending'>('Active');
+  const [selectedStatus, setSelectedStatus] = useState<'All' | 'Active' | 'Discharged' | 'Pending'>('All');
   const [selectedTag, setSelectedTag] = useState('Select Option');
   const [searchQuery, setSearchQuery] = useState('');
   const [pageSize, setPageSize] = useState(10);

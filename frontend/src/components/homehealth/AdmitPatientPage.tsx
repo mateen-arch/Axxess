@@ -326,7 +326,7 @@ export const AdmitPatientPage: React.FC<{
   onCancel: () => void;
   onSaveAndExit: () => void;
   onSaveDraft: () => void;
-  onAdmit: () => void;
+  onAdmit: () => Promise<void> | void;
   draftSaved: boolean;
   lastMrnUsed: number;
 }> = ({ values, existingMrns, onChange, onCancel, onSaveAndExit, onSaveDraft, onAdmit, draftSaved, lastMrnUsed }) => {
@@ -343,6 +343,9 @@ export const AdmitPatientPage: React.FC<{
   const [showNewPharmacy, setShowNewPharmacy] = useState(false);
   const [showPDGM, setShowPDGM] = useState(false);
   const [saveNotice, setSaveNotice] = useState('');
+  const [isAdmitting, setIsAdmitting] = useState(false);
+  const [admitSuccessToast, setAdmitSuccessToast] = useState('');
+  const [admitErrorToast, setAdmitErrorToast] = useState('');
 
   const stringValue = (key: string) => typeof values[key] === 'string' ? values[key] as string : '';
   const booleanValue = (key: string) => values[key] === true;
@@ -450,15 +453,32 @@ export const AdmitPatientPage: React.FC<{
     setValue(key, list.includes(item) ? list.filter((value) => value !== item) : [...list, item]);
   };
 
-  const submitAdmission = () => {
+  const submitAdmission = async () => {
     setShowErrors(true);
+    setAdmitErrorToast('');
     const firstIncomplete = sections.find((section) => missingBySection[section.id].length > 0);
     if (firstIncomplete) {
       setActiveSection(firstIncomplete.id);
       setSaveNotice(`Complete the required fields in ${firstIncomplete.label} before admitting this patient.`);
       return;
     }
-    onAdmit();
+    try {
+      setIsAdmitting(true);
+      await onAdmit();
+      setShowErrors(false);
+      setActiveSection('demographics');
+      setEligibilityChecked(false);
+      setAddressValidated(false);
+      setSaveNotice('Patient successfully added!');
+      setAdmitSuccessToast('Patient successfully added!');
+      setTimeout(() => setAdmitSuccessToast(''), 4500);
+    } catch (err: any) {
+      const msg = err?.message || 'Failed to add patient. Please check fields and try again.';
+      setSaveNotice(msg);
+      setAdmitErrorToast(msg);
+    } finally {
+      setIsAdmitting(false);
+    }
   };
 
   const saveAndContinue = () => {
@@ -493,6 +513,7 @@ export const AdmitPatientPage: React.FC<{
   const selectedSection = sections.find((section) => section.id === activeSection) || sections[0];
   const SectionIcon = selectedSection.icon;
   const clinicanOptions = clinicians.filter((clinician) => clinician.status === 'active').map((clinician) => `${clinician.name} · ${clinician.credentials}`);
+  const branchOptions = agencyBranchNames.length > 0 ? agencyBranchNames : [organization.name || 'Main Branch'];
 
   const addressFields = (prefix: string, title: string, sameKey?: string) => (
     <div className="space-y-4">
@@ -533,10 +554,10 @@ export const AdmitPatientPage: React.FC<{
           {!agencyFieldConfig.hiddenFields.includes('mobile') && <Field label="Mobile Phone" value={stringValue('mobile')} onChange={(value) => setValue('mobile', value)} required={fieldIsRequired('mobile', true)} invalid={isInvalid('mobile')} type="tel" hint="For emergency preparedness, the patient will be contacted at this number. This will also populate the Emergency Preparedness Report." />}
           {!agencyFieldConfig.hiddenFields.includes('alternatePhone') && <Field label="Alternate Phone" value={stringValue('alternatePhone')} onChange={(value) => setValue('alternatePhone', value)} type="tel" />}
           {!agencyFieldConfig.hiddenFields.includes('email') && <Field label="Email Address" value={stringValue('email')} onChange={(value) => setValue('email', value)} type="email" />}
-          {!agencyFieldConfig.hiddenFields.includes('clinicalManager') && <Field label="Clinical Manager" value={stringValue('clinicalManager')} onChange={(value) => setValue('clinicalManager', value)} required={fieldIsRequired('clinicalManager', true)} invalid={isInvalid('clinicalManager')} options={clinicanOptions} />}
-          {!agencyFieldConfig.hiddenFields.includes('caseManager') && <Field label="Case Manager" value={stringValue('caseManager')} onChange={(value) => setValue('caseManager', value)} required={fieldIsRequired('caseManager', true)} invalid={isInvalid('caseManager')} options={clinicanOptions} />}
-          {!agencyFieldConfig.hiddenFields.includes('assignedClinician') && <Field label="Assign to Clinician" value={stringValue('assignedClinician')} onChange={(value) => setValue('assignedClinician', value)} required={fieldIsRequired('assignedClinician', true)} invalid={isInvalid('assignedClinician')} options={clinicanOptions} />}
-          <Field label="Branch" value={stringValue('branch')} onChange={(value) => setValue('branch', value)} required invalid={isInvalid('branch')} options={agencyBranchNames} placeholder={agencyBranchNames.length ? 'Select Branch' : 'No active branches configured'} disabled={!agencyBranchNames.length} />
+          {!agencyFieldConfig.hiddenFields.includes('clinicalManager') && <Field label="Clinical Manager" value={stringValue('clinicalManager')} onChange={(value) => setValue('clinicalManager', value)} required={fieldIsRequired('clinicalManager', true)} invalid={isInvalid('clinicalManager')} options={clinicanOptions.length > 0 ? clinicanOptions : undefined} placeholder="Select or enter Clinical Manager" />}
+          {!agencyFieldConfig.hiddenFields.includes('caseManager') && <Field label="Case Manager" value={stringValue('caseManager')} onChange={(value) => setValue('caseManager', value)} required={fieldIsRequired('caseManager', true)} invalid={isInvalid('caseManager')} options={clinicanOptions.length > 0 ? clinicanOptions : undefined} placeholder="Select or enter Case Manager" />}
+          {!agencyFieldConfig.hiddenFields.includes('assignedClinician') && <Field label="Assign to Clinician" value={stringValue('assignedClinician')} onChange={(value) => setValue('assignedClinician', value)} required={fieldIsRequired('assignedClinician', true)} invalid={isInvalid('assignedClinician')} options={clinicanOptions.length > 0 ? clinicanOptions : undefined} placeholder="Select or enter Clinician" />}
+          <Field label="Branch" value={stringValue('branch')} onChange={(value) => setValue('branch', value)} required invalid={isInvalid('branch')} options={branchOptions} placeholder="Select Branch" />
           {!agencyFieldConfig.hiddenFields.includes('mrn') && <div>
             <Field label="Patient ID / MRN (M0020)" value={stringValue('mrn')} onChange={(value) => setValue('mrn', value)} required={fieldIsRequired('mrn', true)} invalid={isInvalid('mrn')} errorMessage={duplicateMrn ? 'This MRN is already in use. Enter a different ID.' : undefined} placeholder="Enter ID/MRN" />
             <p className="mt-1.5 flex flex-wrap justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
@@ -1349,14 +1370,34 @@ export const AdmitPatientPage: React.FC<{
           </button>
           <button
             type="button"
+            disabled={isAdmitting}
             onClick={submitAdmission}
-            className="inline-flex h-10 items-center gap-2 rounded-xl bg-rose-600 px-5 text-xs font-extrabold text-white shadow-sm shadow-rose-600/25 transition hover:-translate-y-0.5 hover:bg-rose-700"
+            className="inline-flex h-10 items-center gap-2 rounded-xl bg-rose-600 px-5 text-xs font-extrabold text-white shadow-sm shadow-rose-600/25 transition hover:-translate-y-0.5 hover:bg-rose-700 disabled:opacity-50"
           >
             <BadgeCheck size={16} />
-            <span>Admit Patient</span>
+            <span>{isAdmitting ? 'Admitting...' : 'Admit Patient'}</span>
           </button>
         </div>
       </footer>
+
+      {admitSuccessToast && (
+        <div className="fixed bottom-6 right-6 z-[90] flex items-center gap-2.5 rounded-xl border border-emerald-500/30 bg-emerald-600 px-4 py-3 text-xs font-bold text-white shadow-xl">
+          <BadgeCheck size={16} />
+          <span>{admitSuccessToast}</span>
+          <button type="button" onClick={() => setAdmitSuccessToast('')} className="ml-1 opacity-80 hover:opacity-100">
+            <X size={14} />
+          </button>
+        </div>
+      )}
+
+      {admitErrorToast && (
+        <div className="fixed bottom-6 right-6 z-[90] flex items-center gap-2.5 rounded-xl border border-rose-500/30 bg-rose-600 px-4 py-3 text-xs font-bold text-white shadow-xl">
+          <span>{admitErrorToast}</span>
+          <button type="button" onClick={() => setAdmitErrorToast('')} className="ml-1 opacity-80 hover:opacity-100">
+            <X size={14} />
+          </button>
+        </div>
+      )}
 
       {/* PDGM Modeling Tool Modal */}
       {showPDGM && (

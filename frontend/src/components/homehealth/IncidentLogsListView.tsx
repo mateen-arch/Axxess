@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   ArrowLeft,
   Search,
@@ -23,8 +23,12 @@ export const IncidentLogsListView: React.FC<IncidentLogsListViewProps> = ({
 }) => {
   const { organization, incidentLogs, refreshDashboardData } = useHealthcare();
 
-  const [startDate, setStartDate] = useState('2026-01-01');
-  const [endDate, setEndDate] = useState('2026-12-31');
+  useEffect(() => {
+    void refreshDashboardData();
+  }, [refreshDashboardData]);
+
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
   const [selectedBranch, setSelectedBranch] = useState('All Branches');
   const [selectedTag, setSelectedTag] = useState('Select Option');
   const [searchQuery, setSearchQuery] = useState('');

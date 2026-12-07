@@ -1626,6 +1626,12 @@ app.post('/api/messages', async (req: Request, res: Response) => {
 
     const recipientList = recipients || toRecipients || ['Alexandria Nelson, RN'];
 
+    const senderRes = await pool.query('SELECT full_name, role, email FROM users WHERE id = $1 LIMIT 1', [req.auth!.id]);
+    const senderRow = senderRes.rows[0];
+    const resolvedSenderName = senderRow?.full_name || 'Clinical Staff';
+    const resolvedSenderRole = senderRow?.role || 'clinical_staff';
+    const resolvedSenderEmail = senderRow?.email || 'staff@careorbit.com';
+
     const insertRes = await pool.query(`
       INSERT INTO messages (
         organization_id,
@@ -1645,7 +1651,7 @@ app.post('/api/messages', async (req: Request, res: Response) => {
     `, [
       organizationId,
       req.auth!.id,
-      patientId,
+      patientId || null,
       serviceLine,
       subject,
       body,
@@ -1655,15 +1661,39 @@ app.post('/api/messages', async (req: Request, res: Response) => {
       JSON.stringify(finalAttachments)
     ]);
 
+    // Also deliver an inbox copy for agency recipients when sending a new message
+    if (folder === 'sent') {
+      try {
+        await pool.query(`
+          INSERT INTO messages (
+            organization_id, sender_id, patient_id, service_line, subject, body,
+            priority, recipients, folder, is_read, attachments, created_at
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'inbox', false, $9, NOW());
+        `, [
+          organizationId,
+          req.auth!.id,
+          patientId || null,
+          serviceLine,
+          subject,
+          body,
+          priority,
+          recipientList,
+          JSON.stringify(finalAttachments)
+        ]);
+      } catch (inboxErr) {
+        console.warn('Non-fatal warning creating inbox copy of message:', inboxErr);
+      }
+    }
+
     const m = insertRes.rows[0];
     res.json({
       success: true,
       message: 'Message sent successfully',
       data: {
         id: m.id,
-        senderName: 'Hilder Magessa, RN',
-        senderRole: 'clinical_supervisor',
-        senderEmail: 'hilder@standardsincare.com',
+        senderName: resolvedSenderName,
+        senderRole: resolvedSenderRole,
+        senderEmail: resolvedSenderEmail,
         recipients: m.recipients,
         subject: m.subject,
         body: m.body,
@@ -1765,7 +1795,7 @@ app.get('/api/episodes', async (req: Request, res: Response) => {
       JOIN patients p ON e.patient_id = p.id
     `;
     const params: any[] = [req.auth!.organizationId];
-    const conditions: string[] = ["e.organization_id = $1", "(e.approval_status IS NULL OR e.approval_status = 'approved')"];
+    const conditions: string[] = ["e.organization_id = $1"];
     if (patientId) {
       params.push(patientId);
       conditions.push(`e.patient_id = $${params.length}`);
@@ -1825,7 +1855,7 @@ app.post('/api/episodes', async (req: Request, res: Response) => {
         status,
         approval_status,
         created_at
-      ) VALUES ($1, $2, $3::date, $4::date, $5::date, $6, $7, $8, $9, $10, 'pending_approval', 'pending_approval', NOW())
+      ) VALUES ($1, $2, $3::date, $4::date, $5::date, $6, $7, $8, $9, $10, 'active', 'pending_approval', NOW())
       RETURNING *;
     `, [
       orgId,
@@ -1843,21 +1873,25 @@ app.post('/api/episodes', async (req: Request, res: Response) => {
     const row = insertRes.rows[0];
 
     // Enqueue for Super Admin approval
-    await pool.query(`
-      INSERT INTO admin_approvals (
-        approval_type, module, title, description, priority, status,
-        requested_by, target_id, target_type, details
-      ) VALUES (
-        'episode_approval', 'home_health', $1, $2, 'normal', 'pending',
-        $3, $4, 'episode', $5
-      );
-    `, [
-      `New Episode Authorization: ${pat.first_name} ${pat.last_name}`,
-      `Cert period ${episodeStartDate} to ${episodeEndDate} awaiting Super Admin authorization.`,
-      caseManager || 'Case Manager',
-      row.id,
-      JSON.stringify({ patientName: `${pat.first_name} ${pat.last_name}`, mrn: pat.mrn, episodeStartDate, episodeEndDate, primaryPhysician })
-    ]);
+    try {
+      await pool.query(`
+        INSERT INTO admin_approvals (
+          approval_type, module, title, description, priority, status,
+          requested_by, target_id, target_type, details
+        ) VALUES (
+          'episode_approval', 'home_health', $1, $2, 'normal', 'pending',
+          $3, $4, 'episode', $5
+        );
+      `, [
+        `New Episode Authorization: ${pat.first_name} ${pat.last_name}`,
+        `Cert period ${episodeStartDate} to ${episodeEndDate} awaiting Super Admin authorization.`,
+        caseManager || 'Case Manager',
+        row.id,
+        JSON.stringify({ patientName: `${pat.first_name} ${pat.last_name}`, mrn: pat.mrn, episodeStartDate, episodeEndDate, primaryPhysician })
+      ]);
+    } catch (approvalErr) {
+      console.warn('Non-fatal warning enqueuing episode approval:', approvalErr);
+    }
 
     // Update patient table with current episode info
     await pool.query(`
@@ -1959,9 +1993,10 @@ app.post('/api/communication-notes', async (req: Request, res: Response) => {
       status
     } = req.body;
 
-    if (!patientId || !episodeAssociated || !communicationText || !staffSignature) {
-      return res.status(400).json({ error: 'Patient ID, Episode Associated, Communication Text, and Staff Signature are required' });
+    if (!patientId || !communicationText || !staffSignature) {
+      return res.status(400).json({ error: 'Patient ID, Communication Text, and Staff Signature are required' });
     }
+    const resolvedEpisodeAssociated = String(episodeAssociated || '').trim() || 'Current Active Episode';
 
     // Resolve patient & org
     const patRes = await pool.query('SELECT id, organization_id, first_name, last_name, mrn, status FROM patients WHERE (id::text = $1 OR mrn = $1) AND organization_id = $2 LIMIT 1', [patientId, req.auth!.organizationId]);
@@ -1987,7 +2022,7 @@ app.post('/api/communication-notes', async (req: Request, res: Response) => {
       resolvedPatName,
       resolvedMrn,
       patientStatus || 'Active',
-      episodeAssociated,
+      resolvedEpisodeAssociated,
       physician || 'Attending Physician',
       noteDate || new Date().toISOString().split('T')[0],
       communicationText.trim(),
@@ -2000,41 +2035,47 @@ app.post('/api/communication-notes', async (req: Request, res: Response) => {
 
     const row = insertResult.rows[0];
 
-    // If sendAsMessage is true, also create a message
+    // If sendAsMessage is true, also create a message safely
     if (sendAsMessage && orgId) {
-      const userRes = await pool.query('SELECT id FROM users WHERE organization_id = $1 LIMIT 1', [orgId]);
-      const senderId = userRes.rows[0]?.id;
-      if (senderId) {
-        await pool.query(`
-          INSERT INTO messages (
-            organization_id, sender_id, patient_id, service_line, subject, body, priority, is_read, sender_name, recipient_names
-          ) VALUES ($1, $2, $3, 'home_health', $4, $5, 'routine', false, $6, $7)
-        `, [
-          orgId,
-          senderId,
-          resolvedPatientId,
-          `Communication Note: ${resolvedPatName}`,
-          communicationText.trim(),
-          staffSignature.trim(),
-          ['Care Team', 'Primary Case Manager']
-        ]);
+      try {
+        const senderId = req.auth?.id || (await pool.query('SELECT id FROM users WHERE organization_id = $1 LIMIT 1', [orgId])).rows[0]?.id;
+        if (senderId) {
+          await pool.query(`
+            INSERT INTO messages (
+              organization_id, sender_id, patient_id, service_line, subject, body, priority, is_read, folder, recipients
+            ) VALUES ($1, $2, $3, 'home_health', $4, $5, 'routine', false, 'inbox', $6)
+          `, [
+            orgId,
+            senderId,
+            resolvedPatientId,
+            `Communication Note: ${resolvedPatName}`,
+            communicationText.trim(),
+            ['Care Team', 'Primary Case Manager']
+          ]);
+        }
+      } catch (msgErr) {
+        console.warn('Non-fatal warning creating message from communication note:', msgErr);
       }
     }
 
     // Also add to patient_tasks if patient exists so it appears in PatientChartsView
     if (resolvedPatientId && orgId) {
-      await pool.query(`
-        INSERT INTO patient_tasks (
-          organization_id, patient_id, task_name, discipline, status, schedule_start, schedule_end, assigned_to, comments
-        ) VALUES ($1, $2, 'Communication Note', 'Nursing', $3, $4::date, $4::date, $5, $6)
-      `, [
-        orgId,
-        resolvedPatientId,
-        noteStatus === 'Complete' || noteStatus === 'Approved' ? 'Completed' : 'Not Yet Due',
-        noteDate || new Date().toISOString().split('T')[0],
-        staffSignature.trim(),
-        communicationText.slice(0, 150)
-      ]);
+      try {
+        await pool.query(`
+          INSERT INTO patient_tasks (
+            organization_id, patient_id, task_name, discipline, status, schedule_start, schedule_end, assigned_to, comments
+          ) VALUES ($1, $2, 'Communication Note', 'Nursing', $3, $4::date, $4::date, $5, $6)
+        `, [
+          orgId,
+          String(resolvedPatientId),
+          noteStatus === 'Complete' || noteStatus === 'Approved' ? 'Completed' : 'Not Yet Due',
+          noteDate || new Date().toISOString().split('T')[0],
+          staffSignature.trim(),
+          communicationText.slice(0, 150)
+        ]);
+      } catch (taskErr) {
+        console.warn('Non-fatal warning creating patient task for communication note:', taskErr);
+      }
     }
 
     res.status(201).json({
@@ -2192,36 +2233,44 @@ app.post('/api/orders', async (req: Request, res: Response) => {
     const row = insertResult.rows[0];
 
     // Enqueue order for Super Admin approval
-    await pool.query(`
-      INSERT INTO admin_approvals (
-        approval_type, module, title, description, priority, status,
-        requested_by, target_id, target_type, details
-      ) VALUES (
-        'doctor_order_signature', 'home_health', $1, $2, 'normal', 'pending',
-        $3, $4, 'order', $5
-      );
-    `, [
-      `Physician Order Verification: ${summaryTitle.slice(0, 50)}`,
-      `Order by ${clinicianSignature.trim()} for ${resolvedPatName || 'Patient'} awaiting Super Admin verification.`,
-      clinicianSignature.trim() || 'Staff Clinician',
-      row.id,
-      JSON.stringify({ patientName: resolvedPatName, mrn: resolvedMrn, summaryTitle, orderType })
-    ]);
+    try {
+      await pool.query(`
+        INSERT INTO admin_approvals (
+          approval_type, module, title, description, priority, status,
+          requested_by, target_id, target_type, details
+        ) VALUES (
+          'doctor_order_signature', 'home_health', $1, $2, 'normal', 'pending',
+          $3, $4, 'order', $5
+        );
+      `, [
+        `Physician Order Verification: ${summaryTitle.slice(0, 50)}`,
+        `Order by ${clinicianSignature.trim()} for ${resolvedPatName || 'Patient'} awaiting Super Admin verification.`,
+        clinicianSignature.trim() || 'Staff Clinician',
+        row.id,
+        JSON.stringify({ patientName: resolvedPatName, mrn: resolvedMrn, summaryTitle, orderType })
+      ]);
+    } catch (approvalErr) {
+      console.warn('Non-fatal warning enqueuing order approval:', approvalErr);
+    }
 
     // Also add to patient_tasks if patient exists so it appears in PatientChartsView
     if (resolvedPatientId && orgId) {
-      await pool.query(`
-        INSERT INTO patient_tasks (
-          organization_id, patient_id, task_name, discipline, status, schedule_start, schedule_end, assigned_to, comments
-        ) VALUES ($1, $2, $3, 'Nursing', 'Not Yet Due', $4::date, $4::date, $5, $6)
-      `, [
-        orgId,
-        resolvedPatientId,
-        `Order: ${summaryTitle.slice(0, 50)}`,
-        date || new Date().toISOString().split('T')[0],
-        clinicianSignature.trim(),
-        orderContent ? orderContent.slice(0, 150) : summaryTitle
-      ]);
+      try {
+        await pool.query(`
+          INSERT INTO patient_tasks (
+            organization_id, patient_id, task_name, discipline, status, schedule_start, schedule_end, assigned_to, comments
+          ) VALUES ($1, $2, $3, 'Nursing', 'Not Yet Due', $4::date, $4::date, $5, $6)
+        `, [
+          orgId,
+          String(resolvedPatientId),
+          `Order: ${summaryTitle.slice(0, 50)}`,
+          date || new Date().toISOString().split('T')[0],
+          clinicianSignature.trim(),
+          orderContent ? orderContent.slice(0, 150) : summaryTitle
+        ]);
+      } catch (taskErr) {
+        console.warn('Non-fatal warning creating patient task for order:', taskErr);
+      }
     }
 
     res.status(201).json({
@@ -2368,8 +2417,19 @@ app.post('/api/facilities', async (req: Request, res: Response) => {
     if (!orgId) return res.status(400).json({ error: 'An agency is required to create a facility.' });
     if (!String(name || '').trim()) return res.status(400).json({ error: 'Facility name is required.' });
     const requiredFields = await getAgencyConfiguredRequiredFields(orgId, 'facility', ['address', 'city', 'zip']);
-    const values: Record<string, unknown> = { type: facilityType, address: addressLine1, city, state, zip, phone, fax, contactPerson, email, comments };
-    for (const field of requiredFields) if (!String(values[field] ?? '').trim()) return res.status(400).json({ error: `${field} is required by this agency’s facility creation settings.` });
+    const values: Record<string, unknown> = {
+      name, facilityName: name,
+      type: facilityType, facilityType,
+      address: addressLine1, addressLine1,
+      addressLine2, city, state, zip, phone, fax,
+      contactPerson, contactFirstName: req.body.contactFirstName || contactPerson, contactLastName: req.body.contactLastName || contactPerson,
+      email, comments, comment: comments
+    };
+    for (const field of requiredFields) {
+      if (field in values && !String(values[field] ?? '').trim()) {
+        return res.status(400).json({ error: `${field} is required by this agency’s facility creation settings.` });
+      }
+    }
 
     const insRes = await pool.query(`
       INSERT INTO facilities (
@@ -2378,27 +2438,31 @@ app.post('/api/facilities', async (req: Request, res: Response) => {
       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 'pending_approval')
       RETURNING *
     `, [
-      orgId, name.trim(), facilityType || 'Hospital', addressLine1.trim(), addressLine2 || '',
-      city.trim(), state || 'MA', zip.trim(), phone || '', fax || '',
+      orgId, String(name).trim(), facilityType || 'Other', String(addressLine1 || '').trim(), addressLine2 || '',
+      String(city || '').trim(), state || 'MA', String(zip || '').trim(), phone || '', fax || '',
       contactPerson || '', email || '', comments || '', status || 'Active'
     ]);
     const row = insRes.rows[0];
 
     // Enqueue for Super Admin approval
-    await pool.query(`
-      INSERT INTO admin_approvals (
-        approval_type, module, title, description, priority, status,
-        requested_by, target_id, target_type, details
-      ) VALUES (
-        'facility_registration', 'home_health', $1, $2, 'normal', 'pending',
-        'Staff Coordinator', $3, 'facility', $4
-      );
-    `, [
-      `Facility Enrollment Approval: ${row.name}`,
-      `Healthcare facility ${row.name} (${row.facility_type}) pending verification before directory publication.`,
-      row.id,
-      JSON.stringify({ name: row.name, facilityType: row.facility_type, city: row.city, state: row.state, phone: row.phone })
-    ]);
+    try {
+      await pool.query(`
+        INSERT INTO admin_approvals (
+          approval_type, module, title, description, priority, status,
+          requested_by, target_id, target_type, details
+        ) VALUES (
+          'facility_registration', 'home_health', $1, $2, 'normal', 'pending',
+          'Staff Coordinator', $3, 'facility', $4
+        );
+      `, [
+        `Facility Enrollment Approval: ${row.name}`,
+        `Healthcare facility ${row.name} (${row.facility_type}) pending verification before directory publication.`,
+        row.id,
+        JSON.stringify({ name: row.name, facilityType: row.facility_type, city: row.city, state: row.state, phone: row.phone })
+      ]);
+    } catch (approvalErr) {
+      console.warn('Non-fatal warning enqueuing facility approval:', approvalErr);
+    }
     res.status(201).json({
       id: row.id,
       name: row.name,
@@ -2483,8 +2547,16 @@ app.post('/api/physicians', async (req: Request, res: Response) => {
     if (!String(firstName || '').trim() || !String(lastName || '').trim()) return res.status(400).json({ error: 'First and last name are required.' });
     const formConfig = await pool.query('SELECT configuration FROM agency_form_configurations WHERE organization_id=$1 AND entity_type=$2', [orgId, 'physician']);
     const requiredFields: string[] = formConfig.rows[0]?.configuration?.requiredFields || ['npiNo', 'addressLine1', 'city', 'zip', 'phone'];
-    const values: Record<string, unknown> = { npiNo: npi, taxonomyCode, medicaidProviderId, addressLine1, addressLine2, city, state, zip, zip4: req.body.zip4, phone, orderDeliveryMethod, fax, email, comments, credentials, middleInitial: req.body.middleInitial };
-    for (const field of requiredFields) if (values[field] === undefined || values[field] === null || String(values[field]).trim() === '') return res.status(400).json({ error: `${field} is required by this agency’s physician creation settings.` });
+    const values: Record<string, unknown> = {
+      firstName, lastName, npi, npiNo: npi, taxonomyCode, medicaidProviderId,
+      address: addressLine1, addressLine1, addressLine2, city, state, zip, zip4: req.body.zip4,
+      phone, orderDeliveryMethod, fax, email, comments, credentials, middleInitial: req.body.middleInitial
+    };
+    for (const field of requiredFields) {
+      if (field in values && String(values[field] ?? '').trim() === '') {
+        return res.status(400).json({ error: `${field} is required by this agency’s physician creation settings.` });
+      }
+    }
 
     const insRes = await pool.query(`
       INSERT INTO physicians (
@@ -2494,29 +2566,33 @@ app.post('/api/physicians', async (req: Request, res: Response) => {
       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, 'pending_approval')
       RETURNING *
     `, [
-      orgId, firstName.trim(), lastName.trim(), credentials || 'MD', npi.trim(),
+      orgId, String(firstName).trim(), String(lastName).trim(), credentials || 'MD', String(npi || '').trim(),
       taxonomyCode || '', medicaidProviderId || '', pecosStatus || 'Verified',
-      addressLine1.trim(), addressLine2 || '', city.trim(), state || 'MA', zip.trim(),
-      phone.trim(), fax || '', email || '', orderDeliveryMethod || 'Fax Transmission',
+      String(addressLine1 || '').trim(), addressLine2 || '', String(city || '').trim(), state || 'MA', String(zip || '').trim(),
+      String(phone || '').trim(), fax || '', email || '', orderDeliveryMethod || 'Fax',
       comments || '', status || 'Active', req.body.middleInitial || '', req.body.zip4 || ''
     ]);
     const row = insRes.rows[0];
 
     // Enqueue for Super Admin approval
-    await pool.query(`
-      INSERT INTO admin_approvals (
-        approval_type, module, title, description, priority, status,
-        requested_by, target_id, target_type, details
-      ) VALUES (
-        'clinician_credential', 'home_health', $1, $2, 'normal', 'pending',
-        'Staff Coordinator', $3, 'physician', $4
-      );
-    `, [
-      `Physician Credential Verification: Dr. ${row.first_name} ${row.last_name}`,
-      `NPI #${row.npi} awaiting Super Admin credential sign-off before assignment in directory.`,
-      row.id,
-      JSON.stringify({ name: `${row.first_name} ${row.last_name}`, npi: row.npi, credentials: row.credentials, phone: row.phone })
-    ]);
+    try {
+      await pool.query(`
+        INSERT INTO admin_approvals (
+          approval_type, module, title, description, priority, status,
+          requested_by, target_id, target_type, details
+        ) VALUES (
+          'clinician_credential', 'home_health', $1, $2, 'normal', 'pending',
+          'Staff Coordinator', $3, 'physician', $4
+        );
+      `, [
+        `Physician Credential Verification: Dr. ${row.first_name} ${row.last_name}`,
+        `NPI #${row.npi} awaiting Super Admin credential sign-off before assignment in directory.`,
+        row.id,
+        JSON.stringify({ name: `${row.first_name} ${row.last_name}`, npi: row.npi, credentials: row.credentials, phone: row.phone })
+      ]);
+    } catch (approvalErr) {
+      console.warn('Non-fatal warning enqueuing physician approval:', approvalErr);
+    }
     res.status(201).json({
       id: row.id,
       firstName: row.first_name,
@@ -2588,9 +2664,17 @@ app.post('/api/insurance-payers', async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'Payer Name is required' });
     }
     const orgId = req.auth!.organizationId;
-    const payerRequiredFields = await getAgencyConfiguredRequiredFields(orgId || '', 'payer', ['name','payerId','providerIdCode']);
-    const payerValues: Record<string, unknown> = { name: resolvedName, displayName, payerId: payerId || billingProviderId, providerIdCode, payerType, sourceOfPayment, clearinghouse };
-    for (const field of payerRequiredFields) if (!String(payerValues[field] ?? '').trim()) return res.status(400).json({ error: `${field} is required by this agency’s payer creation settings.` });
+    const payerRequiredFields = await getAgencyConfiguredRequiredFields(orgId || '', 'payer', ['name']);
+    const payerValues: Record<string, unknown> = {
+      name: resolvedName, payerName: resolvedName, displayName,
+      payerId: payerId || billingProviderId, billingProviderId: billingProviderId || payerId,
+      providerIdCode, payerType, sourceOfPayment, clearinghouse
+    };
+    for (const field of payerRequiredFields) {
+      if (field in payerValues && !String(payerValues[field] ?? '').trim()) {
+        return res.status(400).json({ error: `${field} is required by this agency’s payer creation settings.` });
+      }
+    }
 
     const insRes = await pool.query(`
       INSERT INTO insurance_payers (
@@ -2671,8 +2755,18 @@ app.post('/api/pharmacies', async (req: Request, res: Response) => {
     if (!orgId) return res.status(400).json({ error: 'An agency is required to create a pharmacy.' });
     if (!String(name || '').trim()) return res.status(400).json({ error: 'Pharmacy name is required.' });
     const requiredFields = await getAgencyConfiguredRequiredFields(orgId, 'pharmacy', ['address', 'city', 'zip']);
-    const values: Record<string, unknown> = { address: addressLine1, city, state, zip, phone, fax, contactPerson, email, comments };
-    for (const field of requiredFields) if (!String(values[field] ?? '').trim()) return res.status(400).json({ error: `${field} is required by this agency’s pharmacy creation settings.` });
+    const values: Record<string, unknown> = {
+      name, pharmacyName: name,
+      address: addressLine1, addressLine1, addressLine2,
+      city, state, zip, phone, fax,
+      contactPerson, contactFirstName: req.body.contactFirstName || contactPerson, contactLastName: req.body.contactLastName || contactPerson,
+      email, comments, comment: comments
+    };
+    for (const field of requiredFields) {
+      if (field in values && !String(values[field] ?? '').trim()) {
+        return res.status(400).json({ error: `${field} is required by this agency’s pharmacy creation settings.` });
+      }
+    }
 
     const insRes = await pool.query(`
       INSERT INTO pharmacies (
@@ -2681,27 +2775,31 @@ app.post('/api/pharmacies', async (req: Request, res: Response) => {
       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'pending_approval')
       RETURNING *
     `, [
-      orgId, name.trim(), addressLine1.trim(), addressLine2 || '', city.trim(),
-      state || 'MA', zip.trim(), phone || '', fax || '', contactPerson || '',
+      orgId, String(name).trim(), String(addressLine1 || '').trim(), addressLine2 || '', String(city || '').trim(),
+      state || 'MA', String(zip || '').trim(), phone || '', fax || '', contactPerson || '',
       email || '', comments || '', status || 'Active'
     ]);
     const row = insRes.rows[0];
 
     // Enqueue for Super Admin approval
-    await pool.query(`
-      INSERT INTO admin_approvals (
-        approval_type, module, title, description, priority, status,
-        requested_by, target_id, target_type, details
-      ) VALUES (
-        'pharmacy_partner', 'home_health', $1, $2, 'normal', 'pending',
-        'Staff Coordinator', $3, 'pharmacy', $4
-      );
-    `, [
-      `Pharmacy Enrollment Approval: ${row.name}`,
-      `Pharmacy partner ${row.name} in ${row.city}, ${row.state} requires Super Admin verification.`,
-      row.id,
-      JSON.stringify({ name: row.name, city: row.city, state: row.state, phone: row.phone, contactPerson: row.contact_person })
-    ]);
+    try {
+      await pool.query(`
+        INSERT INTO admin_approvals (
+          approval_type, module, title, description, priority, status,
+          requested_by, target_id, target_type, details
+        ) VALUES (
+          'pharmacy_partner', 'home_health', $1, $2, 'normal', 'pending',
+          'Staff Coordinator', $3, 'pharmacy', $4
+        );
+      `, [
+        `Pharmacy Enrollment Approval: ${row.name}`,
+        `Pharmacy partner ${row.name} in ${row.city}, ${row.state} requires Super Admin verification.`,
+        row.id,
+        JSON.stringify({ name: row.name, city: row.city, state: row.state, phone: row.phone, contactPerson: row.contact_person })
+      ]);
+    } catch (approvalErr) {
+      console.warn('Non-fatal warning enqueuing pharmacy approval:', approvalErr);
+    }
     res.status(201).json({
       id: row.id,
       name: row.name,
@@ -2762,9 +2860,11 @@ app.get('/api/infection-logs', async (req: Request, res: Response) => {
 app.post('/api/infection-logs', async (req: Request, res: Response) => {
   try {
     const { patientId, patientName, dateOfInfection, episodePeriod, infectionSite, infectionType, pathogen, treatment, precautions, physicianNotified, physicianName, resolved, resolutionDate, surveillanceNotes, createdBy } = req.body;
-    if (!patientId || !infectionSite || !infectionType) {
-      return res.status(400).json({ error: 'Patient ID, Infection Site, and Infection Type are required' });
+    if (!patientId) {
+      return res.status(400).json({ error: 'Patient ID is required' });
     }
+    const resolvedInfectionType = String(infectionType || '').trim() || 'Clinical Infection';
+    const resolvedInfectionSite = String(infectionSite || '').trim() || resolvedInfectionType;
     const patRes = await pool.query('SELECT id, organization_id, first_name, last_name, mrn FROM patients WHERE (id::text = $1 OR mrn = $1) AND organization_id = $2 LIMIT 1', [patientId, req.auth!.organizationId]);
     if (patRes.rows.length === 0) return res.status(404).json({ error: 'Patient not found in this agency' });
     const pat = patRes.rows[0];
@@ -2784,7 +2884,7 @@ app.post('/api/infection-logs', async (req: Request, res: Response) => {
     `, [
       orgId, resolvedPatientId, resolvedPatName, resolvedMrn,
       dateOfInfection || new Date().toISOString().split('T')[0],
-      episodePeriod || 'Current 60-Day Episode', infectionSite.trim(), infectionType.trim(),
+      episodePeriod || 'Current 60-Day Episode', resolvedInfectionSite, resolvedInfectionType,
       pathogen || '', treatment || '', precautions || 'Universal precautions',
       Boolean(physicianNotified), physicianName || '', Boolean(resolved),
       resolutionDate ? resolutionDate : null, surveillanceNotes || '', createdBy || 'Clinical Staff'
@@ -2846,9 +2946,11 @@ app.get('/api/incident-logs', async (req: Request, res: Response) => {
 app.post('/api/incident-logs', async (req: Request, res: Response) => {
   try {
     const { patientId, patientName, incidentDate, incidentTime, incidentType, location, injurySustained, injuryDescription, narrative, actionTaken, physicianNotified, supervisorNotified, reporterName, reporterRole, status } = req.body;
-    if (!patientId || !incidentType || !narrative || !reporterName) {
-      return res.status(400).json({ error: 'Patient ID, Incident Type, Narrative, and Reporter Name are required' });
+    if (!patientId || !narrative) {
+      return res.status(400).json({ error: 'Patient ID and Narrative are required' });
     }
+    const resolvedIncidentType = String(incidentType || '').trim() || 'Clinical Safety Incident';
+    const resolvedReporterName = String(reporterName || '').trim() || 'Staff Clinician';
     const patRes = await pool.query('SELECT id, organization_id, first_name, last_name, mrn, attending_physician, branch FROM patients WHERE (id::text = $1 OR mrn = $1) AND organization_id = $2 LIMIT 1', [patientId, req.auth!.organizationId]);
     if (patRes.rows.length === 0) return res.status(404).json({ error: 'Patient not found in this agency' });
     let resolvedPatientId = null;
@@ -2876,9 +2978,9 @@ app.post('/api/incident-logs', async (req: Request, res: Response) => {
     `, [
       orgId, resolvedPatientId, resolvedPatName, resolvedMrn,
       incidentDate || new Date().toISOString().split('T')[0], incidentTime || '10:00 AM',
-      incidentType.trim(), location || 'Patient Home', Boolean(injurySustained),
+      resolvedIncidentType, location || 'Patient Home', Boolean(injurySustained),
       injuryDescription || '', narrative.trim(), actionTaken || '',
-      Boolean(physicianNotified), Boolean(supervisorNotified), reporterName.trim(),
+      Boolean(physicianNotified), Boolean(supervisorNotified), resolvedReporterName,
       reporterRole || 'Staff Clinician', status || 'Logged & Submitted'
     ]);
     const row = insRes.rows[0];
@@ -2892,10 +2994,10 @@ app.post('/api/incident-logs', async (req: Request, res: Response) => {
           ) VALUES ($1, $2, $3, 'Quality & Safety', 'Completed', $4::date, $4::date, $5, $6)
         `, [
           orgId,
-          resolvedPatientId,
-          `Incident Report: ${incidentType.trim()}`,
+          String(resolvedPatientId),
+          `Incident Report: ${resolvedIncidentType}`,
           incidentDate || new Date().toISOString().split('T')[0],
-          reporterName.trim(),
+          resolvedReporterName,
           narrative.trim()
         ]);
       } catch (taskErr) {
@@ -3086,36 +3188,44 @@ app.post('/api/orders', async (req: Request, res: Response) => {
     const row = insertResult.rows[0];
 
     // Enqueue order for Super Admin approval
-    await pool.query(`
-      INSERT INTO admin_approvals (
-        approval_type, module, title, description, priority, status,
-        requested_by, target_id, target_type, details
-      ) VALUES (
-        'doctor_order_signature', 'home_health', $1, $2, 'normal', 'pending',
-        $3, $4, 'order', $5
-      );
-    `, [
-      `Physician Order Verification: ${summaryTitle.slice(0, 50)}`,
-      `Order by ${clinicianSignature.trim()} for ${resolvedPatName || 'Patient'} awaiting Super Admin verification.`,
-      clinicianSignature.trim() || 'Staff Clinician',
-      row.id,
-      JSON.stringify({ patientName: resolvedPatName, mrn: resolvedMrn, summaryTitle, orderType })
-    ]);
+    try {
+      await pool.query(`
+        INSERT INTO admin_approvals (
+          approval_type, module, title, description, priority, status,
+          requested_by, target_id, target_type, details
+        ) VALUES (
+          'doctor_order_signature', 'home_health', $1, $2, 'normal', 'pending',
+          $3, $4, 'order', $5
+        );
+      `, [
+        `Physician Order Verification: ${summaryTitle.slice(0, 50)}`,
+        `Order by ${clinicianSignature.trim()} for ${resolvedPatName || 'Patient'} awaiting Super Admin verification.`,
+        clinicianSignature.trim() || 'Staff Clinician',
+        row.id,
+        JSON.stringify({ patientName: resolvedPatName, mrn: resolvedMrn, summaryTitle, orderType })
+      ]);
+    } catch (approvalErr) {
+      console.warn('Non-fatal warning enqueuing order approval:', approvalErr);
+    }
 
     // Also add to patient_tasks if patient exists so it appears in PatientChartsView
     if (resolvedPatientId && orgId) {
-      await pool.query(`
-        INSERT INTO patient_tasks (
-          organization_id, patient_id, task_name, discipline, status, schedule_start, schedule_end, assigned_to, comments
-        ) VALUES ($1, $2, $3, 'Nursing', 'Not Yet Due', $4::date, $4::date, $5, $6)
-      `, [
-        orgId,
-        resolvedPatientId,
-        `Order: ${summaryTitle.slice(0, 50)}`,
-        date || new Date().toISOString().split('T')[0],
-        clinicianSignature.trim(),
-        orderContent ? orderContent.slice(0, 150) : summaryTitle
-      ]);
+      try {
+        await pool.query(`
+          INSERT INTO patient_tasks (
+            organization_id, patient_id, task_name, discipline, status, schedule_start, schedule_end, assigned_to, comments
+          ) VALUES ($1, $2, $3, 'Nursing', 'Not Yet Due', $4::date, $4::date, $5, $6)
+        `, [
+          orgId,
+          String(resolvedPatientId),
+          `Order: ${summaryTitle.slice(0, 50)}`,
+          date || new Date().toISOString().split('T')[0],
+          clinicianSignature.trim(),
+          orderContent ? orderContent.slice(0, 150) : summaryTitle
+        ]);
+      } catch (taskErr) {
+        console.warn('Non-fatal warning creating patient task for order:', taskErr);
+      }
     }
 
     res.status(201).json({
@@ -3588,9 +3698,11 @@ app.get('/api/infection-logs', async (_req: Request, res: Response) => {
 app.post('/api/infection-logs', async (req: Request, res: Response) => {
   try {
     const { patientId, patientName, dateOfInfection, episodePeriod, infectionSite, infectionType, pathogen, treatment, precautions, physicianNotified, physicianName, resolved, resolutionDate, surveillanceNotes, createdBy } = req.body;
-    if (!patientId || !infectionSite || !infectionType) {
-      return res.status(400).json({ error: 'Patient ID, Infection Site, and Infection Type are required' });
+    if (!patientId) {
+      return res.status(400).json({ error: 'Patient ID is required' });
     }
+    const resolvedInfectionType = String(infectionType || '').trim() || 'Clinical Infection';
+    const resolvedInfectionSite = String(infectionSite || '').trim() || resolvedInfectionType;
     const patRes = await pool.query('SELECT id, organization_id, first_name, last_name, mrn FROM patients WHERE (id::text = $1 OR mrn = $1) AND organization_id = $2 LIMIT 1', [patientId, req.auth!.organizationId]);
     let resolvedPatientId = null;
     let resolvedMrn = '';
@@ -3618,7 +3730,7 @@ app.post('/api/infection-logs', async (req: Request, res: Response) => {
     `, [
       orgId, resolvedPatientId, resolvedPatName, resolvedMrn,
       dateOfInfection || new Date().toISOString().split('T')[0],
-      episodePeriod || 'Current 60-Day Episode', infectionSite.trim(), infectionType.trim(),
+      episodePeriod || 'Current 60-Day Episode', resolvedInfectionSite, resolvedInfectionType,
       pathogen || '', treatment || '', precautions || 'Universal precautions',
       Boolean(physicianNotified), physicianName || '', Boolean(resolved),
       resolutionDate ? resolutionDate : null, surveillanceNotes || '', createdBy || 'Clinical Staff'
@@ -3679,9 +3791,11 @@ app.get('/api/incident-logs', async (_req: Request, res: Response) => {
 app.post('/api/incident-logs', async (req: Request, res: Response) => {
   try {
     const { patientId, patientName, incidentDate, incidentTime, incidentType, location, injurySustained, injuryDescription, narrative, actionTaken, physicianNotified, supervisorNotified, reporterName, reporterRole, status } = req.body;
-    if (!patientId || !incidentType || !narrative || !reporterName) {
-      return res.status(400).json({ error: 'Patient ID, Incident Type, Narrative, and Reporter Name are required' });
+    if (!patientId || !narrative) {
+      return res.status(400).json({ error: 'Patient ID and Narrative are required' });
     }
+    const resolvedIncidentType = String(incidentType || '').trim() || 'Clinical Safety Incident';
+    const resolvedReporterName = String(reporterName || '').trim() || 'Staff Clinician';
     const patRes = await pool.query('SELECT id, organization_id, first_name, last_name, mrn, attending_physician FROM patients WHERE (id::text = $1 OR mrn = $1) AND organization_id = $2 LIMIT 1', [patientId, req.auth!.organizationId]);
     let resolvedPatientId = null;
     let resolvedMrn = '';
@@ -3711,9 +3825,9 @@ app.post('/api/incident-logs', async (req: Request, res: Response) => {
     `, [
       orgId, resolvedPatientId, resolvedPatName, resolvedMrn,
       incidentDate || new Date().toISOString().split('T')[0], incidentTime || '10:00 AM',
-      incidentType.trim(), location || 'Patient Home', Boolean(injurySustained),
+      resolvedIncidentType, location || 'Patient Home', Boolean(injurySustained),
       injuryDescription || '', narrative.trim(), actionTaken || '',
-      Boolean(physicianNotified), Boolean(supervisorNotified), reporterName.trim(),
+      Boolean(physicianNotified), Boolean(supervisorNotified), resolvedReporterName,
       reporterRole || 'Staff Clinician', status || 'Logged & Submitted'
     ]);
     const row = insRes.rows[0];
@@ -3727,10 +3841,10 @@ app.post('/api/incident-logs', async (req: Request, res: Response) => {
           ) VALUES ($1, $2, $3, 'Quality & Safety', 'Completed', $4::date, $4::date, $5, $6)
         `, [
           orgId,
-          resolvedPatientId,
-          `Incident Report: ${incidentType.trim()}`,
+          String(resolvedPatientId),
+          `Incident Report: ${resolvedIncidentType}`,
           incidentDate || new Date().toISOString().split('T')[0],
-          reporterName.trim(),
+          resolvedReporterName,
           narrative.trim()
         ]);
       } catch (taskErr) {
@@ -3864,10 +3978,15 @@ app.post('/api/patients', async (req: Request, res: Response) => {
       : (data.serviceLine || '').toLowerCase().includes('hospice')
         ? 'hospice'
         : 'home_health';
-    const branchName = String(data.branch || '').trim();
-    if (!branchName) return res.status(400).json({ error: 'Select a branch for this patient.' });
-    const branchResult = await pool.query('SELECT name FROM agency_branches WHERE organization_id=$1 AND is_active=true AND LOWER(name)=LOWER($2) LIMIT 1', [orgId, branchName]);
-    if (!branchResult.rows[0]) return res.status(400).json({ error: 'Select an active branch belonging to this agency.' });
+    const requestedBranchName = String(data.branch || '').trim();
+    const branchResult = requestedBranchName
+      ? await pool.query('SELECT name FROM agency_branches WHERE organization_id=$1 AND is_active=true AND LOWER(name)=LOWER($2) LIMIT 1', [orgId, requestedBranchName])
+      : { rows: [] as any[] };
+    const fallbackBranchResult = !branchResult.rows[0]
+      ? await pool.query('SELECT name FROM agency_branches WHERE organization_id=$1 AND is_active=true ORDER BY created_at ASC LIMIT 1', [orgId])
+      : { rows: [] as any[] };
+    const resolvedBranchName = branchResult.rows[0]?.name || fallbackBranchResult.rows[0]?.name || requestedBranchName || 'Main Branch';
+
     const patientFormConfig = await pool.query('SELECT configuration FROM agency_form_configurations WHERE organization_id=$1 AND entity_type=$2', [orgId, 'patient']);
     const configuredRequired = patientFormConfig.rows[0]?.configuration?.requiredFields;
     if (Array.isArray(configuredRequired)) {
@@ -3881,6 +4000,7 @@ app.post('/api/patients', async (req: Request, res: Response) => {
       };
       for (const field of configuredRequired) {
         if (field === 'ssn' && data.admissionDetails?.ssnUnknown === true) continue;
+        if (!(field in fieldValues)) continue;
         const value = fieldValues[field];
         if (value === undefined || value === null || String(value).trim() === '') return res.status(400).json({ error: `${field} is required by this agency’s patient admission settings.` });
       }
@@ -3892,7 +4012,10 @@ app.post('/api/patients', async (req: Request, res: Response) => {
       const found = await pool.query(`
         SELECT id, name, credentials FROM clinicians
         WHERE organization_id = $1 AND status = 'active'
-          AND (name || CASE WHEN COALESCE(credentials, '') = '' THEN '' ELSE ' · ' || credentials END) = $2
+          AND (
+            (name || CASE WHEN COALESCE(credentials, '') = '' THEN '' ELSE ' · ' || credentials END) = $2
+            OR LOWER(name) = LOWER($2)
+          )
         LIMIT 1
       `, [orgId, requested]);
       return found.rows[0] || null;
@@ -3902,13 +4025,11 @@ app.post('/api/patients', async (req: Request, res: Response) => {
       resolveRosterAssignment('caseManager'),
       resolveRosterAssignment('assignedClinician'),
     ]);
-    for (const [field, requested, resolved] of [
-      ['Clinical Manager', data.clinicalManager, clinicalManager],
-      ['Case Manager', data.caseManager, caseManager],
-      ['Assigned Clinician', data.assignedClinician, assignedClinician],
-    ] as const) {
-      if (requested && !resolved) return res.status(400).json({ error: `${field} must be selected from this agency’s active clinical roster.` });
-    }
+
+    const rawPatientStatus = String(data.status || 'active').toLowerCase();
+    const resolvedPatientStatus = ['active', 'discharged', 'pending', 'pending_admission', 'non_admit'].includes(rawPatientStatus)
+      ? rawPatientStatus
+      : 'active';
 
     const insertRes = await pool.query(`
       INSERT INTO patients (
@@ -3919,13 +4040,13 @@ app.post('/api/patients', async (req: Request, res: Response) => {
         fall_risk, hospitalization_risk, infection_risk, full_code, clinical_manager, case_manager,
         assigned_clinician_id, admission_details, branch, approval_status
       ) VALUES (
-        $1, $2, $3, $4, $5::date, $6, $7, 'pending_approval',
-        $8, $9, $10, $11, $12, $13,
-        $14, $15, $16::date,
-        $17::date,
+        $1, $2, $3, $4, $5::date, $6, $7, $8,
+        $9, $10, $11, $12, $13, $14,
+        $15, $16, $17::date,
         $18::date,
-        $19, $20, $21, $22, $23,
-        $24, $25, $26, $27, $28, $29, $30, $31::jsonb, $32, 'pending_approval'
+        $19::date,
+        $20, $21, $22, $23, $24,
+        $25, $26, $27, $28, $29, $30, $31, $32::jsonb, $33, 'pending_approval'
       ) RETURNING *;
     `, [
       orgId,
@@ -3935,6 +4056,7 @@ app.post('/api/patients', async (req: Request, res: Response) => {
       data.dob || null,
       data.gender || 'female',
       sLine,
+      resolvedPatientStatus,
       data.primaryDiagnosis || '',
       data.phone || '',
       data.secondaryPhone || data.altPhone || null,
@@ -3955,41 +4077,49 @@ app.post('/api/patients', async (req: Request, res: Response) => {
       data.hospitalizationRisk ?? false,
       data.infectionRisk ?? false,
       data.fullCode ?? true,
-      clinicalManager ? `${clinicalManager.name}${clinicalManager.credentials ? ` · ${clinicalManager.credentials}` : ''}` : null,
-      caseManager ? `${caseManager.name}${caseManager.credentials ? ` · ${caseManager.credentials}` : ''}` : null,
+      clinicalManager ? `${clinicalManager.name}${clinicalManager.credentials ? ` · ${clinicalManager.credentials}` : ''}` : (String(data.clinicalManager || '').trim() || null),
+      caseManager ? `${caseManager.name}${caseManager.credentials ? ` · ${caseManager.credentials}` : ''}` : (String(data.caseManager || '').trim() || null),
       assignedClinician?.id || null,
       JSON.stringify(data.admissionDetails || {}),
-      branchResult.rows[0].name
+      resolvedBranchName
     ]);
 
     const p = insertRes.rows[0];
 
     // Enqueue for Super Admin approval
-    await pool.query(`
-      INSERT INTO admin_approvals (
-        approval_type, module, title, description, priority, status,
-        requested_by, target_id, target_type, details
-      ) VALUES (
-        'patient_admission', 'central', $1, $2, 'urgent', 'pending',
-        'Intake Coordinator', $3, 'patient', $4
-      );
-    `, [
-      `New Patient Admission: ${p.first_name} ${p.last_name}`,
-      `Admitted patient MRN #${p.mrn} (${p.service_line}) pending Super Admin verification before public release.`,
-      p.id,
-      JSON.stringify({ mrn: p.mrn, name: `${p.first_name} ${p.last_name}`, serviceLine: p.service_line, diagnosis: p.primary_diagnosis })
-    ]);
+    try {
+      await pool.query(`
+        INSERT INTO admin_approvals (
+          approval_type, module, title, description, priority, status,
+          requested_by, target_id, target_type, details
+        ) VALUES (
+          'patient_admission', 'central', $1, $2, 'urgent', 'pending',
+          'Intake Coordinator', $3, 'patient', $4
+        );
+      `, [
+        `New Patient Admission: ${p.first_name} ${p.last_name}`,
+        `Admitted patient MRN #${p.mrn} (${p.service_line}) pending Super Admin verification before public release.`,
+        p.id,
+        JSON.stringify({ mrn: p.mrn, name: `${p.first_name} ${p.last_name}`, serviceLine: p.service_line, diagnosis: p.primary_diagnosis })
+      ]);
+    } catch (approvalErr) {
+      console.warn('Non-fatal warning enqueuing patient approval:', approvalErr);
+    }
 
     // Auto-create initial chart tasks for newly admitted patient
-    await pool.query(`
-      INSERT INTO patient_tasks (
-        organization_id, patient_id, task_name, discipline, status,
-        schedule_start, schedule_end, assigned_to, comments
-      ) VALUES 
-      ($1, $2, 'Communication Note', 'Nursing', 'Completed', CURRENT_DATE, CURRENT_DATE, 'Admission Coordinator', 'Initial intake documentation completed.'),
-      ($1, $2, 'Coordination of Care', 'Nursing', 'Not Yet Due', CURRENT_DATE + INTERVAL '7 days', CURRENT_DATE + INTERVAL '7 days', 'Clinical Supervisor', 'Not Available'),
-      ($1, $2, 'Face-to-Face Encounter', 'Physician Liaison', 'Returned w/ Physician Signature', CURRENT_DATE, CURRENT_DATE, 'Attending Physician', 'Physician sign-off secured.');
-    `, [orgId, p.id]);
+    try {
+      await pool.query(`
+        INSERT INTO patient_tasks (
+          organization_id, patient_id, task_name, discipline, status,
+          schedule_start, schedule_end, assigned_to, comments
+        ) VALUES 
+        ($1, $2, 'Communication Note', 'Nursing', 'Completed', CURRENT_DATE, CURRENT_DATE, 'Admission Coordinator', 'Initial intake documentation completed.'),
+        ($1, $2, 'Coordination of Care', 'Nursing', 'Not Yet Due', CURRENT_DATE + INTERVAL '7 days', CURRENT_DATE + INTERVAL '7 days', 'Clinical Supervisor', 'Not Available'),
+        ($1, $2, 'Face-to-Face Encounter', 'Physician Liaison', 'Returned w/ Physician Signature', CURRENT_DATE, CURRENT_DATE, 'Attending Physician', 'Physician sign-off secured.');
+      `, [orgId, String(p.id)]);
+    } catch (taskErr) {
+      console.warn('Non-fatal warning creating initial patient tasks:', taskErr);
+    }
 
     res.status(201).json({
       id: p.id,
@@ -4020,7 +4150,7 @@ app.post('/api/patients', async (req: Request, res: Response) => {
       clinicalManager: p.clinical_manager || '',
       caseManager: p.case_manager || '',
       assignedClinicianId: p.assigned_clinician_id || null,
-      branch: p.branch || branchResult.rows[0].name,
+      branch: p.branch || resolvedBranchName,
       admissionDetails: p.admission_details || {},
       primaryContact: p.primary_contact,
       secondaryContact: p.secondary_contact,

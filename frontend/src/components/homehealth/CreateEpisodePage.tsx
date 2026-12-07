@@ -105,6 +105,7 @@ export const CreateEpisodePage: React.FC<CreateEpisodePageProps> = ({ onBack, on
   const [showErrors, setShowErrors] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [submitError, setSubmitError] = useState('');
 
   // Selected patient object
   const selectedPatient = useMemo<Patient | undefined>(() => {
@@ -221,6 +222,7 @@ export const CreateEpisodePage: React.FC<CreateEpisodePageProps> = ({ onBack, on
 
     try {
       setIsSubmitting(true);
+      setSubmitError('');
       const patientName = selectedPatient
         ? `${selectedPatient.lastName}, ${selectedPatient.firstName}`
         : 'Selected Patient';
@@ -239,13 +241,25 @@ export const CreateEpisodePage: React.FC<CreateEpisodePageProps> = ({ onBack, on
         createdAt: new Date().toISOString(),
       });
 
+      // Reset all fields cleanly
+      setSelectedPatientId('');
+      setStartOfCareDate('');
+      setEpisodeStartDate('');
+      setEpisodeEndDate('');
+      setCaseManager('');
+      setPrimaryPhysician('');
+      setPrimaryInsurance('');
+      setSecondaryInsurance('');
+      setComments('');
+      setShowErrors(false);
+      setActiveSection('patient');
+
       setIsSuccess(true);
-      setTimeout(() => {
-        if (onEpisodeCreated) onEpisodeCreated();
-        else onBack();
-      }, 1000);
-    } catch (err) {
+      onEpisodeCreated?.();
+      setTimeout(() => setIsSuccess(false), 4500);
+    } catch (err: any) {
       console.error('Failed to create episode in database:', err);
+      setSubmitError(err?.message || 'Failed to add episode. Please try again.');
     } finally {
       setIsSubmitting(false);
     }
@@ -257,7 +271,18 @@ export const CreateEpisodePage: React.FC<CreateEpisodePageProps> = ({ onBack, on
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-pearl-100 font-sans dark:bg-charcoal-900 transition-colors">
-      {/* 1. Header / Breadcrumb Bar */}
+      {/* Header / Breadcrumb Bar */}
+      {isSuccess && (
+        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 rounded-xl border border-emerald-500/30 bg-emerald-600 px-4 py-3 text-xs font-bold text-white shadow-xl">
+          <CheckCircle2 size={16} />
+          <span>Episode successfully added!</span>
+        </div>
+      )}
+      {submitError && (
+        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 rounded-xl border border-rose-500/30 bg-rose-600 px-4 py-3 text-xs font-bold text-white shadow-xl">
+          <span>{submitError}</span>
+        </div>
+      )}
       <div className="flex min-h-[56px] shrink-0 items-center justify-between gap-3 border-b border-pearl-200/90 bg-white/80 px-4 py-2.5 backdrop-blur-xl dark:border-charcoal-700/80 dark:bg-charcoal-900/80 sm:px-6">
         <div className="flex min-w-0 items-center gap-3">
           <button

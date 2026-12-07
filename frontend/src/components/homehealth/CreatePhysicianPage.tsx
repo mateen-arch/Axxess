@@ -177,15 +177,44 @@ export const CreatePhysicianPage: React.FC<CreatePhysicianPageProps> = ({
         fax: [fax1, fax2, fax3].filter(Boolean).join('-'), email,
         orderDeliveryMethod, comments, status: 'Active',
       });
+
+      // Reset all fields cleanly
+      setSearchNpi('');
+      setFirstName('');
+      setMiddleInitial('');
+      setLastName('');
+      setCredentials('MD');
+      setTaxonomyCode('208D00000X');
+      setNpiNo('');
+      setPecosStatus('Not Checked');
+      setMedicaidProviderId('');
+      setAddressLine1('');
+      setAddressLine2('');
+      setCity('');
+      setState('MA');
+      setZip('');
+      setZip4('');
+      setPhone1('');
+      setPhone2('');
+      setPhone3('');
+      setAltPhone1('');
+      setAltPhone2('');
+      setAltPhone3('');
+      setOrderDeliveryMethod('Fax');
+      setFax1('');
+      setFax2('');
+      setFax3('');
+      setEmail('');
+      setComments('');
+      setShowErrors(false);
+
       setIsSuccess(true);
+      onPhysicianCreated?.();
+      setTimeout(() => setIsSuccess(false), 4500);
     } catch (error: any) {
       setLookupError(error?.message || 'Physician could not be saved. Please try again.');
       return;
     }
-    setTimeout(() => {
-      onPhysicianCreated?.();
-      onBack();
-    }, 1200);
   };
 
   return (
@@ -242,9 +271,20 @@ export const CreatePhysicianPage: React.FC<CreatePhysicianPageProps> = ({
 
       {/* Success Notification */}
       {isSuccess && (
-        <div className="flex items-center gap-2 border-b border-emerald-200 bg-emerald-50 px-6 py-3 text-xs font-bold text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-200">
-          <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
-          <span>Physician registered successfully! Added to attending directory...</span>
+        <>
+          <div className="flex items-center gap-2 border-b border-emerald-200 bg-emerald-50 px-6 py-3 text-xs font-bold text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-200">
+            <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
+            <span>Physician successfully added to directory!</span>
+          </div>
+          <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 rounded-xl border border-emerald-500/30 bg-emerald-600 px-4 py-3 text-xs font-bold text-white shadow-xl">
+            <CheckCircle2 size={16} />
+            <span>Physician successfully added!</span>
+          </div>
+        </>
+      )}
+      {lookupError && (
+        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 rounded-xl border border-rose-500/30 bg-rose-600 px-4 py-3 text-xs font-bold text-white shadow-xl">
+          <span>{lookupError}</span>
         </div>
       )}
 

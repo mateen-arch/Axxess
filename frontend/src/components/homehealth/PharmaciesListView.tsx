@@ -41,7 +41,7 @@ export const PharmaciesListView: React.FC<PharmaciesListViewProps> = ({
   const { organization } = useHealthcare();
 
   const [pharmacies, setPharmacies] = useState<PharmacyListItem[]>(INITIAL_PHARMACIES);
-  const [selectedStatus, setSelectedStatus] = useState<'Active' | 'Inactive' | 'All'>('Active');
+  const [selectedStatus, setSelectedStatus] = useState<'Active' | 'Inactive' | 'All'>('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);

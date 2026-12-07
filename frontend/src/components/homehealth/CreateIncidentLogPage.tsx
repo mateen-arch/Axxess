@@ -249,11 +249,41 @@ export const CreateIncidentLogPage: React.FC<CreateIncidentLogPageProps> = ({
         reporterRole: 'Staff Clinician',
         status: action === 'draft' ? 'Under Review' : 'Logged & Submitted',
       });
+      // Reset all fields cleanly
+      setSelectedPatientId('');
+      setEpisodePeriod('');
+      setDateOfIncident(getTodayFormatted());
+      setTimeOfIncident(getCurrentTimeFormatted());
+      setMrn('');
+      setPrimaryDiagnosis('');
+      setSecondaryDiagnosis('');
+      setClinicalManager('');
+      setCaseManager('');
+      setAttendingPhysician('');
+      setFamilyNotified('No');
+      setPhysicianNotified('No');
+      setIndividualsInvolved([]);
+      setIndividualNames({});
+      setSelectedIncidentTypes([]);
+      setSeverity('');
+      setInjuryLevel('');
+      setWitnessed('No');
+      setSentinelEvent('No');
+      setInterventionsProvided('No');
+      setPhysicianOrderNeeded(false);
+      setDescription('');
+      setSelectedTemplateIds([]);
+      setFollowUpNA(false);
+      setFollowUpComments('');
+      setSelectedFollowUpTemplateIds([]);
+      setClinicianSignature('');
+      setSignatureDate(getTodayFormatted());
+      setSignatureTime(getCurrentTimeFormatted());
+      setShowErrors(false);
+
       setIsSuccess(true);
-      setTimeout(() => {
-        onIncidentLogged?.();
-        onBack();
-      }, 900);
+      onIncidentLogged?.();
+      setTimeout(() => setIsSuccess(false), 4500);
     } catch (err: any) {
       console.error('Error saving incident log:', err);
       setSubmitError(err?.message || 'Failed to save incident log to database');
@@ -315,10 +345,16 @@ export const CreateIncidentLogPage: React.FC<CreateIncidentLogPageProps> = ({
 
       {/* Success Notification */}
       {isSuccess && (
-        <div className="flex items-center gap-2 border-b border-emerald-200 bg-emerald-50 px-6 py-3 text-xs font-bold text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-200">
-          <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
-          <span>Incident log documented and submitted to QA Center successfully!</span>
-        </div>
+        <>
+          <div className="flex items-center gap-2 border-b border-emerald-200 bg-emerald-50 px-6 py-3 text-xs font-bold text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-200">
+            <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
+            <span>Incident Log successfully added!</span>
+          </div>
+          <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 rounded-xl border border-emerald-500/30 bg-emerald-600 px-4 py-3 text-xs font-bold text-white shadow-xl">
+            <CheckCircle2 size={16} />
+            <span>Incident Log successfully added!</span>
+          </div>
+        </>
       )}
 
       {/* Validation Error Banner */}
