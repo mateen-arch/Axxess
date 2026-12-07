@@ -18,6 +18,8 @@ import { api } from '../../services/api';
 
 interface TemplateListViewProps {
   onBack: () => void;
+  initialOpenNewModal?: boolean;
+  onModalAutoOpened?: () => void;
 }
 
 export interface TemplateItem {
@@ -30,7 +32,11 @@ export interface TemplateItem {
 
 export const INITIAL_TEMPLATES: TemplateItem[] = [];
 
-export const TemplateListView: React.FC<TemplateListViewProps> = ({ onBack }) => {
+export const TemplateListView: React.FC<TemplateListViewProps> = ({
+  onBack,
+  initialOpenNewModal,
+  onModalAutoOpened,
+}) => {
   const { organization } = useHealthcare();
 
   const [templateList, setTemplateList] = useState<TemplateItem[]>(INITIAL_TEMPLATES);
@@ -39,7 +45,14 @@ export const TemplateListView: React.FC<TemplateListViewProps> = ({ onBack }) =>
   const [editName, setEditName] = useState('');
   const [editText, setEditText] = useState('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [isNewTemplateModalOpen, setIsNewTemplateModalOpen] = useState(false);
+  const [isNewTemplateModalOpen, setIsNewTemplateModalOpen] = useState(Boolean(initialOpenNewModal));
+
+  useEffect(() => {
+    if (initialOpenNewModal) {
+      setIsNewTemplateModalOpen(true);
+      onModalAutoOpened?.();
+    }
+  }, [initialOpenNewModal, onModalAutoOpened]);
   const [newName, setNewName] = useState('');
   const [newText, setNewText] = useState('');
 

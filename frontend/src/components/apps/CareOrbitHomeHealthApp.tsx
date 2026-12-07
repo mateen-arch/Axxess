@@ -118,6 +118,7 @@ export const CareOrbitHomeHealthApp: React.FC = () => {
   const currentTab = homeHealthTab;
   const setCurrentTab = setHomeHealthTab;
   const [selectedEditPatientId, setSelectedEditPatientId] = useState<string>('p-1061');
+  const [openNewTemplateModal, setOpenNewTemplateModal] = useState<boolean>(false);
   const [selectedEditFacilityId, setSelectedEditFacilityId] = useState<string>('fac-1');
   const [selectedEditPharmacyId, setSelectedEditPharmacyId] = useState<string>('ph-1');
   const [selectedEditPhysicianId, setSelectedEditPhysicianId] = useState<string>('phy-1');
@@ -853,6 +854,10 @@ export const CareOrbitHomeHealthApp: React.FC = () => {
               onBack={() => setCurrentTab('dashboard')}
               onIncidentLogged={() => setCurrentTab('dashboard')}
               onAddNewOrder={() => setCurrentTab('create-order')}
+              onAddTemplate={() => {
+                setOpenNewTemplateModal(true);
+                setCurrentTab('list-templates');
+              }}
             />
           )}
 
@@ -1034,6 +1039,8 @@ export const CareOrbitHomeHealthApp: React.FC = () => {
           {currentTab === 'list-templates' && (
             <TemplateListView
               onBack={() => setCurrentTab('dashboard')}
+              initialOpenNewModal={openNewTemplateModal}
+              onModalAutoOpened={() => setOpenNewTemplateModal(false)}
             />
           )}
 
