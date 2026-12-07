@@ -23,6 +23,7 @@ import type { Patient } from '../../types';
 interface CreateInfectionLogPageProps {
   onBack: () => void;
   onLogCreated?: () => void;
+  onAddNewOrder?: () => void;
 }
 
 const INFECTION_TYPES = [
@@ -65,8 +66,9 @@ const FOLLOWUP_TEMPLATES = [
 export const CreateInfectionLogPage: React.FC<CreateInfectionLogPageProps> = ({
   onBack,
   onLogCreated,
+  onAddNewOrder,
 }) => {
-  const { patients, organization, clinicians, addInfectionLog } = useHealthcare();
+  const { patients, organization, clinicians, addInfectionLog, setHomeHealthTab } = useHealthcare();
 
   // Active home health patients
   const homeHealthPatients = useMemo(() => {
@@ -669,6 +671,20 @@ export const CreateInfectionLogPage: React.FC<CreateInfectionLogPageProps> = ({
                     placeholder="Enter description..."
                     className="w-full h-9 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-medium text-slate-900 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
                   />
+                </div>
+
+                <div className="pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (onAddNewOrder) onAddNewOrder();
+                      else setHomeHealthTab('create-order');
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-3.5 py-2 text-xs font-bold text-white shadow-2xs hover:bg-rose-700 transition cursor-pointer"
+                  >
+                    <Plus size={14} />
+                    <span>Add New Order</span>
+                  </button>
                 </div>
               </div>
             </div>

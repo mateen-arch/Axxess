@@ -853,6 +853,7 @@ export const CareOrbitHomeHealthApp: React.FC = () => {
           {currentTab === 'create-infection-log' && (
             <CreateInfectionLogPage
               onBack={() => setCurrentTab('dashboard')}
+              onAddNewOrder={() => setCurrentTab('create-order')}
             />
           )}
 
