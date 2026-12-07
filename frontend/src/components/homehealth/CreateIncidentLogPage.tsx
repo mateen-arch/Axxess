@@ -77,10 +77,17 @@ export const CreateIncidentLogPage: React.FC<CreateIncidentLogPageProps> = ({
   const [isTemplateDropdownOpen, setIsTemplateDropdownOpen] = useState(false);
   const templateDropdownRef = useRef<HTMLDivElement>(null);
 
+  const [selectedFollowUpTemplateIds, setSelectedFollowUpTemplateIds] = useState<string[]>([]);
+  const [isFollowUpTemplateDropdownOpen, setIsFollowUpTemplateDropdownOpen] = useState(false);
+  const followUpTemplateDropdownRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     const handleOutsideClick = (e: MouseEvent) => {
       if (templateDropdownRef.current && !templateDropdownRef.current.contains(e.target as Node)) {
         setIsTemplateDropdownOpen(false);
+      }
+      if (followUpTemplateDropdownRef.current && !followUpTemplateDropdownRef.current.contains(e.target as Node)) {
+        setIsFollowUpTemplateDropdownOpen(false);
       }
     };
     document.addEventListener('mousedown', handleOutsideClick);
@@ -922,20 +929,117 @@ export const CreateIncidentLogPage: React.FC<CreateIncidentLogPageProps> = ({
 
             {/* 6. Follow-Up */}
             <div className="rounded-3xl border border-pearl-200/90 bg-white p-6 shadow-xs dark:border-charcoal-700/80 dark:bg-charcoal-850 space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-xs font-black uppercase tracking-wider text-rose-600 dark:text-rose-400">
                   Follow-Up Documentation
                 </h2>
-                <label className="flex items-center gap-1.5 text-xs font-bold cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={followUpNA}
-                    onChange={(e) => setFollowUpNA(e.target.checked)}
-                    className="accent-rose-600"
-                  />
-                  <span>N/A</span>
-                </label>
+                <div className="flex flex-wrap items-center gap-2">
+                  {!followUpNA && (
+                    <>
+                      <div ref={followUpTemplateDropdownRef} className="relative">
+                        <button
+                          type="button"
+                          onClick={() => setIsFollowUpTemplateDropdownOpen((prev) => !prev)}
+                          className="inline-flex items-center gap-2 rounded-xl border border-pearl-200 bg-pearl-50 px-3 py-1.5 text-xs font-semibold text-slate-700 outline-none transition hover:border-rose-300 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-white cursor-pointer"
+                        >
+                          <span>
+                            {selectedFollowUpTemplateIds.length > 0
+                              ? `Templates (${selectedFollowUpTemplateIds.length} selected)`
+                              : 'Insert Template...'}
+                          </span>
+                          <ChevronDown size={14} className="text-slate-400" />
+                        </button>
+
+                        {isFollowUpTemplateDropdownOpen && (
+                          <div className="absolute right-0 top-10 z-30 w-72 rounded-2xl border border-pearl-200 bg-white p-2 shadow-xl dark:border-charcoal-700 dark:bg-charcoal-850 space-y-1">
+                            {agencyTemplates.length > 0 ? (
+                              <div className="max-h-56 overflow-y-auto space-y-1">
+                                {agencyTemplates.map((tmpl) => {
+                                  const isChecked = selectedFollowUpTemplateIds.includes(tmpl.id);
+                                  const templateBody = tmpl.text || tmpl.name;
+                                  return (
+                                    <label
+                                      key={tmpl.id}
+                                      className="flex items-start gap-2.5 rounded-xl px-2.5 py-2 text-xs transition hover:bg-rose-50/70 dark:hover:bg-charcoal-800 cursor-pointer"
+                                    >
+                                      <input
+                                        type="checkbox"
+                                        checked={isChecked}
+                                        onChange={() => {
+                                          if (isChecked) {
+                                            setSelectedFollowUpTemplateIds((prev) =>
+                                              prev.filter((id) => id !== tmpl.id)
+                                            );
+                                            setFollowUpComments((prev) => {
+                                              if (!templateBody) return prev;
+                                              const escaped = templateBody.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                                              return prev
+                                                .replace(new RegExp(`(^|\\n\\n)${escaped}(?=\\n\\n|$)`), '')
+                                                .replace(/^\n+/, '')
+                                                .trimEnd();
+                                            });
+                                          } else {
+                                            setSelectedFollowUpTemplateIds((prev) => [...prev, tmpl.id]);
+                                            if (templateBody) {
+                                              setFollowUpComments((prev) =>
+                                                prev.trim() ? `${prev.trimEnd()}\n\n${templateBody}` : templateBody
+                                              );
+                                            }
+                                          }
+                                        }}
+                                        className="mt-0.5 accent-rose-600"
+                                      />
+                                      <div className="min-w-0 flex-1">
+                                        <div className="font-bold text-slate-800 dark:text-slate-100 truncate">
+                                          {tmpl.name}
+                                        </div>
+                                        {tmpl.text && (
+                                          <div className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1">
+                                            {tmpl.text}
+                                          </div>
+                                        )}
+                                      </div>
+                                    </label>
+                                  );
+                                })}
+                              </div>
+                            ) : (
+                              <div className="p-3 text-center text-xs text-slate-500 dark:text-slate-400">
+                                No templates found in View &rarr; List &rarr; Templates.
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      {onAddTemplate && (
+                        <button
+                          type="button"
+                          onClick={onAddTemplate}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-3 py-1.5 text-xs font-bold text-white shadow-2xs hover:bg-rose-700 transition cursor-pointer"
+                        >
+                          <Plus size={13} />
+                          <span>Add Template</span>
+                        </button>
+                      )}
+                    </>
+                  )}
+
+                  <label className="flex items-center gap-1.5 text-xs font-bold cursor-pointer ml-1">
+                    <input
+                      type="checkbox"
+                      checked={followUpNA}
+                      onChange={(e) => setFollowUpNA(e.target.checked)}
+                      className="accent-rose-600"
+                    />
+                    <span>N/A</span>
+                  </label>
+                </div>
               </div>
+
+              <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                Enter follow-up documentation as indicated to identify the patient&apos;s outcomes or describe steps taken to resolve problems or select NA if not applicable. The Complete button at the bottom of the incident log will be disabled until this section is completed. To save changes and return to the incident log to complete this section later on, click Save.
+              </p>
 
               {!followUpNA && (
                 <>
@@ -1024,8 +1128,8 @@ export const CreateIncidentLogPage: React.FC<CreateIncidentLogPageProps> = ({
               <button
                 type="button"
                 onClick={() => handleSubmit('complete')}
-                disabled={isSubmitting}
-                className="h-10 rounded-xl bg-rose-600 px-6 text-xs font-extrabold text-white shadow-xs transition hover:-translate-y-0.5 hover:bg-rose-700 cursor-pointer disabled:opacity-50"
+                disabled={isSubmitting || (!followUpNA && !followUpComments.trim())}
+                className="h-10 rounded-xl bg-rose-600 px-6 text-xs font-extrabold text-white shadow-xs transition hover:-translate-y-0.5 hover:bg-rose-700 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0"
               >
                 {isSubmitting ? 'Submitting...' : 'Complete Incident Log'}
               </button>
