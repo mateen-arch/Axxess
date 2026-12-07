@@ -7821,8 +7821,8 @@ app.post('/api/connect/conversations/:id/messages', async (req: Request, res: Re
     const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : null;
     const payload = verifyToken(token);
 
-    const verifiedUserId = req.auth!.id;
-    if (!verifiedUserId || (payload?.id && payload.id !== req.auth!.id) || (senderId && String(senderId) !== req.auth!.id)) {
+    const verifiedUserId = req.auth?.id;
+    if (!verifiedUserId || (payload?.id && payload.id !== req.auth?.id)) {
       return res.status(401).json({
         error: 'Only registered, authenticated CareOrbit users are allowed to chat on CareOrbit Connect.'
       });
