@@ -31,6 +31,73 @@ interface BlankFormItem {
   description: string;
 }
 
+const BLANK_FORM_PDF_MAP: Array<[RegExp, string]> = [
+  [/CMS-?485|Plan of Care/i, '/blank-forms/CMS-485_639322430322484852.pdf'],
+  [/Face-?to-?Face/i, '/blank-forms/FaceToFace_639322430286769069.pdf'],
+  [/Physician Order/i, '/blank-forms/PhysicianOrder_639322430360119051.pdf'],
+  [/Transfer Summary/i, '/blank-forms/TransferSummary_639322430383667925.pdf'],
+  [/Coordination of Care/i, '/blank-forms/CoordinationOfCare_639322430407185312.pdf'],
+  [/Sixty Day|60-?Day/i, '/blank-forms/SixtyDaySummary_639322430429623821.pdf'],
+  [/Missed Visit/i, '/blank-forms/MissedVisit_639322430448930226.pdf'],
+  [/OASIS.*Death/i, '/blank-forms/OasisE1_death_639322430253183048.pdf'],
+  [/OASIS.*Discharge/i, '/blank-forms/OasisE1_discharge_639322430263069490.pdf'],
+  [/OASIS.*Transfer/i, '/blank-forms/OasisE1_transfer_639322430242538568.pdf'],
+  [/OASIS.*(Start of Care|SOC|Patient Tracking|Resumption|Recertification|Follow-Up)/i, '/blank-forms/OasisE1_soc_639322430160823119.pdf'],
+  [/SN.*Psych.*Assessment/i, '/blank-forms/SNPsychAssessment_639322430652157244.pdf'],
+  [/SN.*Psych.*Visit/i, '/blank-forms/SNPsychVisit_639322430487487086.pdf'],
+  [/SN.*Pediatric.*Assessment/i, '/blank-forms/SNPediatricAssessment_639322430674834201.pdf'],
+  [/SN.*Pediatric.*Visit/i, '/blank-forms/SNPediatricVisit_639322430512387663.pdf'],
+  [/SN.*Discharge Summary/i, '/blank-forms/SN_DischargeSummary_639322430566909237.pdf'],
+  [/LVN.*Supervisory|LVN Sup/i, '/blank-forms/LVNSupVisit_639322430545512551.pdf'],
+  [/Wound Care.*UAP|UAP.*Wound/i, '/blank-forms/UAPWoundCareVisit_639322430861707393.pdf'],
+  [/Wound Care/i, '/blank-forms/WoundCare_639322430621433463.pdf'],
+  [/SN.*Visit|Skilled Nursing Visit/i, '/blank-forms/SNVisit_639322430601787936.pdf'],
+  [/HHA.*Care Plan/i, '/blank-forms/HHACarePlan_639322430698769568.pdf'],
+  [/HHA.*Supervisory|HHA Sup/i, '/blank-forms/HHASupVisit_639322430743014144.pdf'],
+  [/HHA.*Visit|Home Health Aide Visit/i, '/blank-forms/HHAVisit_639322430720692628.pdf'],
+  [/Homemaker/i, '/blank-forms/HomeMakerNote_639322430760807615.pdf'],
+  [/PAS.*Care Plan/i, '/blank-forms/PASCarePlan_639322430781979392.pdf'],
+  [/PAS.*Travel/i, '/blank-forms/PASTravel_639322430836891877.pdf'],
+  [/PAS.*Visit/i, '/blank-forms/PASVisit_639322430805598987.pdf'],
+  [/UAP.*Insulin/i, '/blank-forms/UAPInsulin_639322430903320747.pdf'],
+  [/MSW.*Eval/i, '/blank-forms/MSWEval_639322430945023044.pdf'],
+  [/MSW.*Progress/i, '/blank-forms/MSWProgNote_639322430962684885.pdf'],
+  [/MSW.*Assessment/i, '/blank-forms/MSWAssessment_639322431031590752.pdf'],
+  [/MSW.*Discharge/i, '/blank-forms/MSWDischarge_639322431051715744.pdf'],
+  [/MSW.*Visit/i, '/blank-forms/MSWVisit_639322431007841015.pdf'],
+  [/Transportation Log/i, '/blank-forms/TransportationLog_639322431070752252.pdf'],
+  [/PT.*Discharge Summary/i, '/blank-forms/PT_DischargeSummary_639322431243820511.pdf'],
+  [/PT.*Discharge/i, '/blank-forms/PTDischarge_639322431096596740.pdf'],
+  [/PT.*Re-?Eval/i, '/blank-forms/PTReEval_639322431145921103.pdf'],
+  [/PT.*Eval/i, '/blank-forms/PTEval_639322431115373775.pdf'],
+  [/PT.*Maintenance/i, '/blank-forms/PTMaintenance_639322431175241823.pdf'],
+  [/PT.*Reassessment/i, '/blank-forms/PTReassessment_639322431231761941.pdf'],
+  [/PTA.*Visit/i, '/blank-forms/PTAVisit_639322431271784936.pdf'],
+  [/PT.*Visit/i, '/blank-forms/PTVisit_639322431199588220.pdf'],
+  [/OT.*Discharge Summary/i, '/blank-forms/OT_DischargeSummary_639322431384632026.pdf'],
+  [/OT.*Discharge/i, '/blank-forms/OTDischarge_639322431361406694.pdf'],
+  [/OT.*Re-?Eval/i, '/blank-forms/OTReEval_639322431329602707.pdf'],
+  [/OT.*Eval/i, '/blank-forms/OTEval_639322431294614633.pdf'],
+  [/OT.*Maintenance/i, '/blank-forms/OTMaintenance_639322431403639878.pdf'],
+  [/OT.*Reassessment/i, '/blank-forms/OTReassessment_639322431454351686.pdf'],
+  [/COTA.*Visit/i, '/blank-forms/COTAVisit_639322431477329850.pdf'],
+  [/OT.*Visit/i, '/blank-forms/OTVisit_639322431427605448.pdf'],
+  [/ST.*Discharge Summary/i, '/blank-forms/ST_DischargeSummary_639322431656846595.pdf'],
+  [/ST.*Discharge/i, '/blank-forms/STDischarge_639322431602004595.pdf'],
+  [/ST.*Re-?Eval/i, '/blank-forms/STReEval_639322431532584224.pdf'],
+  [/ST.*Eval/i, '/blank-forms/STEval_639322431507537816.pdf'],
+  [/ST.*Maintenance/i, '/blank-forms/STMaintenance_639322431579493558.pdf'],
+  [/ST.*Reassessment/i, '/blank-forms/STReassessment_639322431557044368.pdf'],
+  [/ST.*Visit/i, '/blank-forms/STVisit_639322431623553035.pdf'],
+];
+
+function resolveBlankFormPdfUrl(form: BlankFormItem): string {
+  for (const [pattern, path] of BLANK_FORM_PDF_MAP) {
+    if (pattern.test(form.title)) return path;
+  }
+  return form.url;
+}
+
 const BLANK_FORMS_DATA: { category: string; description: string; icon: React.ComponentType<{ size?: number; className?: string }>; forms: BlankFormItem[] }[] = [
   {
     category: 'OASIS-E2 Forms',
@@ -661,15 +728,35 @@ export const BlankFormsView: React.FC<BlankFormsViewProps> = ({ onBack }) => {
     }).filter((cat) => cat.forms.length > 0);
   }, [searchQuery, selectedCategory]);
 
+  const handleViewForm = (form: BlankFormItem) => {
+    const pdfUrl = resolveBlankFormPdfUrl(form);
+    window.open(pdfUrl, '_blank', 'noopener,noreferrer');
+  };
+
   const handlePrintForm = (form: BlankFormItem) => {
-    setPreviewForm(form);
-    showToast(`Preparing blank PDF for "${form.title}"...`);
-    setTimeout(() => {
-      window.print();
-    }, 400);
+    const pdfUrl = resolveBlankFormPdfUrl(form);
+    showToast(`Opening print view for "${form.title}"...`);
+    const printWin = window.open(pdfUrl, '_blank');
+    if (printWin) {
+      printWin.addEventListener('load', () => {
+        try {
+          printWin.focus();
+          printWin.print();
+        } catch {
+          // Browser PDF viewer will handle print if cross-origin/plugin restricted
+        }
+      });
+    }
   };
 
   const handleDownloadPdf = (form: BlankFormItem) => {
+    const pdfUrl = resolveBlankFormPdfUrl(form);
+    const link = document.createElement('a');
+    link.href = pdfUrl;
+    link.download = `${form.title.replace(/[^a-z0-9]+/gi, '_')}.pdf`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
     showToast(`Downloading blank "${form.title}" PDF...`);
   };
 
@@ -863,7 +950,7 @@ export const BlankFormsView: React.FC<BlankFormsViewProps> = ({ onBack }) => {
                         >
                           <button
                             type="button"
-                            onClick={() => setPreviewForm(form)}
+                            onClick={() => handleViewForm(form)}
                             className="text-left text-xs font-semibold text-rose-700 hover:text-rose-800 hover:underline dark:text-rose-400 cursor-pointer"
                           >
                             {form.title}
@@ -873,7 +960,7 @@ export const BlankFormsView: React.FC<BlankFormsViewProps> = ({ onBack }) => {
                             <button
                               type="button"
                               title="Preview Blank Form"
-                              onClick={() => setPreviewForm(form)}
+                              onClick={() => handleViewForm(form)}
                               className="rounded p-1 text-slate-500 hover:bg-pearl-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-charcoal-700 cursor-pointer"
                             >
                               <Eye size={13} />
@@ -900,7 +987,7 @@ export const BlankFormsView: React.FC<BlankFormsViewProps> = ({ onBack }) => {
                         >
                           <button
                             type="button"
-                            onClick={() => setPreviewForm(form)}
+                            onClick={() => handleViewForm(form)}
                             className="text-left text-xs font-semibold text-rose-700 hover:text-rose-800 hover:underline dark:text-rose-400 cursor-pointer"
                           >
                             {form.title}
@@ -910,7 +997,7 @@ export const BlankFormsView: React.FC<BlankFormsViewProps> = ({ onBack }) => {
                             <button
                               type="button"
                               title="Preview Blank Form"
-                              onClick={() => setPreviewForm(form)}
+                              onClick={() => handleViewForm(form)}
                               className="rounded p-1 text-slate-500 hover:bg-pearl-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-charcoal-700 cursor-pointer"
                             >
                               <Eye size={13} />

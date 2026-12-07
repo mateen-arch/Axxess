@@ -15,16 +15,23 @@ import {
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
 import { api } from '../../services/api';
+import {
+  TEMPLATE_TYPES,
+  parseAgencyTemplateRecord,
+  type TemplateType,
+} from './AgencyTemplateSelector';
 
 interface TemplateListViewProps {
   onBack: () => void;
   initialOpenNewModal?: boolean;
+  initialTemplateType?: TemplateType;
   onModalAutoOpened?: () => void;
 }
 
 export interface TemplateItem {
   id: string;
   name: string;
+  templateType: TemplateType;
   created: string;
   modified: string;
   text: string;
@@ -35,31 +42,39 @@ export const INITIAL_TEMPLATES: TemplateItem[] = [];
 export const TemplateListView: React.FC<TemplateListViewProps> = ({
   onBack,
   initialOpenNewModal,
+  initialTemplateType,
   onModalAutoOpened,
 }) => {
   const { organization } = useHealthcare();
 
   const [templateList, setTemplateList] = useState<TemplateItem[]>(INITIAL_TEMPLATES);
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedTypeFilter, setSelectedTypeFilter] = useState<string>('All');
   const [editingTemplateId, setEditingTemplateId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
+  const [editType, setEditType] = useState<TemplateType>('Incident Description / Comments');
   const [editText, setEditText] = useState('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [isNewTemplateModalOpen, setIsNewTemplateModalOpen] = useState(Boolean(initialOpenNewModal));
 
+  const [newName, setNewName] = useState('');
+  const [newType, setNewType] = useState<TemplateType>(initialTemplateType || 'Incident Description / Comments');
+  const [newText, setNewText] = useState('');
+
   useEffect(() => {
     if (initialOpenNewModal) {
+      if (initialTemplateType) {
+        setNewType(initialTemplateType);
+      }
       setIsNewTemplateModalOpen(true);
       onModalAutoOpened?.();
     }
-  }, [initialOpenNewModal, onModalAutoOpened]);
-  const [newName, setNewName] = useState('');
-  const [newText, setNewText] = useState('');
+  }, [initialOpenNewModal, initialTemplateType, onModalAutoOpened]);
 
   const loadTemplates = useCallback(async () => {
     try {
       const records = await api.getAgencyCatalogRecords('template');
-      setTemplateList(records.map(record => ({ id: record.id, name: record.name, text: record.data.text || '', created: new Date(record.createdAt).toLocaleDateString('en-US'), modified: new Date(record.updatedAt).toLocaleDateString('en-US') })));
+      setTemplateList(records.map(parseAgencyTemplateRecord));
     } catch (error) { showToast(error instanceof Error ? error.message : 'Failed to load templates.'); }
   }, []);
   useEffect(() => { void loadTemplates(); }, [loadTemplates]);
@@ -70,16 +85,22 @@ export const TemplateListView: React.FC<TemplateListViewProps> = ({
   };
 
   const filteredTemplates = useMemo(() => {
-    if (!searchQuery.trim()) return templateList;
-    const q = searchQuery.toLowerCase();
-    return templateList.filter(
-      (t) => t.name.toLowerCase().includes(q) || t.text.toLowerCase().includes(q)
-    );
-  }, [templateList, searchQuery]);
+    return templateList.filter((t) => {
+      if (selectedTypeFilter !== 'All' && t.templateType !== selectedTypeFilter) return false;
+      if (!searchQuery.trim()) return true;
+      const q = searchQuery.toLowerCase();
+      return (
+        t.name.toLowerCase().includes(q) ||
+        t.text.toLowerCase().includes(q) ||
+        t.templateType.toLowerCase().includes(q)
+      );
+    });
+  }, [templateList, searchQuery, selectedTypeFilter]);
 
   const handleStartEdit = (template: TemplateItem) => {
     setEditingTemplateId(template.id);
     setEditName(template.name);
+    setEditType(template.templateType);
     setEditText(template.text);
   };
 
@@ -94,7 +115,13 @@ export const TemplateListView: React.FC<TemplateListViewProps> = ({
       showToast('Template name cannot be empty.');
       return;
     }
-    try { await api.updateAgencyCatalogRecord('template', id, { name: editName.trim(), data: { text: editText } }); await loadTemplates(); }
+    try {
+      await api.updateAgencyCatalogRecord('template', id, {
+        name: editName.trim(),
+        data: { text: editText, templateType: editType },
+      });
+      await loadTemplates();
+    }
     catch (error) { showToast(error instanceof Error ? error.message : 'Failed to update template.'); return; }
     setEditingTemplateId(null);
     showToast('Template updated successfully.');
@@ -112,18 +139,25 @@ export const TemplateListView: React.FC<TemplateListViewProps> = ({
   const handleCreateTemplate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newName.trim()) return;
-    try { await api.createAgencyCatalogRecord('template', { name: newName.trim(), data: { text: newText } }); await loadTemplates(); }
+    try {
+      await api.createAgencyCatalogRecord('template', {
+        name: newName.trim(),
+        data: { text: newText, templateType: newType },
+      });
+      await loadTemplates();
+    }
     catch (error) { showToast(error instanceof Error ? error.message : 'Failed to create template.'); return; }
     setIsNewTemplateModalOpen(false);
     setNewName('');
     setNewText('');
-    showToast(`Created template: ${newName.trim()}`);
+    showToast(`Created template: ${newName.trim()} (${newType})`);
   };
 
   const handleExportToExcel = () => {
-    const headers = ['Name', 'Created', 'Modified', 'Text'];
+    const headers = ['Name', 'Template Type', 'Created', 'Modified', 'Text'];
     const rows = filteredTemplates.map((t) => [
       `"${t.name}"`,
+      `"${t.templateType}"`,
       `"${t.created}"`,
       `"${t.modified}"`,
       `"${t.text.replace(/\n/g, ' ')}"`,
@@ -240,26 +274,41 @@ export const TemplateListView: React.FC<TemplateListViewProps> = ({
           </div>
         </div>
 
-        {/* Search Bar - Separate compact row */}
+        {/* Search & Type Filter Bar */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="relative w-full max-w-sm">
-            <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              placeholder="Search templates..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="h-9 w-full rounded-xl border border-pearl-300 bg-white pl-9 pr-8 text-xs text-slate-800 placeholder:text-slate-400 shadow-2xs focus:border-rose-500 focus:outline-none dark:border-charcoal-600 dark:bg-charcoal-750 dark:text-slate-100"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
+          <div className="flex flex-wrap items-center gap-2.5 flex-1">
+            <div className="relative w-full max-w-sm">
+              <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                placeholder="Search templates..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="h-9 w-full rounded-xl border border-pearl-300 bg-white pl-9 pr-8 text-xs text-slate-800 placeholder:text-slate-400 shadow-2xs focus:border-rose-500 focus:outline-none dark:border-charcoal-600 dark:bg-charcoal-750 dark:text-slate-100"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+
+            <select
+              value={selectedTypeFilter}
+              onChange={(e) => setSelectedTypeFilter(e.target.value)}
+              className="h-9 rounded-xl border border-pearl-300 bg-white px-3 text-xs font-semibold text-slate-700 shadow-2xs focus:border-rose-500 focus:outline-none dark:border-charcoal-600 dark:bg-charcoal-750 dark:text-slate-100"
+            >
+              <option value="All">All Template Types</option>
+              {TEMPLATE_TYPES.map((type) => (
+                <option key={type} value={type}>
+                  {type}
+                </option>
+              ))}
+            </select>
           </div>
           <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
             {filteredTemplates.length} template(s) available
@@ -269,20 +318,21 @@ export const TemplateListView: React.FC<TemplateListViewProps> = ({
         {/* Templates Table Card */}
         <div className="overflow-hidden rounded-2xl border border-pearl-200/80 bg-white/95 shadow-sm backdrop-blur-md dark:border-charcoal-700/80 dark:bg-charcoal-800/95">
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs min-w-[550px]">
+            <table className="w-full text-left border-collapse text-xs min-w-[680px]">
               <thead>
                 <tr className="border-b border-pearl-200 bg-pearl-100/70 text-[11px] font-bold text-slate-600 dark:border-charcoal-700 dark:bg-charcoal-750 dark:text-slate-300 whitespace-nowrap">
                   <th className="py-2.5 px-4">Name ▲</th>
-                  <th className="py-2.5 px-4 w-36">Created</th>
-                  <th className="py-2.5 px-4 w-36">Modified</th>
+                  <th className="py-2.5 px-4 w-56">Template Type</th>
+                  <th className="py-2.5 px-4 w-32">Created</th>
+                  <th className="py-2.5 px-4 w-32">Modified</th>
                   <th className="py-2.5 pr-6 text-right w-24">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredTemplates.length === 0 ? (
                   <tr>
-                    <td colSpan={4} className="py-12 text-center text-slate-400">
-                      No templates found matching "{searchQuery}".
+                    <td colSpan={5} className="py-12 text-center text-slate-400">
+                      No templates found. Click &quot;New Template&quot; to add one.
                     </td>
                   </tr>
                 ) : (
@@ -300,6 +350,11 @@ export const TemplateListView: React.FC<TemplateListViewProps> = ({
                         >
                           <td className="py-3 px-4 font-bold text-slate-900 dark:text-white truncate">
                             {template.name}
+                          </td>
+                          <td className="py-3 px-4">
+                            <span className="inline-flex rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-[11px] font-semibold text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300">
+                              {template.templateType}
+                            </span>
                           </td>
                           <td className="py-3 px-4 text-slate-600 dark:text-slate-300">
                             {template.created}
@@ -332,22 +387,42 @@ export const TemplateListView: React.FC<TemplateListViewProps> = ({
                           </td>
                         </tr>
 
-                        {/* Inline Edit View (Matching Screenshot 6) */}
+                        {/* Inline Edit View */}
                         {isEditing && (
                           <tr className="border-b border-pearl-200 bg-pearl-50/60 dark:border-charcoal-700 dark:bg-charcoal-850/60">
-                            <td colSpan={4} className="p-4 sm:p-6">
+                            <td colSpan={5} className="p-4 sm:p-6">
                               <div className="rounded-2xl border border-rose-200 bg-white p-5 shadow-md dark:border-charcoal-600 dark:bg-charcoal-800 space-y-4">
-                                {/* Name Input */}
-                                <div>
-                                  <label className="mb-1 block text-xs font-bold text-slate-700 dark:text-slate-200">
-                                    Name <span className="text-rose-600">*</span>
-                                  </label>
-                                  <input
-                                    type="text"
-                                    value={editName}
-                                    onChange={(e) => setEditName(e.target.value)}
-                                    className="h-9 w-full sm:max-w-md rounded-xl border border-pearl-300 bg-white px-3 text-xs text-slate-800 focus:border-rose-500 focus:outline-none dark:border-charcoal-600 dark:bg-charcoal-700 dark:text-slate-100"
-                                  />
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                  {/* Name Input */}
+                                  <div>
+                                    <label className="mb-1 block text-xs font-bold text-slate-700 dark:text-slate-200">
+                                      Name <span className="text-rose-600">*</span>
+                                    </label>
+                                    <input
+                                      type="text"
+                                      value={editName}
+                                      onChange={(e) => setEditName(e.target.value)}
+                                      className="h-9 w-full rounded-xl border border-pearl-300 bg-white px-3 text-xs text-slate-800 focus:border-rose-500 focus:outline-none dark:border-charcoal-600 dark:bg-charcoal-700 dark:text-slate-100"
+                                    />
+                                  </div>
+
+                                  {/* Template Type Select */}
+                                  <div>
+                                    <label className="mb-1 block text-xs font-bold text-slate-700 dark:text-slate-200">
+                                      Template Type <span className="text-rose-600">*</span>
+                                    </label>
+                                    <select
+                                      value={editType}
+                                      onChange={(e) => setEditType(e.target.value as TemplateType)}
+                                      className="h-9 w-full rounded-xl border border-pearl-300 bg-white px-3 text-xs font-medium text-slate-800 focus:border-rose-500 focus:outline-none dark:border-charcoal-600 dark:bg-charcoal-700 dark:text-slate-100"
+                                    >
+                                      {TEMPLATE_TYPES.map((type) => (
+                                        <option key={type} value={type}>
+                                          {type}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </div>
                                 </div>
 
                                 {/* Textarea */}
@@ -414,6 +489,24 @@ export const TemplateListView: React.FC<TemplateListViewProps> = ({
             </div>
 
             <form onSubmit={handleCreateTemplate} className="mt-4 space-y-4 text-xs">
+              <div>
+                <label className="mb-1 block font-bold text-slate-600 dark:text-slate-300">
+                  Template Type: <span className="text-rose-600">*</span>
+                </label>
+                <select
+                  required
+                  value={newType}
+                  onChange={(e) => setNewType(e.target.value as TemplateType)}
+                  className="h-9 w-full rounded-xl border border-pearl-300 bg-white px-3 text-xs font-medium text-slate-800 focus:border-rose-500 focus:outline-none dark:border-charcoal-600 dark:bg-charcoal-700 dark:text-slate-100"
+                >
+                  {TEMPLATE_TYPES.map((type) => (
+                    <option key={type} value={type}>
+                      {type}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               <div>
                 <label className="mb-1 block font-bold text-slate-600 dark:text-slate-300">
                   Template Name: <span className="text-rose-600">*</span>

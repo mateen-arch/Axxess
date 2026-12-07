@@ -373,7 +373,7 @@ export const OrdersPendingCoSignatureView: React.FC<OrdersPendingCoSignatureView
 
           {/* Table Footer matching screenshot */}
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-pearl-200 bg-pearl-50/50 px-4 py-3 text-xs text-slate-500 dark:border-charcoal-700 dark:bg-charcoal-750/50 dark:text-slate-400">
-            <div>1 total results</div>
+            <div>{filteredOrders.length} total results</div>
             <div className="flex items-center gap-4">
               <div className="flex items-center gap-1">
                 <button

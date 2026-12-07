@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { AgencyTemplateSelector } from './AgencyTemplateSelector';
 import type { Patient } from '../../types';
 
 interface CreateCommunicationNotePageProps {
@@ -100,6 +101,7 @@ export const CreateCommunicationNotePage: React.FC<CreateCommunicationNotePagePr
   const [newPhysicianName, setNewPhysicianName] = useState('');
   const [physicianSearchQuery, setPhysicianSearchQuery] = useState('');
   const [selectedTemplate, setSelectedTemplate] = useState('');
+  const [selectedTemplateIds, setSelectedTemplateIds] = useState<string[]>([]);
   const [showErrors, setShowErrors] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
@@ -734,21 +736,15 @@ export const CreateCommunicationNotePage: React.FC<CreateCommunicationNotePagePr
                   </h2>
                 </div>
 
-                {/* Select Templates Dropdown matching reference screenshot */}
-                <div className="flex items-center gap-2">
-                  <select
-                    value={selectedTemplate}
-                    onChange={(e) => handleTemplateInsert(e.target.value)}
-                    className="h-9 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-medium text-slate-800 shadow-2xs outline-none transition hover:border-rose-300 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100"
-                  >
-                    <option value="">Select Templates</option>
-                    {templateOptions.map((tmpl) => (
-                      <option key={tmpl} value={tmpl}>
-                        {tmpl}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                {/* Agency Communication Note Templates (multi-select) */}
+                <AgencyTemplateSelector
+                  templateType="Communication Note"
+                  value={communicationText}
+                  onChange={setCommunicationText}
+                  selectedIds={selectedTemplateIds}
+                  onSelectedIdsChange={setSelectedTemplateIds}
+                  placeholder="Select Templates"
+                />
               </div>
 
               <div className="space-y-2">

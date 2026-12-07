@@ -119,6 +119,7 @@ export const CareOrbitHomeHealthApp: React.FC = () => {
   const setCurrentTab = setHomeHealthTab;
   const [selectedEditPatientId, setSelectedEditPatientId] = useState<string>('p-1061');
   const [openNewTemplateModal, setOpenNewTemplateModal] = useState<boolean>(false);
+  const [newTemplateDefaultType, setNewTemplateDefaultType] = useState<any>('Incident Description / Comments');
   const [selectedEditFacilityId, setSelectedEditFacilityId] = useState<string>('fac-1');
   const [selectedEditPharmacyId, setSelectedEditPharmacyId] = useState<string>('ph-1');
   const [selectedEditPhysicianId, setSelectedEditPhysicianId] = useState<string>('phy-1');
@@ -843,7 +844,8 @@ export const CareOrbitHomeHealthApp: React.FC = () => {
             <CreateIncidentLogPage
               onBack={() => setCurrentTab('dashboard')}
               onAddNewOrder={() => setCurrentTab('create-order')}
-              onAddTemplate={() => {
+              onAddTemplate={(tmplType?: any) => {
+                if (tmplType) setNewTemplateDefaultType(tmplType);
                 setOpenNewTemplateModal(true);
                 setCurrentTab('list-templates');
               }}
@@ -854,6 +856,11 @@ export const CareOrbitHomeHealthApp: React.FC = () => {
             <CreateInfectionLogPage
               onBack={() => setCurrentTab('dashboard')}
               onAddNewOrder={() => setCurrentTab('create-order')}
+              onAddTemplate={(tmplType?: any) => {
+                if (tmplType) setNewTemplateDefaultType(tmplType);
+                setOpenNewTemplateModal(true);
+                setCurrentTab('list-templates');
+              }}
             />
           )}
 
@@ -1029,6 +1036,7 @@ export const CareOrbitHomeHealthApp: React.FC = () => {
             <TemplateListView
               onBack={() => setCurrentTab('dashboard')}
               initialOpenNewModal={openNewTemplateModal}
+              initialTemplateType={newTemplateDefaultType}
               onModalAutoOpened={() => setOpenNewTemplateModal(false)}
             />
           )}

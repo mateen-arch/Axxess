@@ -18,12 +18,14 @@ import {
   Info,
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { AgencyTemplateSelector, type TemplateType } from './AgencyTemplateSelector';
 import type { Patient } from '../../types';
 
 interface CreateInfectionLogPageProps {
   onBack: () => void;
   onLogCreated?: () => void;
   onAddNewOrder?: () => void;
+  onAddTemplate?: (templateType?: TemplateType) => void;
 }
 
 const REPORTABLE_DISEASES_LIST = [
@@ -85,6 +87,7 @@ export const CreateInfectionLogPage: React.FC<CreateInfectionLogPageProps> = ({
   onBack,
   onLogCreated,
   onAddNewOrder,
+  onAddTemplate,
 }) => {
   const { patients, organization, clinicians, addInfectionLog, setHomeHealthTab } = useHealthcare();
 
@@ -135,10 +138,12 @@ export const CreateInfectionLogPage: React.FC<CreateInfectionLogPageProps> = ({
 
   // Section 6: Comments
   const [comments, setComments] = useState<string>('');
+  const [selectedCommentTemplateIds, setSelectedCommentTemplateIds] = useState<string[]>([]);
 
   // Section 7: Follow-Up
   const [followUpOption, setFollowUpOption] = useState<'performed' | 'na'>('performed');
   const [followUpComments, setFollowUpComments] = useState<string>('');
+  const [selectedFollowUpTemplateIds, setSelectedFollowUpTemplateIds] = useState<string[]>([]);
 
   // Section 8: Electronic Signature
   const [clinicianSignature, setClinicianSignature] = useState<string>('');
@@ -241,8 +246,10 @@ export const CreateInfectionLogPage: React.FC<CreateInfectionLogPageProps> = ({
       setOtherAuthority('');
       setSelectedPrecautions([]);
       setComments('');
+      setSelectedCommentTemplateIds([]);
       setFollowUpOption('performed');
       setFollowUpComments('');
+      setSelectedFollowUpTemplateIds([]);
       setClinicianSignature('');
       setSignatureDate(todayIso);
       setSignatureTime('');
@@ -917,25 +924,15 @@ export const CreateInfectionLogPage: React.FC<CreateInfectionLogPageProps> = ({
                 <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 text-xs font-bold">6</span>
                 Infection Log Report Comments
               </h2>
-              <div className="flex items-center gap-2">
-                <span className="text-[11px] text-slate-400">Templates:</span>
-                <select
-                  onChange={(e) => {
-                    if (e.target.value) {
-                      setComments((prev) => (prev ? `${prev}\n${e.target.value}` : e.target.value));
-                      e.target.value = '';
-                    }
-                  }}
-                  className="rounded-lg border border-pearl-200 bg-white px-2.5 py-1 text-xs text-slate-700 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-200"
-                >
-                  <option value="">Insert Template...</option>
-                  {INFECTION_TEMPLATES.map((tmpl) => (
-                    <option key={tmpl} value={tmpl}>
-                      {tmpl}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <AgencyTemplateSelector
+                templateType="Infection Log Report Comments"
+                value={comments}
+                onChange={setComments}
+                selectedIds={selectedCommentTemplateIds}
+                onSelectedIdsChange={setSelectedCommentTemplateIds}
+                onAddTemplate={onAddTemplate}
+                placeholder="Insert Template..."
+              />
             </div>
 
             <textarea
@@ -958,27 +955,15 @@ export const CreateInfectionLogPage: React.FC<CreateInfectionLogPageProps> = ({
                 <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 text-xs font-bold">7</span>
                 Follow-Up Documentation
               </h2>
-              <div className="flex items-center gap-2">
-                <span className="text-[11px] text-slate-400">Templates:</span>
-                <select
-                  onChange={(e) => {
-                    if (e.target.value) {
-                      setFollowUpComments((prev) =>
-                        prev ? `${prev}\n${e.target.value}` : e.target.value
-                      );
-                      e.target.value = '';
-                    }
-                  }}
-                  className="rounded-lg border border-pearl-200 bg-white px-2.5 py-1 text-xs text-slate-700 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-200"
-                >
-                  <option value="">Insert Follow-Up Template...</option>
-                  {FOLLOWUP_TEMPLATES.map((tmpl) => (
-                    <option key={tmpl} value={tmpl}>
-                      {tmpl}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <AgencyTemplateSelector
+                templateType="Follow-Up"
+                value={followUpComments}
+                onChange={setFollowUpComments}
+                selectedIds={selectedFollowUpTemplateIds}
+                onSelectedIdsChange={setSelectedFollowUpTemplateIds}
+                onAddTemplate={onAddTemplate}
+                placeholder="Insert Follow-Up Template..."
+              />
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 mb-3">
               Indicate follow-up processes performed. The Complete button is active when follow-up resolution or N/A is chosen.

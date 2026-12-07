@@ -70,7 +70,7 @@ export const ImmunizationLogsListView: React.FC<ImmunizationLogsListViewProps> =
     });
   }, [immunizations, selectedVaccine, searchQuery]);
 
-  const totalResults = 86;
+  const totalResults = filteredLogs.length;
   const totalPages = Math.ceil(totalResults / pageSize);
   const paginatedLogs = filteredLogs.slice(
     (currentPage - 1) * pageSize,
