@@ -78,6 +78,8 @@ export const CreateInfectionLogPage: React.FC<CreateInfectionLogPageProps> = ({
   const [episodePeriod, setEpisodePeriod] = useState<string>('Current 60-Day Episode');
   const [dateOfInfection, setDateOfInfection] = useState<string>(new Date().toISOString().split('T')[0]);
   const [startOfCareDate, setStartOfCareDate] = useState<string>('2026-11-01');
+  const [primaryDiagnosis, setPrimaryDiagnosis] = useState<string>('');
+  const [secondaryDiagnosis, setSecondaryDiagnosis] = useState<string>('');
   const [attendingPhysician, setAttendingPhysician] = useState<string>('Dr. Anita Gupta, MD');
   const [physicianNotified, setPhysicianNotified] = useState<'Yes' | 'No'>('Yes');
 
@@ -345,7 +347,13 @@ export const CreateInfectionLogPage: React.FC<CreateInfectionLogPageProps> = ({
                 </label>
                 <select
                   value={selectedPatientId}
-                  onChange={(e) => setSelectedPatientId(e.target.value)}
+                  onChange={(e) => {
+                    const id = e.target.value;
+                    setSelectedPatientId(id);
+                    const pat = patients.find((p) => p.id === id || p.mrn === id);
+                    setPrimaryDiagnosis(pat?.primaryDiagnosis || '');
+                    setSecondaryDiagnosis((pat as any)?.secondaryDiagnosis || '');
+                  }}
                   className="w-full h-10 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-medium text-slate-900 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
                 >
                   <option value="">-- Select Patient --</option>
@@ -395,7 +403,7 @@ export const CreateInfectionLogPage: React.FC<CreateInfectionLogPageProps> = ({
                 />
               </div>
 
-              <div className="space-y-1.5">
+              <div className="space-y-1.5 md:col-span-2">
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
                   MRN
                 </label>
@@ -407,15 +415,29 @@ export const CreateInfectionLogPage: React.FC<CreateInfectionLogPageProps> = ({
                 />
               </div>
 
-              <div className="space-y-1.5">
+              <div className="space-y-1.5 md:col-span-2">
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
                   Primary Diagnosis
                 </label>
                 <input
                   type="text"
-                  readOnly
-                  value={selectedPatient?.primaryDiagnosis || '—'}
-                  className="w-full h-10 rounded-xl border border-pearl-200 bg-pearl-50 px-3 text-xs font-medium text-slate-600 dark:border-charcoal-700 dark:bg-charcoal-900 dark:text-slate-400 cursor-not-allowed truncate"
+                  value={primaryDiagnosis}
+                  onChange={(e) => setPrimaryDiagnosis(e.target.value)}
+                  placeholder="Enter primary diagnosis..."
+                  className="w-full h-10 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-medium text-slate-900 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
+                />
+              </div>
+
+              <div className="space-y-1.5 md:col-span-2">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                  Secondary Diagnosis
+                </label>
+                <input
+                  type="text"
+                  value={secondaryDiagnosis}
+                  onChange={(e) => setSecondaryDiagnosis(e.target.value)}
+                  placeholder="Enter secondary diagnosis..."
+                  className="w-full h-10 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-medium text-slate-900 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
                 />
               </div>
 
