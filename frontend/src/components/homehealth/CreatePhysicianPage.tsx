@@ -556,7 +556,7 @@ export const CreatePhysicianPage: React.FC<CreatePhysicianPageProps> = ({
                   <div className="grid grid-cols-2 gap-3">
                     <div hidden={!isFieldShown('zip')}>
                       <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
-                        Zip
+                        Zip{physicianRequired('zip', true) && <span className="text-rose-600 font-black"> *</span>}
                       </label>
                       <input
                         type="text"
