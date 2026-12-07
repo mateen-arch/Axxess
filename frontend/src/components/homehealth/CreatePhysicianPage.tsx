@@ -601,7 +601,7 @@ export const CreatePhysicianPage: React.FC<CreatePhysicianPageProps> = ({
 
                   <div hidden={!isFieldShown('phone')}>
                     <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1">
-                      Primary Phone (3-Box)
+                      Primary Phone (3-Box){physicianRequired('phone', true) && <span className="text-rose-600 font-black"> *</span>}
                     </label>
                     <div className="flex items-center gap-1.5">
                       <input
