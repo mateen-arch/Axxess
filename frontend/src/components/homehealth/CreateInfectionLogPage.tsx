@@ -26,6 +26,24 @@ interface CreateInfectionLogPageProps {
   onAddNewOrder?: () => void;
 }
 
+const REPORTABLE_DISEASES_LIST = [
+  'Hepatitis A',
+  'Hepatitis B',
+  'Hepatitis C',
+  'HIV',
+  'Shingles',
+  'Tuberculosis',
+  'Vancomycin-resistant staphylococcus aureus (VRSA)',
+  'Zika',
+  'Other:',
+];
+
+const CONTACTED_AUTHORITIES_LIST = [
+  'Center for Disease Control (CDC)',
+  'State Department of Health',
+  'Other (i.e., facility):',
+];
+
 const INFECTION_TYPES = [
   'Fever of undetermined origin',
   'Catheter-associated UTI',
@@ -106,6 +124,10 @@ export const CreateInfectionLogPage: React.FC<CreateInfectionLogPageProps> = ({
 
   // Section 4: Reportable Diseases
   const [reportableDiseasePresent, setReportableDiseasePresent] = useState<boolean>(false);
+  const [selectedReportableDiseases, setSelectedReportableDiseases] = useState<string[]>([]);
+  const [otherReportableDisease, setOtherReportableDisease] = useState<string>('');
+  const [contactedAuthorities, setContactedAuthorities] = useState<string[]>([]);
+  const [otherAuthority, setOtherAuthority] = useState<string>('');
   const [showCdcModal, setShowCdcModal] = useState<boolean>(false);
 
   // Section 5: Infection Control
@@ -174,7 +196,22 @@ export const CreateInfectionLogPage: React.FC<CreateInfectionLogPageProps> = ({
         physicianNotified: physicianNotified === 'Yes',
         physicianName: attendingPhysician.trim() || selectedPatient?.attendingPhysician || '',
         resolved: followUpOption === 'performed' && Boolean(followUpComments.trim()),
-        surveillanceNotes: [comments.trim(), followUpOption === 'performed' ? followUpComments.trim() : 'Follow-Up: N/A']
+        surveillanceNotes: [
+          reportableDiseasePresent && selectedReportableDiseases.length > 0
+            ? `Reportable Diseases: ${selectedReportableDiseases
+                .map((d) => (d === 'Other:' && otherReportableDisease.trim() ? `Other (${otherReportableDisease.trim()})` : d))
+                .join(', ')}`
+            : '',
+          reportableDiseasePresent && contactedAuthorities.length > 0
+            ? `Contacted Authorities: ${contactedAuthorities
+                .map((a) =>
+                  a === 'Other (i.e., facility):' && otherAuthority.trim() ? `Other (${otherAuthority.trim()})` : a
+                )
+                .join(', ')}`
+            : '',
+          comments.trim(),
+          followUpOption === 'performed' ? followUpComments.trim() : 'Follow-Up: N/A',
+        ]
           .filter(Boolean)
           .join('\n\n'),
         createdBy: clinicianSignature.trim() || 'Clinical Staff',
@@ -198,6 +235,10 @@ export const CreateInfectionLogPage: React.FC<CreateInfectionLogPageProps> = ({
       setTreatmentPrescribed('');
       setSelectedInfectionTypes([]);
       setReportableDiseasePresent(false);
+      setSelectedReportableDiseases([]);
+      setOtherReportableDisease('');
+      setContactedAuthorities([]);
+      setOtherAuthority('');
       setSelectedPrecautions([]);
       setComments('');
       setFollowUpOption('performed');
@@ -728,19 +769,24 @@ export const CreateInfectionLogPage: React.FC<CreateInfectionLogPageProps> = ({
           {/* Section 4 & 5: Reportable Diseases & Infection Control */}
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
             {/* Section 4: Reportable Diseases */}
-            <section className="glass-panel rounded-2xl border border-pearl-200/90 dark:border-charcoal-700/80 bg-white/95 dark:bg-charcoal-850/95 p-5 shadow-2xs backdrop-blur-md">
+            <section
+              className={`glass-panel rounded-2xl border border-pearl-200/90 dark:border-charcoal-700/80 bg-white/95 dark:bg-charcoal-850/95 p-5 shadow-2xs backdrop-blur-md ${
+                reportableDiseasePresent ? 'md:col-span-2' : ''
+              }`}
+            >
               <h2 className="text-sm font-black uppercase tracking-wider text-slate-900 dark:text-white mb-3 flex items-center gap-2">
                 <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 text-xs font-bold">4</span>
                 Reportable Diseases
               </h2>
               <div className="space-y-3">
-                <button
-                  type="button"
-                  onClick={() => setShowCdcModal(true)}
-                  className="rounded-xl border border-slate-300 bg-slate-800 px-3.5 py-1.5 text-xs font-bold text-white shadow-2xs hover:bg-slate-700 transition cursor-pointer"
+                <a
+                  href="https://www.cdc.gov/nndss/infectious-disease/weekly-and-annual-disease-data-tables.html"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-block rounded-xl border border-slate-300 bg-slate-800 px-3.5 py-1.5 text-xs font-bold text-white shadow-2xs hover:bg-slate-700 transition cursor-pointer"
                 >
                   CDC Reportable Diseases Guidance
-                </button>
+                </a>
                 <label className="flex items-center gap-2.5 cursor-pointer text-xs font-bold text-slate-800 dark:text-slate-200 pt-1">
                   <input
                     type="checkbox"
@@ -748,8 +794,87 @@ export const CreateInfectionLogPage: React.FC<CreateInfectionLogPageProps> = ({
                     onChange={(e) => setReportableDiseasePresent(e.target.checked)}
                     className="accent-rose-600"
                   />
-                  <span>Reportable disease present</span>
+                  <span>Reportable disease present{reportableDiseasePresent ? ':' : ''}</span>
                 </label>
+
+                {reportableDiseasePresent && (
+                  <div className="mt-2 rounded-2xl border border-pearl-200 bg-pearl-50/70 p-4 dark:border-charcoal-700 dark:bg-charcoal-800/60">
+                    <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+                      {/* Left Column: Reportable Diseases Checkboxes */}
+                      <div className="space-y-2">
+                        {REPORTABLE_DISEASES_LIST.map((disease) => {
+                          const isChecked = selectedReportableDiseases.includes(disease);
+                          return (
+                            <div key={disease} className="space-y-1.5">
+                              <label className="flex items-center gap-2 text-xs font-medium text-slate-800 dark:text-slate-200 cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={isChecked}
+                                  onChange={() =>
+                                    setSelectedReportableDiseases((prev) =>
+                                      prev.includes(disease)
+                                        ? prev.filter((item) => item !== disease)
+                                        : [...prev, disease]
+                                    )
+                                  }
+                                  className="accent-rose-600 shrink-0"
+                                />
+                                <span>{disease}</span>
+                              </label>
+                              {disease === 'Other:' && isChecked && (
+                                <input
+                                  type="text"
+                                  value={otherReportableDisease}
+                                  onChange={(e) => setOtherReportableDisease(e.target.value)}
+                                  placeholder="Specify other reportable disease..."
+                                  className="ml-6 w-[calc(100%-1.5rem)] rounded-lg border border-pearl-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-rose-500 dark:border-charcoal-600 dark:bg-charcoal-800 dark:text-white"
+                                />
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {/* Right Column: Contacted Appropriate Authorities */}
+                      <div className="space-y-2.5">
+                        <h3 className="text-xs font-bold text-slate-900 dark:text-white">
+                          Contacted Appropriate Authorities
+                        </h3>
+                        {CONTACTED_AUTHORITIES_LIST.map((authority) => {
+                          const isChecked = contactedAuthorities.includes(authority);
+                          return (
+                            <div key={authority} className="space-y-1.5">
+                              <label className="flex items-center gap-2 text-xs font-medium text-slate-800 dark:text-slate-200 cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={isChecked}
+                                  onChange={() =>
+                                    setContactedAuthorities((prev) =>
+                                      prev.includes(authority)
+                                        ? prev.filter((item) => item !== authority)
+                                        : [...prev, authority]
+                                    )
+                                  }
+                                  className="accent-rose-600 shrink-0"
+                                />
+                                <span>{authority}</span>
+                              </label>
+                              {authority === 'Other (i.e., facility):' && isChecked && (
+                                <input
+                                  type="text"
+                                  value={otherAuthority}
+                                  onChange={(e) => setOtherAuthority(e.target.value)}
+                                  placeholder="Specify facility or authority..."
+                                  className="ml-6 w-[calc(100%-1.5rem)] rounded-lg border border-pearl-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-rose-500 dark:border-charcoal-600 dark:bg-charcoal-800 dark:text-white"
+                                />
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
             </section>
 
