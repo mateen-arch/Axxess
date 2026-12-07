@@ -92,9 +92,23 @@ export const CreatePhysicianPage: React.FC<CreatePhysicianPageProps> = ({
   const [isLookingUpNpi, setIsLookingUpNpi] = useState(false);
   const [lookupError, setLookupError] = useState('');
 
+  // Auto-dismiss error toast
+  useEffect(() => {
+    if (!lookupError) return;
+    const t = setTimeout(() => setLookupError(''), 4500);
+    return () => clearTimeout(t);
+  }, [lookupError]);
+
+  const REQUIRED_LABELS: Record<string, string> = {
+    npiNo: 'NPI No', addressLine1: 'Address Line 1', city: 'City', zip: 'Zip', phone: 'Phone',
+    state: 'State', zip4: 'Zip+4', email: 'Email', fax: 'Fax', taxonomyCode: 'Taxonomy Code',
+    medicaidProviderId: 'Medicaid Provider ID', credentials: 'Credentials', middleInitial: 'Middle Initial',
+    orderDeliveryMethod: 'Order Delivery Method', comments: 'Comments', addressLine2: 'Address Line 2',
+  };
+
   const physicianValues: Record<string, string> = { middleInitial, credentials, taxonomyCode, npiNo, medicaidProviderId, addressLine1, addressLine2, city, state, zip, zip4, phone: `${phone1}${phone2}${phone3}`, orderDeliveryMethod, fax: `${fax1}${fax2}${fax3}`, email, comments };
   const physicianRequired = (key: string, defaultRequired = false) => fieldConfig.configured ? fieldConfig.requiredFields.includes(key) : defaultRequired;
-  const isValid = Boolean(firstName.trim() && lastName.trim() && Object.entries(physicianValues).every(([key, value]) => !isFieldShown(key) || !physicianRequired(key) || Boolean(value.trim())));
+  const isValid = Boolean(firstName.trim() && lastName.trim() && Object.entries(physicianValues).every(([key, value]) => !isFieldShown(key) || !physicianRequired(key, ['npiNo','addressLine1','city','zip','phone'].includes(key)) || Boolean(value.trim())));
 
   const handlePhone1 = (val: string) => {
     const clean = val.replace(/\D/g, '').slice(0, 3);
@@ -165,6 +179,20 @@ export const CreatePhysicianPage: React.FC<CreatePhysicianPageProps> = ({
     e.preventDefault();
     if (!isValid) {
       setShowErrors(true);
+      const defaultRequiredKeys = ['npiNo', 'addressLine1', 'city', 'zip', 'phone'];
+      const missing: string[] = [];
+      if (!firstName.trim()) missing.push('First Name');
+      if (!lastName.trim()) missing.push('Last Name');
+      Object.entries(physicianValues).forEach(([key, value]) => {
+        if (!isFieldShown(key)) return;
+        const required = physicianRequired(key, defaultRequiredKeys.includes(key));
+        if (required && !String(value || '').trim()) missing.push(REQUIRED_LABELS[key] || key);
+      });
+      setLookupError(
+        missing.length
+          ? `${missing.join(', ')} ${missing.length === 1 ? 'is' : 'are'} required by this agency’s physician creation settings.`
+          : 'Please complete all required fields before saving.'
+      );
       return;
     }
     setLookupError('');
@@ -288,13 +316,7 @@ export const CreatePhysicianPage: React.FC<CreatePhysicianPageProps> = ({
         </div>
       )}
 
-      {/* Validation Error Banner */}
-      {showErrors && !isValid && (
-        <div className="flex items-center gap-2 border-b border-rose-200 bg-rose-50/90 px-6 py-2.5 text-xs font-semibold text-rose-800 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-200">
-          <AlertTriangle size={15} className="shrink-0 text-rose-600" />
-          <span>Please complete First Name, Last Name, NPI, and Address before saving.</span>
-        </div>
-      )}
+      {/* Validation Error Banner (shown via toast instead) */}
 
       {/* 2. Main Two-Column Layout */}
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row overflow-hidden">
@@ -383,7 +405,6 @@ export const CreatePhysicianPage: React.FC<CreatePhysicianPageProps> = ({
                   <Search size={14} />
                   <span>{isLookingUpNpi ? 'Searching Registry…' : 'NPI Registry Lookup'}</span>
                 </button>
-                {lookupError && <p role="alert" className="mt-2 text-xs font-semibold text-rose-600">{lookupError}</p>}
               </div>
             </div>
 
