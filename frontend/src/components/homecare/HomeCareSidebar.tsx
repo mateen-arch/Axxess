@@ -112,18 +112,17 @@ export const HomeCareSidebar: React.FC<HomeCareSidebarProps> = ({
     <aside className="flex h-full w-64 shrink-0 flex-col border-r border-pearl-200/90 bg-white/95 backdrop-blur-xl dark:border-charcoal-700/80 dark:bg-charcoal-900/95">
       {/* Brand Header */}
       <div className="flex h-14 shrink-0 items-center justify-between border-b border-pearl-200/80 px-4 dark:border-charcoal-700/80">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-rose-600 text-white shadow-xs">
-            <HeartHandshake size={16} />
-          </div>
-          <div className="min-w-0">
-            <div className="truncate text-xs font-black text-slate-950 dark:text-white">
-              CareOrbit Home Care
-            </div>
-            <div className="truncate text-[10px] font-semibold text-slate-500 dark:text-slate-400">
-              {organization.name || 'Agency Workspace'}
-            </div>
-          </div>
+        <div className="flex items-center gap-2 min-w-0">
+          <img
+            src="/logos/home-care-light.png"
+            alt="CareOrbit Home Care"
+            className="h-7 w-auto object-contain dark:hidden"
+          />
+          <img
+            src="/logos/home-care-dark.png"
+            alt="CareOrbit Home Care"
+            className="hidden h-7 w-auto object-contain dark:block"
+          />
         </div>
         <button
           type="button"
