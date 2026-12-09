@@ -34,6 +34,7 @@ import { HomeCareNewTreatmentPage } from '../homecare/HomeCareNewTreatmentPage';
 import { HomeCareOrdersPendingCoSignaturePage } from '../homecare/HomeCareOrdersPendingCoSignaturePage';
 import { HomeCareOrdersPendingPhysicianSignaturePage } from '../homecare/HomeCareOrdersPendingPhysicianSignaturePage';
 import { HomeCareOrdersToBeSentPage } from '../homecare/HomeCareOrdersToBeSentPage';
+import { HomeCareOrdersHistoryPage } from '../homecare/HomeCareOrdersHistoryPage';
 import { AppSwitcherModal } from '../portal/AppSwitcherModal';
 
 export const CareOrbitHomeCareApp: React.FC = () => {
@@ -197,6 +198,8 @@ export const CareOrbitHomeCareApp: React.FC = () => {
             <HomeCareOrdersPendingPhysicianSignaturePage onNavigate={handleSelectTab} />
           ) : homeCareTab === 'orders-to-be-sent' ? (
             <HomeCareOrdersToBeSentPage onNavigate={handleSelectTab} />
+          ) : homeCareTab === 'orders-history' ? (
+            <HomeCareOrdersHistoryPage onNavigate={handleSelectTab} />
           ) : (
             <HomeHealthComingSoon
               page={homeCareTab}
