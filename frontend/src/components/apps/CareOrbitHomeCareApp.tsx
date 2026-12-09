@@ -44,6 +44,7 @@ import { HomeCareTemplateListPage } from '../homecare/HomeCareTemplateListPage';
 import { HomeCarePhysicianListPage } from '../homecare/HomeCarePhysicianListPage';
 import { HomeCareIncidentLogsListPage } from '../homecare/HomeCareIncidentLogsListPage';
 import { HomeCareClientInfectionLogsListPage } from '../homecare/HomeCareClientInfectionLogsListPage';
+import { HomeCareCommunicationNotesListPage } from '../homecare/HomeCareCommunicationNotesListPage';
 import { AppSwitcherModal } from '../portal/AppSwitcherModal';
 
 export const CareOrbitHomeCareApp: React.FC = () => {
@@ -233,6 +234,8 @@ export const CareOrbitHomeCareApp: React.FC = () => {
             <HomeCareIncidentLogsListPage onNavigate={handleSelectTab} />
           ) : homeCareTab === 'list-client-infection-logs' ? (
             <HomeCareClientInfectionLogsListPage onNavigate={handleSelectTab} />
+          ) : homeCareTab === 'list-communication-notes' ? (
+            <HomeCareCommunicationNotesListPage onNavigate={handleSelectTab} />
           ) : (
             <HomeHealthComingSoon
               page={homeCareTab}
