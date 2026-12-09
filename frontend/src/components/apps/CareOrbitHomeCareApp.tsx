@@ -222,6 +222,10 @@ export const CareOrbitHomeCareApp: React.FC = () => {
             <HomeCareCompletedReportsPage />
           ) : homeCareTab === 'evv-exception-center' ? (
             <HomeCareEvvExceptionCenterPage />
+          ) : homeCareTab === 'completed-reports' ? (
+            <HomeCareCompletedReportsPage />
+          ) : homeCareTab === 'evv-exception-center' ? (
+            <HomeCareEvvExceptionCenterPage />
           ) : homeCareTab === 'orders-pending-physician-signature' ? (
             <HomeCareOrdersPendingPhysicianSignaturePage onNavigate={handleSelectTab} />
           ) : homeCareTab === 'create-incident-log' ? (
@@ -242,6 +246,10 @@ export const CareOrbitHomeCareApp: React.FC = () => {
             <HomeCareServicePlanListPage onNavigate={handleSelectTab} onClose={() => setHomeCareTab('dashboard')} />
           ) : homeCareTab === 'report-center' ? (
             <HomeCareReportCenterPage />
+          ) : homeCareTab === 'completed-reports' ? (
+            <HomeCareCompletedReportsPage />
+          ) : homeCareTab === 'evv-exception-center' ? (
+            <HomeCareEvvExceptionCenterPage />
           ) : homeCareTab === 'completed-reports' ? (
             <HomeCareCompletedReportsPage />
           ) : homeCareTab === 'evv-exception-center' ? (
