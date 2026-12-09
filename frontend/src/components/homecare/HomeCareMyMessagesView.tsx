@@ -587,15 +587,18 @@ export const HomeCareMyMessagesView: React.FC<HomeCareMyMessagesViewProps> = ({ 
                         Hello {userName},
                       </p>
 
-                      {activeMessage.htmlBody ? (
+                      {activeMessage.htmlBody || activeMessage.body ? (
                         <div
-                          className="prose prose-sm dark:prose-invert max-w-none"
-                          dangerouslySetInnerHTML={{ __html: activeMessage.htmlBody }}
+                          className="prose prose-sm dark:prose-invert max-w-none [&_b]:font-bold [&_strong]:font-bold [&_i]:italic [&_em]:italic [&_u]:underline [&_s]:line-through [&_strike]:line-through"
+                          dangerouslySetInnerHTML={{
+                            __html: (activeMessage.htmlBody || activeMessage.body || '').replace(
+                              /\n/g,
+                              '<br />'
+                            ),
+                          }}
                         />
                       ) : (
-                        <div className="whitespace-pre-wrap">
-                          {activeMessage.body || 'No message content.'}
-                        </div>
+                        <div className="whitespace-pre-wrap">No message content.</div>
                       )}
 
                       <div className="pt-4 border-t border-slate-100 dark:border-slate-800">
