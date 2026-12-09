@@ -28,7 +28,7 @@ import { Healthcare3DHero } from './Healthcare3DHero';
 import { BookDemoModal } from './DemoRequestPage';
 import './CareOrbitHubLanding.css';
 
-type WorkspaceId = 'central' | 'connect' | 'home_health';
+type WorkspaceId = 'central' | 'connect' | 'home_health' | 'home_care';
 
 export const CareOrbitHubLanding: React.FC = () => {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -94,6 +94,20 @@ export const CareOrbitHubLanding: React.FC = () => {
       features: ['Clinical charting', 'OASIS-E guidance', 'Schedule tasks & Recerts'],
       metric: 'Clinical EHR Live',
       action: 'Open Home Health',
+      tone: 'home-health',
+      comingSoon: false,
+    },
+    {
+      id: 'home_care' as WorkspaceId,
+      number: '04',
+      title: 'CareOrbit Home Care',
+      category: 'Personal & Medical Home Care',
+      badge: 'Available now',
+      icon: Stethoscope,
+      description: 'Dedicated Home Care platform for non-medical & medical clients, referrals, shift scheduling, EVV compliance, and care period management.',
+      features: ['Client & Referral Center', 'Shift Scheduling & EVV', 'QA & Reports'],
+      metric: 'Home Care Live',
+      action: 'Open Home Care',
       tone: 'home-health',
       comingSoon: false,
     },

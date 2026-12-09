@@ -39,11 +39,20 @@ export const AppSwitcherModal: React.FC<AppSwitcherModalProps> = ({ isOpen, onCl
       color: 'from-amber-600 to-rose-600',
       badge: 'Active System',
       description: 'Comprehensive point-of-care clinical EHR platform with automated OASIS-E engine, schedule tasks, and patient encounters.'
+    },
+    {
+      id: 'home_care' as const,
+      title: 'CareOrbit Home Care',
+      category: 'Personal & Medical Home Care',
+      icon: Stethoscope,
+      color: 'from-rose-600 to-amber-600',
+      badge: 'Active System',
+      description: 'Non-medical and medical home care workspace for client management, shift scheduling, EVV compliance, and QA.'
     }
   ];
   const accessibleWebsites = websites.filter(app => authUser?.moduleAccess?.includes(app.id) ?? true);
 
-  const handleSelect = (id: 'central' | 'home_health' | 'connect') => {
+  const handleSelect = (id: 'central' | 'home_health' | 'home_care' | 'connect') => {
     setCurrentWebsite(id);
     onClose();
   };
