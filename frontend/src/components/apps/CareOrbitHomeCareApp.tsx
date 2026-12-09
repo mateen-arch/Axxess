@@ -49,6 +49,7 @@ import { HomeCareMissedVisitsListPage } from '../homecare/HomeCareMissedVisitsLi
 import { HomeCareTreatmentListPage } from '../homecare/HomeCareTreatmentListPage';
 import { HomeCarePrintQueuePage } from '../homecare/HomeCarePrintQueuePage';
 import { HomeCareClientCenterPage } from '../homecare/HomeCareClientCenterPage';
+import { HomeCarePendingAdmissionsPage } from '../homecare/HomeCarePendingAdmissionsPage';
 import { AppSwitcherModal } from '../portal/AppSwitcherModal';
 
 export const CareOrbitHomeCareApp: React.FC = () => {
@@ -252,6 +253,8 @@ export const CareOrbitHomeCareApp: React.FC = () => {
             <HomeCarePrintQueuePage onCancel={() => setHomeCareTab('dashboard')} />
           ) : homeCareTab === 'client-center' ? (
             <HomeCareClientCenterPage onNavigate={handleSelectTab} />
+          ) : homeCareTab === 'pending-admissions' ? (
+            <HomeCarePendingAdmissionsPage onNavigate={handleSelectTab} />
           ) : (
             <HomeHealthComingSoon
               page={homeCareTab}
