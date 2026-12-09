@@ -47,6 +47,7 @@ import { HomeCareClientInfectionLogsListPage } from '../homecare/HomeCareClientI
 import { HomeCareCommunicationNotesListPage } from '../homecare/HomeCareCommunicationNotesListPage';
 import { HomeCareMissedVisitsListPage } from '../homecare/HomeCareMissedVisitsListPage';
 import { HomeCareTreatmentListPage } from '../homecare/HomeCareTreatmentListPage';
+import { HomeCarePrintQueuePage } from '../homecare/HomeCarePrintQueuePage';
 import { AppSwitcherModal } from '../portal/AppSwitcherModal';
 
 export const CareOrbitHomeCareApp: React.FC = () => {
@@ -246,6 +247,8 @@ export const CareOrbitHomeCareApp: React.FC = () => {
             <HomeCareMissedVisitsListPage />
           ) : homeCareTab === 'list-treatments' || homeCareTab === 'admin-list-treatments' ? (
             <HomeCareTreatmentListPage onNavigate={handleSelectTab} />
+          ) : homeCareTab === 'print-queue' ? (
+            <HomeCarePrintQueuePage onCancel={() => setHomeCareTab('dashboard')} />
           ) : (
             <HomeHealthComingSoon
               page={homeCareTab}
