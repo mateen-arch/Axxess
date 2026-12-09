@@ -11,6 +11,7 @@ import { HomeCareSidebar } from '../homecare/HomeCareSidebar';
 import { HOME_CARE_PAGE_TITLES } from '../homecare/homeCareNavigation';
 import { HomeHealthComingSoon } from '../homehealth/HomeHealthComingSoon';
 import { AlertCenterView } from '../homecare/AlertCenterView';
+import { HomeCareEditProfilePage } from '../homecare/HomeCareEditProfilePage';
 import { AppSwitcherModal } from '../portal/AppSwitcherModal';
 
 export const CareOrbitHomeCareApp: React.FC = () => {
@@ -114,6 +115,8 @@ export const CareOrbitHomeCareApp: React.FC = () => {
         <main className="min-h-0 flex-1 overflow-y-auto p-2 sm:p-4 lg:p-6">
           {homeCareTab === 'alert-center' ? (
             <AlertCenterView />
+          ) : homeCareTab === 'edit-profile' ? (
+            <HomeCareEditProfilePage onClose={() => setHomeCareTab('dashboard')} />
           ) : (
             <HomeHealthComingSoon
               page={homeCareTab}
