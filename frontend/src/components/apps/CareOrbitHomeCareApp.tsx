@@ -53,6 +53,7 @@ import { HomeCarePendingAdmissionsPage } from '../homecare/HomeCarePendingAdmiss
 import { HomeCareNonAdmittedClientsPage } from '../homecare/HomeCareNonAdmittedClientsPage';
 import { HomeCareHospitalizationLogsPage } from '../homecare/HomeCareHospitalizationLogsPage';
 import { HomeCareDeletedClientsPage } from '../homecare/HomeCareDeletedClientsPage';
+import { HomeCareScheduleCenterPage } from '../homecare/HomeCareScheduleCenterPage';
 import { AppSwitcherModal } from '../portal/AppSwitcherModal';
 
 export const CareOrbitHomeCareApp: React.FC = () => {
@@ -264,6 +265,8 @@ export const CareOrbitHomeCareApp: React.FC = () => {
             <HomeCareHospitalizationLogsPage />
           ) : homeCareTab === 'deleted-clients' ? (
             <HomeCareDeletedClientsPage />
+          ) : homeCareTab === 'schedule-center' ? (
+            <HomeCareScheduleCenterPage onNavigate={handleSelectTab} />
           ) : (
             <HomeHealthComingSoon
               page={homeCareTab}
