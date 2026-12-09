@@ -57,6 +57,7 @@ import { HomeCareScheduleCenterPage } from '../homecare/HomeCareScheduleCenterPa
 import { HomeCareScheduleSummaryPage } from '../homecare/HomeCareScheduleSummaryPage';
 import { HomeCareUnassignedShiftsPage } from '../homecare/HomeCareUnassignedShiftsPage';
 import { HomeCareCopyWeekPage } from '../homecare/HomeCareCopyWeekPage';
+import { HomeCarePendingRNCoSignaturePage } from '../homecare/HomeCarePendingRNCoSignaturePage';
 import { AppSwitcherModal } from '../portal/AppSwitcherModal';
 
 export const CareOrbitHomeCareApp: React.FC = () => {
@@ -202,8 +203,10 @@ export const CareOrbitHomeCareApp: React.FC = () => {
             <HomeCareFaceToFacePage onCancel={() => setHomeCareTab('dashboard')} onNavigate={handleSelectTab} />
           ) : homeCareTab === 'create-treatment' || homeCareTab === 'admin-new-treatment' ? (
             <HomeCareNewTreatmentPage onExit={() => setHomeCareTab('dashboard')} />
-          ) : homeCareTab === 'orders-pending-co-signature' || homeCareTab === 'schedule-pending-co-signature' ? (
+          ) : homeCareTab === 'orders-pending-co-signature' ? (
             <HomeCareOrdersPendingCoSignaturePage onNavigate={handleSelectTab} />
+          ) : homeCareTab === 'schedule-pending-co-signature' ? (
+            <HomeCarePendingRNCoSignaturePage />
           ) : homeCareTab === 'orders-pending-physician-signature' ? (
             <HomeCareOrdersPendingPhysicianSignaturePage onNavigate={handleSelectTab} />
           ) : homeCareTab === 'create-incident-log' ? (
@@ -214,8 +217,10 @@ export const CareOrbitHomeCareApp: React.FC = () => {
             <HomeCareFaceToFacePage onCancel={() => setHomeCareTab('dashboard')} onNavigate={handleSelectTab} />
           ) : homeCareTab === 'create-treatment' || homeCareTab === 'admin-new-treatment' ? (
             <HomeCareNewTreatmentPage onExit={() => setHomeCareTab('dashboard')} />
-          ) : homeCareTab === 'orders-pending-co-signature' || homeCareTab === 'schedule-pending-co-signature' ? (
+          ) : homeCareTab === 'orders-pending-co-signature' ? (
             <HomeCareOrdersPendingCoSignaturePage onNavigate={handleSelectTab} />
+          ) : homeCareTab === 'schedule-pending-co-signature' ? (
+            <HomeCarePendingRNCoSignaturePage />
           ) : homeCareTab === 'orders-pending-physician-signature' ? (
             <HomeCareOrdersPendingPhysicianSignaturePage onNavigate={handleSelectTab} />
           ) : homeCareTab === 'orders-to-be-sent' ? (
