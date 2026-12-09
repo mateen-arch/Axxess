@@ -17,6 +17,7 @@ import { HomeCareQACenterView } from '../homecare/HomeCareQACenterView';
 import { HomeCareMyScheduleView } from '../homecare/HomeCareMyScheduleView';
 import { HomeCareDashboard } from '../homecare/HomeCareDashboard';
 import { HomeCareMyMessagesView } from '../homecare/HomeCareMyMessagesView';
+import { HomeCareNewClientPage } from '../homecare/HomeCareNewClientPage';
 import { AppSwitcherModal } from '../portal/AppSwitcherModal';
 
 export const CareOrbitHomeCareApp: React.FC = () => {
@@ -132,6 +133,8 @@ export const CareOrbitHomeCareApp: React.FC = () => {
             <HomeCareMyScheduleView />
           ) : homeCareTab === 'my-messages' ? (
             <HomeCareMyMessagesView onClose={() => setHomeCareTab('dashboard')} />
+          ) : homeCareTab === 'create-non-medical-client' || homeCareTab === 'admin-new-non-medical-client' ? (
+            <HomeCareNewClientPage clientType="non-medical" onCancel={() => setHomeCareTab('dashboard')} />
           ) : (
             <HomeHealthComingSoon
               page={homeCareTab}
