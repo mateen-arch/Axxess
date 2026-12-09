@@ -10,6 +10,7 @@ import { useHealthcare } from '../../context/HealthcareContext';
 import { HomeCareSidebar } from '../homecare/HomeCareSidebar';
 import { HOME_CARE_PAGE_TITLES } from '../homecare/homeCareNavigation';
 import { HomeHealthComingSoon } from '../homehealth/HomeHealthComingSoon';
+import { AlertCenterView } from '../homecare/AlertCenterView';
 import { AppSwitcherModal } from '../portal/AppSwitcherModal';
 
 export const CareOrbitHomeCareApp: React.FC = () => {
@@ -109,13 +110,17 @@ export const CareOrbitHomeCareApp: React.FC = () => {
           </div>
         </header>
 
-        {/* Dynamic Content Body: Every Home Care page renders Coming Soon */}
+        {/* Dynamic Content Body */}
         <main className="min-h-0 flex-1 overflow-y-auto p-2 sm:p-4 lg:p-6">
-          <HomeHealthComingSoon
-            page={homeCareTab}
-            title={pageTitle}
-            onBack={() => setHomeCareTab('dashboard')}
-          />
+          {homeCareTab === 'alert-center' ? (
+            <AlertCenterView />
+          ) : (
+            <HomeHealthComingSoon
+              page={homeCareTab}
+              title={pageTitle}
+              onBack={() => setHomeCareTab('dashboard')}
+            />
+          )}
         </main>
       </div>
 
