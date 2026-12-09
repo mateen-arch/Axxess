@@ -149,19 +149,24 @@ export const HomeCareDashboard: React.FC<HomeCareDashboardProps> = ({ onNavigate
               <p className="py-6 text-center text-xs text-slate-400">No messages in inbox.</p>
             ) : (
               messages.slice(0, 4).map((msg) => (
-                <div key={msg.id} className="py-2.5 flex items-start justify-between gap-3">
+                <button
+                  key={msg.id}
+                  type="button"
+                  onClick={() => onNavigate('my-messages')}
+                  className="w-full text-left py-2.5 px-2 -mx-2 rounded-xl flex items-start justify-between gap-3 hover:bg-slate-50 dark:hover:bg-charcoal-800 transition-colors cursor-pointer"
+                >
                   <div className="min-w-0">
-                    <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                    <div className="text-xs font-bold text-slate-900 dark:text-white truncate hover:text-rose-600">
                       {msg.subject}
                     </div>
                     <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                      {msg.senderName} • {msg.snippet || msg.body}
+                      {msg.senderName} • {(msg.snippet || msg.body || '').replace(/<[^>]*>/g, '')}
                     </div>
                   </div>
                   <span className="shrink-0 text-[10px] font-semibold text-slate-400">
                     {msg.date}
                   </span>
-                </div>
+                </button>
               ))
             )}
           </div>
@@ -189,9 +194,14 @@ export const HomeCareDashboard: React.FC<HomeCareDashboardProps> = ({ onNavigate
               <p className="py-6 text-center text-xs text-slate-400">No scheduled tasks found.</p>
             ) : (
               scheduledVisits.slice(0, 4).map((v) => (
-                <div key={v.id} className="py-2.5 flex items-center justify-between gap-3">
+                <button
+                  key={v.id}
+                  type="button"
+                  onClick={() => onNavigate('my-schedule')}
+                  className="w-full text-left py-2.5 px-2 -mx-2 rounded-xl flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-charcoal-800 transition-colors cursor-pointer"
+                >
                   <div className="min-w-0">
-                    <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                    <div className="text-xs font-bold text-slate-900 dark:text-white truncate hover:text-rose-600">
                       {v.patientName || 'Client'}
                     </div>
                     <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
@@ -201,7 +211,7 @@ export const HomeCareDashboard: React.FC<HomeCareDashboardProps> = ({ onNavigate
                   <span className="shrink-0 rounded-full bg-sky-50 px-2.5 py-0.5 text-[10px] font-bold text-sky-700 dark:bg-sky-950/40 dark:text-sky-300">
                     {String(v.scheduledDate || '').slice(0, 10)}
                   </span>
-                </div>
+                </button>
               ))
             )}
           </div>
