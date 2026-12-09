@@ -15,6 +15,7 @@ import { HomeCareEditProfilePage } from '../homecare/HomeCareEditProfilePage';
 import { HomeCareResetSignaturePage } from '../homecare/HomeCareResetSignaturePage';
 import { HomeCareQACenterView } from '../homecare/HomeCareQACenterView';
 import { HomeCareMyScheduleView } from '../homecare/HomeCareMyScheduleView';
+import { HomeCareDashboard } from '../homecare/HomeCareDashboard';
 import { AppSwitcherModal } from '../portal/AppSwitcherModal';
 
 export const CareOrbitHomeCareApp: React.FC = () => {
@@ -116,7 +117,9 @@ export const CareOrbitHomeCareApp: React.FC = () => {
 
         {/* Dynamic Content Body */}
         <main className="min-h-0 flex-1 overflow-y-auto p-2 sm:p-4 lg:p-6">
-          {homeCareTab === 'alert-center' ? (
+          {homeCareTab === 'dashboard' ? (
+            <HomeCareDashboard onNavigate={handleSelectTab} />
+          ) : homeCareTab === 'alert-center' ? (
             <AlertCenterView />
           ) : homeCareTab === 'edit-profile' ? (
             <HomeCareEditProfilePage onClose={() => setHomeCareTab('dashboard')} />
