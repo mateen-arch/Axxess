@@ -11,15 +11,12 @@ import {
   ChevronRight,
   ChevronsRight,
   Printer,
-  Minus,
-  Square,
-  Maximize2,
-  X,
   Send,
   Inbox,
   SendHorizontal,
   HeartPulse,
   ExternalLink,
+  X,
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
 import { api } from '../../services/api';
@@ -59,10 +56,6 @@ export const HomeCareMyMessagesView: React.FC<HomeCareMyMessagesViewProps> = ({ 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [activeMessageId, setActiveMessageId] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
-
-  // Window controls
-  const [isMinimized, setIsMinimized] = useState(false);
-  const [isMaximized, setIsMaximized] = useState(false);
 
   // Compose modal
   const [showCompose, setShowCompose] = useState(false);
@@ -247,13 +240,7 @@ export const HomeCareMyMessagesView: React.FC<HomeCareMyMessagesViewProps> = ({ 
   const agencyName = organization?.name || 'Standards Home Care';
 
   return (
-    <div
-      className={`${
-        isMaximized
-          ? 'fixed inset-4 z-50'
-          : 'w-full'
-      } flex flex-col bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-lg overflow-hidden transition-all duration-200`}
-    >
+    <div className="w-full flex flex-col bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
       {/* Toast */}
       {toast && (
         <div className="fixed bottom-6 right-6 z-[60] bg-slate-900 text-white text-xs font-medium px-4 py-2.5 rounded-xl shadow-lg">
@@ -261,52 +248,23 @@ export const HomeCareMyMessagesView: React.FC<HomeCareMyMessagesViewProps> = ({ 
         </div>
       )}
 
-      {/* 1. WINDOW FRAME */}
-      <div className="flex items-center justify-between px-4 py-3 bg-gradient-to-r from-slate-900 to-slate-800 text-white select-none">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-7 h-7 rounded-lg bg-rose-500/20 border border-rose-400/30 flex items-center justify-center shrink-0">
-            <Mail className="w-4 h-4 text-rose-400" />
+      {/* Page Header */}
+      <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-9 h-9 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 flex items-center justify-center shrink-0">
+            <Mail className="w-4 h-4 text-rose-600" />
           </div>
-          <span className="text-sm font-semibold truncate">
-            {userName}&apos;s Messages <span className="text-slate-400 font-normal mx-1">|</span>{' '}
-            <span className="text-rose-300 font-medium">{agencyName}</span>
-          </span>
-        </div>
-
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => setIsMinimized((prev) => !prev)}
-            title="Minimize"
-            className="p-1.5 rounded-lg hover:bg-white/10 text-slate-300 hover:text-white transition-colors"
-          >
-            <Minus className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setIsMinimized(false);
-              setIsMaximized((prev) => !prev);
-            }}
-            title={isMaximized ? 'Restore' : 'Maximize'}
-            className="p-1.5 rounded-lg hover:bg-white/10 text-slate-300 hover:text-white transition-colors"
-          >
-            {isMaximized ? <Square className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
-          </button>
-          <button
-            type="button"
-            onClick={() => (onClose ? onClose() : setIsMinimized(true))}
-            title="Close"
-            className="p-1.5 rounded-lg hover:bg-rose-500/80 text-slate-300 hover:text-white transition-colors"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="min-w-0">
+            <h1 className="text-base font-bold text-slate-900 dark:text-white truncate">
+              {userName}&apos;s Messages
+            </h1>
+            <p className="text-xs text-slate-500 truncate">{agencyName}</p>
+          </div>
         </div>
       </div>
 
-      {/* Window Body */}
-      {!isMinimized && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 min-h-[620px] flex-1 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 dark:divide-slate-800">
+      {/* Main Content */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 min-h-[620px] flex-1 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 dark:divide-slate-800">
           {/* 2. MESSAGE LIST PANE */}
           <div className="lg:col-span-5 xl:col-span-4 flex flex-col bg-slate-50/50 dark:bg-slate-900/60">
             {/* a. Actions + b. Folder & Search */}
@@ -716,7 +674,6 @@ export const HomeCareMyMessagesView: React.FC<HomeCareMyMessagesViewProps> = ({ 
             )}
           </div>
         </div>
-      )}
 
       {/* New Message Modal */}
       {showCompose && (
