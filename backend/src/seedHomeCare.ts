@@ -180,6 +180,53 @@ async function seedHomeCare() {
       }
     }
 
+    // 8. Seed Pending, Non-Admitted, and Deleted Clients
+    const statusClients = [
+      { mrn: 'HC-2004', first_name: 'Martha', last_name: 'Gomez', dob: '1944-08-12', gender: 'Female', phone: '(214) 555-0184', status: 'active', branch: 'Standard Home Care' },
+      { mrn: 'HC-2005', first_name: 'Walter', last_name: 'Bishop', dob: '1938-01-25', gender: 'Male', phone: '(214) 555-0185', status: 'active', branch: 'Standard Home Care' },
+      { mrn: 'HC-2006', first_name: 'Doris', last_name: 'Vance', dob: '1947-10-04', gender: 'Female', phone: '(214) 555-0186', status: 'active', branch: 'Standard Home Care' },
+    ];
+    for (const c of statusClients) {
+      const exists = await client.query(`SELECT id FROM patients WHERE mrn = $1 AND organization_id = $2 LIMIT 1`, [c.mrn, orgId]);
+      if (exists.rows.length === 0) {
+        await client.query(
+          `INSERT INTO patients (id, organization_id, mrn, first_name, last_name, dob, gender, phone, status, branch, created_at)
+           VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, NOW())`,
+          [orgId, c.mrn, c.first_name, c.last_name, c.dob, c.gender, c.phone, c.status, c.branch]
+        );
+      }
+    }
+
+    // 9. Seed Orders
+    if (activePat && (await tableExists('orders'))) {
+      const ordCount = await client.query(`SELECT COUNT(*)::int AS cnt FROM orders WHERE organization_id = $1`, [orgId]);
+      if (ordCount.rows[0].cnt === 0) {
+        const patName = `${activePat.last_name}, ${activePat.first_name}`;
+        await client.query(
+          `INSERT INTO orders (id, organization_id, patient_id, patient_name, order_type, summary_title, order_content, status, date, created_at)
+           VALUES
+           (gen_random_uuid(), $1, $2, $3, 'Physician Order', 'Personal Care Aide 3x/wk', 'Provide personal care and ADL assistance 3 times weekly for 60 days.', 'Pending Co-Signature', $4, NOW()),
+           (gen_random_uuid(), $1, $2, $3, 'Physician Order', 'Home Health Aide Evaluation', 'Evaluate home safety and mobility needs.', 'To Be Sent', $4, NOW()),
+           (gen_random_uuid(), $1, $2, $3, 'Physician Order', 'Skilled Nursing Assessment', 'Vital signs monitoring and medication reconciliation.', 'Pending Physician Signature', $4, NOW())`,
+          [orgId, activePat.id, patName, today]
+        );
+      }
+    }
+
+    // 10. Seed Communication Notes
+    if (activePat && (await tableExists('communication_notes'))) {
+      const noteCount = await client.query(`SELECT COUNT(*)::int AS cnt FROM communication_notes WHERE organization_id = $1`, [orgId]);
+      if (noteCount.rows[0].cnt === 0) {
+        const patName = `${activePat.last_name}, ${activePat.first_name}`;
+        await client.query(
+          `INSERT INTO communication_notes (id, organization_id, patient_id, patient_name, subject, content, status, date, created_at)
+           VALUES
+           (gen_random_uuid(), $1, $2, $3, 'Caregiver Schedule Update', 'Confirmed Tuesday/Thursday morning visit times with family.', 'Completed', $4, NOW())`,
+          [orgId, activePat.id, patName, today]
+        );
+      }
+    }
+
     console.log('CareOrbit Home Care seed completed successfully!');
   } catch (err) {
     console.error('Seed error:', err);
