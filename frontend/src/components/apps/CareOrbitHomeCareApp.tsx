@@ -32,6 +32,7 @@ import { HomeCareClientInfectionLogPage } from '../homecare/HomeCareClientInfect
 import { HomeCareFaceToFacePage } from '../homecare/HomeCareFaceToFacePage';
 import { HomeCareNewTreatmentPage } from '../homecare/HomeCareNewTreatmentPage';
 import { HomeCareOrdersPendingCoSignaturePage } from '../homecare/HomeCareOrdersPendingCoSignaturePage';
+import { HomeCareOrdersPendingPhysicianSignaturePage } from '../homecare/HomeCareOrdersPendingPhysicianSignaturePage';
 import { AppSwitcherModal } from '../portal/AppSwitcherModal';
 
 export const CareOrbitHomeCareApp: React.FC = () => {
@@ -179,6 +180,8 @@ export const CareOrbitHomeCareApp: React.FC = () => {
             <HomeCareNewTreatmentPage onExit={() => setHomeCareTab('dashboard')} />
           ) : homeCareTab === 'orders-pending-co-signature' || homeCareTab === 'schedule-pending-co-signature' ? (
             <HomeCareOrdersPendingCoSignaturePage onNavigate={handleSelectTab} />
+          ) : homeCareTab === 'orders-pending-physician-signature' ? (
+            <HomeCareOrdersPendingPhysicianSignaturePage onNavigate={handleSelectTab} />
           ) : (
             <HomeHealthComingSoon
               page={homeCareTab}
