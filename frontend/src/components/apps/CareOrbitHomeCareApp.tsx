@@ -56,6 +56,7 @@ import { HomeCareDeletedClientsPage } from '../homecare/HomeCareDeletedClientsPa
 import { HomeCareScheduleCenterPage } from '../homecare/HomeCareScheduleCenterPage';
 import { HomeCareScheduleSummaryPage } from '../homecare/HomeCareScheduleSummaryPage';
 import { HomeCareUnassignedShiftsPage } from '../homecare/HomeCareUnassignedShiftsPage';
+import { HomeCareCopyWeekPage } from '../homecare/HomeCareCopyWeekPage';
 import { AppSwitcherModal } from '../portal/AppSwitcherModal';
 
 export const CareOrbitHomeCareApp: React.FC = () => {
@@ -273,6 +274,8 @@ export const CareOrbitHomeCareApp: React.FC = () => {
             <HomeCareScheduleSummaryPage onNavigate={handleSelectTab} />
           ) : homeCareTab === 'unassigned-shifts' ? (
             <HomeCareUnassignedShiftsPage />
+          ) : homeCareTab === 'copy-week' ? (
+            <HomeCareCopyWeekPage onClose={() => setHomeCareTab('dashboard')} />
           ) : (
             <HomeHealthComingSoon
               page={homeCareTab}
