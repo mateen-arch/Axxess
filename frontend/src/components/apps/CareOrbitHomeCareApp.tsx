@@ -33,6 +33,7 @@ import { HomeCareFaceToFacePage } from '../homecare/HomeCareFaceToFacePage';
 import { HomeCareNewTreatmentPage } from '../homecare/HomeCareNewTreatmentPage';
 import { HomeCareOrdersPendingCoSignaturePage } from '../homecare/HomeCareOrdersPendingCoSignaturePage';
 import { HomeCareOrdersPendingPhysicianSignaturePage } from '../homecare/HomeCareOrdersPendingPhysicianSignaturePage';
+import { HomeCareOrdersToBeSentPage } from '../homecare/HomeCareOrdersToBeSentPage';
 import { AppSwitcherModal } from '../portal/AppSwitcherModal';
 
 export const CareOrbitHomeCareApp: React.FC = () => {
@@ -182,6 +183,20 @@ export const CareOrbitHomeCareApp: React.FC = () => {
             <HomeCareOrdersPendingCoSignaturePage onNavigate={handleSelectTab} />
           ) : homeCareTab === 'orders-pending-physician-signature' ? (
             <HomeCareOrdersPendingPhysicianSignaturePage onNavigate={handleSelectTab} />
+          ) : homeCareTab === 'create-incident-log' ? (
+            <HomeCareIncidentLogPage onExit={() => setHomeCareTab('dashboard')} onNavigate={handleSelectTab} />
+          ) : homeCareTab === 'create-client-infection-log' ? (
+            <HomeCareClientInfectionLogPage onExit={() => setHomeCareTab('dashboard')} onNavigate={handleSelectTab} />
+          ) : homeCareTab === 'create-face-to-face-encounter' || homeCareTab === 'admin-new-face-to-face' ? (
+            <HomeCareFaceToFacePage onCancel={() => setHomeCareTab('dashboard')} onNavigate={handleSelectTab} />
+          ) : homeCareTab === 'create-treatment' || homeCareTab === 'admin-new-treatment' ? (
+            <HomeCareNewTreatmentPage onExit={() => setHomeCareTab('dashboard')} />
+          ) : homeCareTab === 'orders-pending-co-signature' || homeCareTab === 'schedule-pending-co-signature' ? (
+            <HomeCareOrdersPendingCoSignaturePage onNavigate={handleSelectTab} />
+          ) : homeCareTab === 'orders-pending-physician-signature' ? (
+            <HomeCareOrdersPendingPhysicianSignaturePage onNavigate={handleSelectTab} />
+          ) : homeCareTab === 'orders-to-be-sent' ? (
+            <HomeCareOrdersToBeSentPage onNavigate={handleSelectTab} />
           ) : (
             <HomeHealthComingSoon
               page={homeCareTab}
