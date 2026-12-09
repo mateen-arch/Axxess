@@ -62,6 +62,7 @@ import { HomeCareNewServicePlanListPage } from '../homecare/HomeCareNewServicePl
 import { HomeCareServicePlanListPage } from '../homecare/HomeCareServicePlanListPage';
 import { HomeCareReportCenterPage } from '../homecare/HomeCareReportCenterPage';
 import { HomeCareCompletedReportsPage } from '../homecare/HomeCareCompletedReportsPage';
+import { HomeCareEvvExceptionCenterPage } from '../homecare/HomeCareEvvExceptionCenterPage';
 import { AppSwitcherModal } from '../portal/AppSwitcherModal';
 
 export const CareOrbitHomeCareApp: React.FC = () => {
@@ -219,6 +220,8 @@ export const CareOrbitHomeCareApp: React.FC = () => {
             <HomeCareReportCenterPage />
           ) : homeCareTab === 'completed-reports' ? (
             <HomeCareCompletedReportsPage />
+          ) : homeCareTab === 'evv-exception-center' ? (
+            <HomeCareEvvExceptionCenterPage />
           ) : homeCareTab === 'orders-pending-physician-signature' ? (
             <HomeCareOrdersPendingPhysicianSignaturePage onNavigate={handleSelectTab} />
           ) : homeCareTab === 'create-incident-log' ? (
@@ -241,6 +244,8 @@ export const CareOrbitHomeCareApp: React.FC = () => {
             <HomeCareReportCenterPage />
           ) : homeCareTab === 'completed-reports' ? (
             <HomeCareCompletedReportsPage />
+          ) : homeCareTab === 'evv-exception-center' ? (
+            <HomeCareEvvExceptionCenterPage />
           ) : homeCareTab === 'orders-pending-physician-signature' ? (
             <HomeCareOrdersPendingPhysicianSignaturePage onNavigate={handleSelectTab} />
           ) : homeCareTab === 'orders-to-be-sent' ? (
