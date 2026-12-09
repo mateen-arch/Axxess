@@ -43,6 +43,7 @@ import { HomeCareInquiryListPage } from '../homecare/HomeCareInquiryListPage';
 import { HomeCareTemplateListPage } from '../homecare/HomeCareTemplateListPage';
 import { HomeCarePhysicianListPage } from '../homecare/HomeCarePhysicianListPage';
 import { HomeCareIncidentLogsListPage } from '../homecare/HomeCareIncidentLogsListPage';
+import { HomeCareClientInfectionLogsListPage } from '../homecare/HomeCareClientInfectionLogsListPage';
 import { AppSwitcherModal } from '../portal/AppSwitcherModal';
 
 export const CareOrbitHomeCareApp: React.FC = () => {
@@ -224,6 +225,14 @@ export const CareOrbitHomeCareApp: React.FC = () => {
             <HomeCarePhysicianListPage onNavigate={handleSelectTab} />
           ) : homeCareTab === 'list-incident-logs' ? (
             <HomeCareIncidentLogsListPage onNavigate={handleSelectTab} />
+          ) : homeCareTab === 'list-templates' || homeCareTab === 'admin-list-templates' || homeCareTab === 'admin-new-template' ? (
+            <HomeCareTemplateListPage />
+          ) : homeCareTab === 'list-physicians' || homeCareTab === 'admin-list-physicians' ? (
+            <HomeCarePhysicianListPage onNavigate={handleSelectTab} />
+          ) : homeCareTab === 'list-incident-logs' ? (
+            <HomeCareIncidentLogsListPage onNavigate={handleSelectTab} />
+          ) : homeCareTab === 'list-client-infection-logs' ? (
+            <HomeCareClientInfectionLogsListPage onNavigate={handleSelectTab} />
           ) : (
             <HomeHealthComingSoon
               page={homeCareTab}
