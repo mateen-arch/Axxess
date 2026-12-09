@@ -36,6 +36,7 @@ import { HomeCareOrdersPendingPhysicianSignaturePage } from '../homecare/HomeCar
 import { HomeCareOrdersToBeSentPage } from '../homecare/HomeCareOrdersToBeSentPage';
 import { HomeCareOrdersHistoryPage } from '../homecare/HomeCareOrdersHistoryPage';
 import { HomeCareOasisReadyForExportPage } from '../homecare/HomeCareOasisReadyForExportPage';
+import { HomeCareExportedOasisPage } from '../homecare/HomeCareExportedOasisPage';
 import { AppSwitcherModal } from '../portal/AppSwitcherModal';
 
 export const CareOrbitHomeCareApp: React.FC = () => {
@@ -203,6 +204,8 @@ export const CareOrbitHomeCareApp: React.FC = () => {
             <HomeCareOrdersHistoryPage onNavigate={handleSelectTab} />
           ) : homeCareTab === 'oasis-ready-for-export' ? (
             <HomeCareOasisReadyForExportPage />
+          ) : homeCareTab === 'exported-oasis' ? (
+            <HomeCareExportedOasisPage />
           ) : (
             <HomeHealthComingSoon
               page={homeCareTab}
