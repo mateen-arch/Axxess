@@ -61,6 +61,7 @@ import { HomeCarePendingRNCoSignaturePage } from '../homecare/HomeCarePendingRNC
 import { HomeCareNewServicePlanListPage } from '../homecare/HomeCareNewServicePlanListPage';
 import { HomeCareServicePlanListPage } from '../homecare/HomeCareServicePlanListPage';
 import { HomeCareReportCenterPage } from '../homecare/HomeCareReportCenterPage';
+import { HomeCareCompletedReportsPage } from '../homecare/HomeCareCompletedReportsPage';
 import { AppSwitcherModal } from '../portal/AppSwitcherModal';
 
 export const CareOrbitHomeCareApp: React.FC = () => {
@@ -216,6 +217,8 @@ export const CareOrbitHomeCareApp: React.FC = () => {
             <HomeCareServicePlanListPage onNavigate={handleSelectTab} onClose={() => setHomeCareTab('dashboard')} />
           ) : homeCareTab === 'report-center' ? (
             <HomeCareReportCenterPage />
+          ) : homeCareTab === 'completed-reports' ? (
+            <HomeCareCompletedReportsPage />
           ) : homeCareTab === 'orders-pending-physician-signature' ? (
             <HomeCareOrdersPendingPhysicianSignaturePage onNavigate={handleSelectTab} />
           ) : homeCareTab === 'create-incident-log' ? (
@@ -236,6 +239,8 @@ export const CareOrbitHomeCareApp: React.FC = () => {
             <HomeCareServicePlanListPage onNavigate={handleSelectTab} onClose={() => setHomeCareTab('dashboard')} />
           ) : homeCareTab === 'report-center' ? (
             <HomeCareReportCenterPage />
+          ) : homeCareTab === 'completed-reports' ? (
+            <HomeCareCompletedReportsPage />
           ) : homeCareTab === 'orders-pending-physician-signature' ? (
             <HomeCareOrdersPendingPhysicianSignaturePage onNavigate={handleSelectTab} />
           ) : homeCareTab === 'orders-to-be-sent' ? (
