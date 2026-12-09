@@ -13,6 +13,7 @@ import { HomeHealthComingSoon } from '../homehealth/HomeHealthComingSoon';
 import { AlertCenterView } from '../homecare/AlertCenterView';
 import { HomeCareEditProfilePage } from '../homecare/HomeCareEditProfilePage';
 import { HomeCareResetSignaturePage } from '../homecare/HomeCareResetSignaturePage';
+import { HomeCareQACenterView } from '../homecare/HomeCareQACenterView';
 import { AppSwitcherModal } from '../portal/AppSwitcherModal';
 
 export const CareOrbitHomeCareApp: React.FC = () => {
@@ -120,6 +121,8 @@ export const CareOrbitHomeCareApp: React.FC = () => {
             <HomeCareEditProfilePage onClose={() => setHomeCareTab('dashboard')} />
           ) : homeCareTab === 'reset-signature' ? (
             <HomeCareResetSignaturePage onCancel={() => setHomeCareTab('dashboard')} />
+          ) : homeCareTab === 'qa-center' ? (
+            <HomeCareQACenterView />
           ) : (
             <HomeHealthComingSoon
               page={homeCareTab}
