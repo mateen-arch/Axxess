@@ -16,6 +16,7 @@ import { HomeCareResetSignaturePage } from '../homecare/HomeCareResetSignaturePa
 import { HomeCareQACenterView } from '../homecare/HomeCareQACenterView';
 import { HomeCareMyScheduleView } from '../homecare/HomeCareMyScheduleView';
 import { HomeCareDashboard } from '../homecare/HomeCareDashboard';
+import { HomeCareMyMessagesView } from '../homecare/HomeCareMyMessagesView';
 import { AppSwitcherModal } from '../portal/AppSwitcherModal';
 
 export const CareOrbitHomeCareApp: React.FC = () => {
@@ -129,6 +130,8 @@ export const CareOrbitHomeCareApp: React.FC = () => {
             <HomeCareQACenterView />
           ) : homeCareTab === 'my-schedule' || homeCareTab === 'schedule-my-schedule' ? (
             <HomeCareMyScheduleView />
+          ) : homeCareTab === 'my-messages' ? (
+            <HomeCareMyMessagesView onClose={() => setHomeCareTab('dashboard')} />
           ) : (
             <HomeHealthComingSoon
               page={homeCareTab}
