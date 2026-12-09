@@ -40,6 +40,7 @@ import { HomeCareExportedOasisPage } from '../homecare/HomeCareExportedOasisPage
 import { HomeCareListClientsPage } from '../homecare/HomeCareListClientsPage';
 import { HomeCareReferralListPage } from '../homecare/HomeCareReferralListPage';
 import { HomeCareInquiryListPage } from '../homecare/HomeCareInquiryListPage';
+import { HomeCareTemplateListPage } from '../homecare/HomeCareTemplateListPage';
 import { AppSwitcherModal } from '../portal/AppSwitcherModal';
 
 export const CareOrbitHomeCareApp: React.FC = () => {
@@ -215,6 +216,8 @@ export const CareOrbitHomeCareApp: React.FC = () => {
             <HomeCareReferralListPage onNavigate={handleSelectTab} />
           ) : homeCareTab === 'list-inquiry' || homeCareTab === 'clients-inquiry' || homeCareTab === 'admin-list-inquiry' ? (
             <HomeCareInquiryListPage onNavigate={handleSelectTab} />
+          ) : homeCareTab === 'list-templates' || homeCareTab === 'admin-list-templates' || homeCareTab === 'admin-new-template' ? (
+            <HomeCareTemplateListPage />
           ) : (
             <HomeHealthComingSoon
               page={homeCareTab}
