@@ -240,7 +240,7 @@ export const HomeCareMyMessagesView: React.FC<HomeCareMyMessagesViewProps> = ({ 
   const agencyName = organization?.name || 'Standards Home Care';
 
   return (
-    <div className="w-full flex flex-col bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+    <div className="space-y-5">
       {/* Toast */}
       {toast && (
         <div className="fixed bottom-6 right-6 z-[60] bg-slate-900 text-white text-xs font-medium px-4 py-2.5 rounded-xl shadow-lg">
@@ -248,23 +248,25 @@ export const HomeCareMyMessagesView: React.FC<HomeCareMyMessagesViewProps> = ({ 
         </div>
       )}
 
-      {/* Page Header */}
-      <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+      {/* Page Header matching Alert Center */}
+      <div className="flex flex-col gap-4 rounded-2xl border border-pearl-200/90 bg-white p-5 shadow-xs sm:flex-row sm:items-center sm:justify-between dark:border-charcoal-700 dark:bg-charcoal-850">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-9 h-9 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 flex items-center justify-center shrink-0">
-            <Mail className="w-4 h-4 text-rose-600" />
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400 shrink-0">
+            <Mail size={20} />
           </div>
           <div className="min-w-0">
-            <h1 className="text-base font-bold text-slate-900 dark:text-white truncate">
+            <h1 className="text-lg font-black text-slate-950 dark:text-white truncate">
               {userName}&apos;s Messages
             </h1>
-            <p className="text-xs text-slate-500 truncate">{agencyName}</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+              {agencyName} • Secure internal &amp; care-team messaging
+            </p>
           </div>
         </div>
       </div>
 
       {/* Main Content */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 min-h-[620px] flex-1 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 dark:divide-slate-800">
+      <div className="grid grid-cols-1 lg:grid-cols-12 min-h-[620px] rounded-2xl border border-pearl-200/90 bg-white shadow-xs overflow-hidden divide-y lg:divide-y-0 lg:divide-x divide-slate-200 dark:border-charcoal-700 dark:bg-charcoal-850 dark:divide-slate-800">
           {/* 2. MESSAGE LIST PANE */}
           <div className="lg:col-span-5 xl:col-span-4 flex flex-col bg-slate-50/50 dark:bg-slate-900/60">
             {/* a. Actions + b. Folder & Search */}
