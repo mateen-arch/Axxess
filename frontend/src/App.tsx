@@ -34,7 +34,10 @@ const MainAppContent: React.FC = () => {
     return <ModulesAuthPage />;
   }
 
-  const allowedApps = authUser.moduleAccess || ['central', 'home_health', 'connect'];
+  const rawAllowed = authUser.moduleAccess || ['central', 'home_health', 'home_care', 'connect'];
+  const allowedApps = rawAllowed.includes('home_care')
+    ? rawAllowed
+    : [...rawAllowed, 'home_care'];
   const effectiveWebsite = currentWebsite === 'hub'
     ? 'hub'
     : allowedApps.includes(currentWebsite) ? currentWebsite : allowedApps[0] || 'central';
