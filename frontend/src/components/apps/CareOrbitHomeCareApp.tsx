@@ -12,6 +12,7 @@ import { HOME_CARE_PAGE_TITLES } from '../homecare/homeCareNavigation';
 import { HomeHealthComingSoon } from '../homehealth/HomeHealthComingSoon';
 import { AlertCenterView } from '../homecare/AlertCenterView';
 import { HomeCareEditProfilePage } from '../homecare/HomeCareEditProfilePage';
+import { HomeCareResetSignaturePage } from '../homecare/HomeCareResetSignaturePage';
 import { AppSwitcherModal } from '../portal/AppSwitcherModal';
 
 export const CareOrbitHomeCareApp: React.FC = () => {
@@ -117,6 +118,8 @@ export const CareOrbitHomeCareApp: React.FC = () => {
             <AlertCenterView />
           ) : homeCareTab === 'edit-profile' ? (
             <HomeCareEditProfilePage onClose={() => setHomeCareTab('dashboard')} />
+          ) : homeCareTab === 'reset-signature' ? (
+            <HomeCareResetSignaturePage onCancel={() => setHomeCareTab('dashboard')} />
           ) : (
             <HomeHealthComingSoon
               page={homeCareTab}
