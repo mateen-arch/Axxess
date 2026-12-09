@@ -172,13 +172,15 @@ interface HealthcareContextType {
   convertInquiryToReferral: (id: string) => Promise<void> | void;
   deleteInquiry: (id: string) => Promise<void> | void;
 
-  // Platform Website Architecture ('hub' | 'central' | 'home_health' | 'connect')
-  currentWebsite: 'hub' | 'central' | 'home_health' | 'connect';
-  setCurrentWebsite: (site: 'hub' | 'central' | 'home_health' | 'connect') => void;
+  // Platform Website Architecture ('hub' | 'central' | 'home_health' | 'home_care' | 'connect')
+  currentWebsite: 'hub' | 'central' | 'home_health' | 'home_care' | 'connect';
+  setCurrentWebsite: (site: 'hub' | 'central' | 'home_health' | 'home_care' | 'connect') => void;
 
-  // Home Health Active Tab
+  // Home Health & Home Care Active Tabs
   homeHealthTab: string;
   setHomeHealthTab: (tab: string) => void;
+  homeCareTab: string;
+  setHomeCareTab: (tab: string) => void;
 
   // Responsive Mobile Navigation Sidebar
   isMobileSidebarOpen: boolean;
@@ -213,11 +215,12 @@ const HealthcareContext = createContext<HealthcareContextType | undefined>(undef
 const initialRoute = typeof window !== 'undefined' ? parseRouteFromUrl() : null;
 
 function parseRouteFromUrl(): {
-  website: 'hub' | 'central' | 'home_health' | 'connect';
+  website: 'hub' | 'central' | 'home_health' | 'home_care' | 'connect';
   centralTab: string;
   intakeSubTab: 'inquiries' | 'referrals' | 'pipeline';
   patientSubTab: 'charts' | 'directory';
   homeHealthTab: string;
+  homeCareTab: string;
   connectModule: 'connect' | 'planner';
   connectRailTab: 'chat' | 'calls';
 } {
@@ -228,6 +231,7 @@ function parseRouteFromUrl(): {
       intakeSubTab: 'inquiries',
       patientSubTab: 'charts',
       homeHealthTab: 'dashboard',
+      homeCareTab: 'dashboard',
       connectModule: 'connect',
       connectRailTab: 'chat',
     };
@@ -241,6 +245,7 @@ function parseRouteFromUrl(): {
       intakeSubTab: 'inquiries',
       patientSubTab: 'charts',
       homeHealthTab: 'dashboard',
+      homeCareTab: 'dashboard',
       connectModule: 'connect',
       connectRailTab: 'chat',
     };
@@ -266,6 +271,7 @@ function parseRouteFromUrl(): {
       intakeSubTab,
       patientSubTab,
       homeHealthTab: 'dashboard',
+      homeCareTab: 'dashboard',
       connectModule: 'connect',
       connectRailTab: 'chat',
     };
@@ -279,6 +285,21 @@ function parseRouteFromUrl(): {
       intakeSubTab: 'inquiries',
       patientSubTab: 'charts',
       homeHealthTab: tab,
+      homeCareTab: 'dashboard',
+      connectModule: 'connect',
+      connectRailTab: 'chat',
+    };
+  }
+
+  if (section === 'home-care' || section === 'home_care') {
+    const tab = parts[1] || 'dashboard';
+    return {
+      website: 'home_care',
+      centralTab: 'dashboard',
+      intakeSubTab: 'inquiries',
+      patientSubTab: 'charts',
+      homeHealthTab: 'dashboard',
+      homeCareTab: tab,
       connectModule: 'connect',
       connectRailTab: 'chat',
     };
@@ -293,6 +314,7 @@ function parseRouteFromUrl(): {
         intakeSubTab: 'inquiries',
         patientSubTab: 'charts',
         homeHealthTab: 'dashboard',
+      homeCareTab: 'dashboard',
         connectModule: 'planner',
         connectRailTab: 'chat',
       };
@@ -304,6 +326,7 @@ function parseRouteFromUrl(): {
         intakeSubTab: 'inquiries',
         patientSubTab: 'charts',
         homeHealthTab: 'dashboard',
+      homeCareTab: 'dashboard',
         connectModule: 'connect',
         connectRailTab: 'calls',
       };
@@ -314,6 +337,7 @@ function parseRouteFromUrl(): {
       intakeSubTab: 'inquiries',
       patientSubTab: 'charts',
       homeHealthTab: 'dashboard',
+      homeCareTab: 'dashboard',
       connectModule: 'connect',
       connectRailTab: 'chat',
     };
@@ -325,6 +349,7 @@ function parseRouteFromUrl(): {
     intakeSubTab: 'inquiries',
     patientSubTab: 'charts',
     homeHealthTab: 'dashboard',
+    homeCareTab: 'dashboard',
     connectModule: 'connect',
     connectRailTab: 'chat',
   };
@@ -644,6 +669,7 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [intakeSubTab, setIntakeSubTab] = useState<'inquiries' | 'referrals' | 'pipeline'>(initialRoute?.intakeSubTab || 'inquiries');
   const [patientSubTab, setPatientSubTab] = useState<'charts' | 'directory'>(initialRoute?.patientSubTab || 'charts');
   const [homeHealthTab, setHomeHealthTab] = useState<string>(initialRoute?.homeHealthTab || 'dashboard');
+  const [homeCareTab, setHomeCareTab] = useState<string>(initialRoute?.homeCareTab || 'dashboard');
   const [chartTasks, setChartTasks] = useState<PatientChartTask[]>([]);
   const [selectedInquiry, setSelectedInquiry] = useState<Inquiry | null>(null);
   const [isInquiryModalOpen, setIsInquiryModalOpen] = useState(false);
@@ -658,8 +684,8 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [huvSfvRecords, setHuvSfvRecords] = useState<HuvSfvRecord[]>([]);
   const [scheduleStats, setScheduleStats] = useState<any>(null);
 
-  // Platform Website Switcher ('hub' | 'central' | 'home_health' | 'connect')
-  const [currentWebsite, setCurrentWebsite] = useState<'hub' | 'central' | 'home_health' | 'connect'>(initialRoute?.website || 'hub');
+  // Platform Website Switcher ('hub' | 'central' | 'home_health' | 'home_care' | 'connect')
+  const [currentWebsite, setCurrentWebsite] = useState<'hub' | 'central' | 'home_health' | 'home_care' | 'connect'>(initialRoute?.website || 'hub');
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
   // CareOrbit Connect & Planner State
@@ -687,6 +713,8 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       }
     } else if (currentWebsite === 'home_health') {
       targetPath = `/home-health/${homeHealthTab || 'dashboard'}`;
+    } else if (currentWebsite === 'home_care') {
+      targetPath = `/home-care/${homeCareTab || 'dashboard'}`;
     } else if (currentWebsite === 'connect') {
       if (connectModule === 'planner') {
         targetPath = '/connect/planner';
@@ -709,6 +737,7 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     intakeSubTab,
     patientSubTab,
     homeHealthTab,
+    homeCareTab,
     connectModule,
     connectRailTab
   ]);
@@ -722,6 +751,7 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       setIntakeSubTab(route.intakeSubTab);
       setPatientSubTab(route.patientSubTab);
       setHomeHealthTab(route.homeHealthTab);
+      setHomeCareTab(route.homeCareTab);
       setConnectModule(route.connectModule);
       setConnectRailTab(route.connectRailTab);
     };
@@ -1305,6 +1335,8 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         setCurrentWebsite,
         homeHealthTab,
         setHomeHealthTab,
+        homeCareTab,
+        setHomeCareTab,
         isMobileSidebarOpen,
         setIsMobileSidebarOpen,
         connectModule,

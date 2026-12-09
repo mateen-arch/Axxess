@@ -3,6 +3,7 @@ import { HealthcareProvider, useHealthcare } from './context/HealthcareContext';
 import { CareOrbitHubLanding } from './components/portal/CareOrbitHubLanding';
 import { CareOrbitCentralApp } from './components/apps/CareOrbitCentralApp';
 import { CareOrbitHomeHealthApp } from './components/apps/CareOrbitHomeHealthApp';
+import { CareOrbitHomeCareApp } from './components/apps/CareOrbitHomeCareApp';
 import { CareOrbitConnectApp } from './components/apps/CareOrbitConnectApp';
 import { CommandPaletteModal } from './components/layout/CommandPaletteModal';
 import { PatientDrawer } from './components/patients/PatientDrawer';
@@ -46,6 +47,8 @@ const MainAppContent: React.FC = () => {
         return <CareOrbitCentralApp />;
       case 'home_health':
         return <CareOrbitHomeHealthApp />;
+      case 'home_care':
+        return <CareOrbitHomeCareApp />;
       case 'connect':
         return <CareOrbitConnectApp />;
       default:

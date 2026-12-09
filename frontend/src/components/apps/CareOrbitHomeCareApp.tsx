@@ -1,0 +1,128 @@
+import React, { useState } from 'react';
+import {
+  LayoutGrid,
+  Menu,
+  Moon,
+  Search,
+  Sun,
+} from 'lucide-react';
+import { useHealthcare } from '../../context/HealthcareContext';
+import { HomeCareSidebar } from '../homecare/HomeCareSidebar';
+import { HOME_CARE_PAGE_TITLES } from '../homecare/homeCareNavigation';
+import { HomeHealthComingSoon } from '../homehealth/HomeHealthComingSoon';
+import { AppSwitcherModal } from '../portal/AppSwitcherModal';
+
+export const CareOrbitHomeCareApp: React.FC = () => {
+  const {
+    theme,
+    toggleTheme,
+    setIsCommandPaletteOpen,
+    setIsMobileSidebarOpen,
+    homeCareTab,
+    setHomeCareTab,
+    setCurrentWebsite,
+    logoutAuth,
+  } = useHealthcare();
+
+  const [isAppSwitcherOpen, setIsAppSwitcherOpen] = useState(false);
+
+  const handleSelectTab = (tabId: string) => {
+    if (tabId === 'switch-to-home-health') {
+      setCurrentWebsite('home_health');
+      return;
+    }
+    if (tabId === 'switch-agency') {
+      setCurrentWebsite('hub');
+      return;
+    }
+    if (tabId === 'logout') {
+      logoutAuth();
+      return;
+    }
+    setHomeCareTab(tabId);
+  };
+
+  const pageTitle = HOME_CARE_PAGE_TITLES[homeCareTab] || 'My Dashboard';
+
+  return (
+    <div className="flex h-screen w-full overflow-hidden bg-pearl-100 font-sans text-slate-900 transition-colors dark:bg-charcoal-900 dark:text-slate-100">
+      {/* Left Navigation Sidebar */}
+      <HomeCareSidebar currentTab={homeCareTab} onSelectTab={handleSelectTab} />
+
+      {/* Main Content Shell */}
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        {/* Top Utility Header */}
+        <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-pearl-200/90 bg-white/80 px-4 backdrop-blur-xl dark:border-charcoal-700/80 dark:bg-charcoal-900/80 sm:px-6">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setIsMobileSidebarOpen(true)}
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-pearl-200 bg-pearl-100 text-slate-600 lg:hidden dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-300"
+              aria-label="Open navigation"
+            >
+              <Menu size={16} />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsAppSwitcherOpen(true)}
+              className="flex h-9 items-center gap-1.5 rounded-xl border border-pearl-200 bg-pearl-100 px-3 text-xs font-bold text-slate-700 shadow-2xs transition hover:border-rose-300 hover:text-rose-700 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-200 dark:hover:text-rose-300 cursor-pointer"
+            >
+              <LayoutGrid size={15} className="text-rose-600 dark:text-rose-400" />
+              <span className="hidden sm:inline">Apps</span>
+            </button>
+
+            <div className="min-w-0 flex items-center gap-2">
+              <span className="text-sm font-black tracking-tight text-slate-950 dark:text-white truncate">
+                CareOrbit Home Care
+              </span>
+              <span className="text-slate-300 dark:text-charcoal-600 font-light">/</span>
+              <span className="rounded-lg bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 truncate">
+                {pageTitle}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setIsCommandPaletteOpen(true)}
+              className="hidden md:flex h-9 w-64 items-center justify-between rounded-xl border border-pearl-200 bg-pearl-100 px-3 text-xs text-slate-500 transition hover:border-rose-300 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-400 cursor-pointer"
+            >
+              <span className="flex items-center gap-2">
+                <Search size={14} />
+                <span>Search clients, shifts, or orders</span>
+              </span>
+              <kbd className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-500 dark:bg-charcoal-900">
+                Ctrl K
+              </kbd>
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-pearl-200 bg-pearl-100 text-slate-600 transition hover:text-rose-600 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-300 cursor-pointer"
+              aria-label="Toggle theme"
+            >
+              {theme === 'dark' ? <Sun size={16} className="text-amber-400" /> : <Moon size={16} />}
+            </button>
+          </div>
+        </header>
+
+        {/* Dynamic Content Body: Every Home Care page renders Coming Soon */}
+        <main className="min-h-0 flex-1 overflow-y-auto p-2 sm:p-4 lg:p-6">
+          <HomeHealthComingSoon
+            page={homeCareTab}
+            title={pageTitle}
+            onBack={() => setHomeCareTab('dashboard')}
+          />
+        </main>
+      </div>
+
+      <AppSwitcherModal
+        isOpen={isAppSwitcherOpen}
+        onClose={() => setIsAppSwitcherOpen(false)}
+      />
+    </div>
+  );
+};
