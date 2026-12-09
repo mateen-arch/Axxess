@@ -191,7 +191,7 @@ export const HomeCareEditProfilePage: React.FC<HomeCareEditProfilePageProps> = (
   };
 
   return (
-    <form onSubmit={handleSaveProfile} className="mx-auto max-w-4xl space-y-5 animate-in fade-in duration-300">
+    <form onSubmit={handleSaveProfile} className="space-y-5 animate-in fade-in duration-300">
       {toastMessage && (
         <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-600 px-4 py-3 text-xs font-semibold text-white shadow-xl">
           <CheckCircle2 className="h-4 w-4" />

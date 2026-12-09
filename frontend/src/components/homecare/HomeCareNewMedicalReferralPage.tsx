@@ -258,8 +258,8 @@ export const HomeCareNewMedicalReferralPage: React.FC<HomeCareNewMedicalReferral
             <UserPlus className="w-5 h-5 text-rose-600" />
           </div>
           <div>
-            <h1 className="text-lg font-bold text-slate-900 dark:text-white">
-              New Medical Referral <span className="text-slate-400 font-normal">|</span> <span className="text-rose-600">{agencyName}</span>
+            <h1 className="text-lg font-black text-slate-950 dark:text-white">
+              New Medical Referral
             </h1>
             <p className="text-xs text-slate-500">Enter referral source, clinical demographics, DME, and physician details.</p>
           </div>
