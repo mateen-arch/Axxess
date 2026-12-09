@@ -386,7 +386,7 @@ export const HomeCareNewMedicalClientPage: React.FC<HomeCareNewMedicalClientPage
   };
 
   return (
-    <div className="max-w-6xl mx-auto space-y-6 pb-12">
+    <div className="space-y-5 pb-12">
       {toast && (
         <div
           className={`fixed bottom-6 right-6 z-50 px-4 py-3 rounded-xl shadow-lg text-xs font-semibold text-white flex items-center gap-2 ${
