@@ -111,17 +111,17 @@ export const HomeCareSidebar: React.FC<HomeCareSidebarProps> = ({
   const sidebarContent = (
     <aside className="flex h-full w-64 shrink-0 flex-col border-r border-pearl-200/90 bg-white/95 backdrop-blur-xl dark:border-charcoal-700/80 dark:bg-charcoal-900/95">
       {/* Brand Header */}
-      <div className="flex h-14 shrink-0 items-center justify-between border-b border-pearl-200/80 px-4 dark:border-charcoal-700/80">
+      <div className="flex h-16 shrink-0 items-center justify-between border-b border-pearl-200/80 px-3.5 dark:border-charcoal-700/80">
         <div className="flex items-center gap-2 min-w-0">
           <img
             src="/logos/home-care-light.png"
             alt="CareOrbit Home Care"
-            className="h-7 w-auto object-contain dark:hidden"
+            className="h-10 w-auto object-contain dark:hidden"
           />
           <img
             src="/logos/home-care-dark.png"
             alt="CareOrbit Home Care"
-            className="hidden h-7 w-auto object-contain dark:block"
+            className="hidden h-10 w-auto object-contain dark:block"
           />
         </div>
         <button
