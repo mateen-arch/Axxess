@@ -313,7 +313,7 @@ export const CareOrbitHubLanding: React.FC = () => {
             <p>Purpose-built tools for the work behind great care. Move between each workspace as your day unfolds.</p>
           </div>
 
-          <div className="portal-workspace-grid">
+          <div className="portal-workspace-grid !grid !grid-cols-1 md:!grid-cols-2 !gap-6 [&>*]:!col-span-1">
             {workspaces.map((workspace) => {
               const Icon = workspace.icon;
               return (
