@@ -12,7 +12,6 @@ import { HOME_CARE_PAGE_TITLES } from '../homecare/homeCareNavigation';
 import { HomeHealthComingSoon } from '../homehealth/HomeHealthComingSoon';
 import { AlertCenterView } from '../homecare/AlertCenterView';
 import { HomeCareEditProfilePage } from '../homecare/HomeCareEditProfilePage';
-import { HomeCareResetSignaturePage } from '../homecare/HomeCareResetSignaturePage';
 import { HomeCareQACenterView } from '../homecare/HomeCareQACenterView';
 import { HomeCareMyScheduleView } from '../homecare/HomeCareMyScheduleView';
 import { HomeCareDashboard } from '../homecare/HomeCareDashboard';
@@ -125,31 +124,37 @@ export const CareOrbitHomeCareApp: React.FC = () => {
               <span className="hidden sm:inline">Apps</span>
             </button>
 
-            <div className="min-w-0 flex items-center gap-2">
-              <span className="text-sm font-black tracking-tight text-slate-950 dark:text-white truncate">
+            <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+              <h1 className="truncate text-base font-black tracking-tight text-slate-950 dark:text-white sm:text-xl md:text-2xl">
                 CareOrbit Home Care
-              </span>
-              <span className="text-slate-300 dark:text-charcoal-600 font-light">/</span>
-              <span className="rounded-lg bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 truncate">
-                {pageTitle}
-              </span>
+              </h1>
+              {homeCareTab !== 'dashboard' && (
+                <div className="hidden items-center gap-2 sm:flex">
+                  <span className="text-slate-300 dark:text-charcoal-600 font-light">/</span>
+                  <span className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50/70 px-2.5 py-1 text-xs font-bold text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-300">
+                    {pageTitle}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          {/* Search Box */}
+          <div className="hidden min-w-0 max-w-md flex-1 sm:block">
             <button
               type="button"
               onClick={() => setIsCommandPaletteOpen(true)}
-              className="hidden md:flex h-9 w-64 items-center justify-between rounded-xl border border-pearl-200 bg-pearl-100 px-3 text-xs text-slate-500 transition hover:border-rose-300 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-400 cursor-pointer"
+              className="flex h-9 w-full items-center gap-2 rounded-xl border border-pearl-200 bg-pearl-50 px-3.5 text-left text-xs font-medium text-slate-500 transition hover:border-rose-300 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-400 cursor-pointer"
             >
-              <span className="flex items-center gap-2">
-                <Search size={14} />
-                <span>Search clients, shifts, or orders</span>
-              </span>
-              <kbd className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-500 dark:bg-charcoal-900">
+              <Search size={15} className="shrink-0 text-rose-600 dark:text-rose-400" />
+              <span className="truncate">Search clients, shifts, or orders</span>
+              <kbd className="ml-auto hidden shrink-0 rounded-md border border-pearl-200 bg-white px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-400 lg:inline dark:border-charcoal-600 dark:bg-charcoal-750">
                 Ctrl K
               </kbd>
             </button>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
 
             <button
               type="button"
@@ -170,8 +175,6 @@ export const CareOrbitHomeCareApp: React.FC = () => {
             <AlertCenterView />
           ) : homeCareTab === 'edit-profile' ? (
             <HomeCareEditProfilePage onClose={() => setHomeCareTab('dashboard')} />
-          ) : homeCareTab === 'reset-signature' ? (
-            <HomeCareResetSignaturePage onCancel={() => setHomeCareTab('dashboard')} />
           ) : homeCareTab === 'qa-center' ? (
             <HomeCareQACenterView />
           ) : homeCareTab === 'my-schedule' || homeCareTab === 'schedule-my-schedule' ? (

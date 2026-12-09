@@ -116,12 +116,12 @@ export const HomeCareSidebar: React.FC<HomeCareSidebarProps> = ({
           <img
             src="/logos/home-care-light.png"
             alt="CareOrbit Home Care"
-            className="h-10 w-auto object-contain dark:hidden"
+            className="h-12 w-auto max-w-[185px] object-contain dark:hidden"
           />
           <img
             src="/logos/home-care-dark.png"
             alt="CareOrbit Home Care"
-            className="hidden h-10 w-auto object-contain dark:block"
+            className="hidden h-12 w-auto max-w-[185px] object-contain dark:block"
           />
         </div>
         <button

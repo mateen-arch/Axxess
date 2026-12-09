@@ -22,12 +22,12 @@ export const CareOrbitLogo: React.FC<LogoProps> = ({
     lg: 'h-18'
   };
 
-  const getLogoImage = (cropped = false) => {
+  const getLogoImage = (isDark: boolean) => {
     const lower = productLabel.toLowerCase();
-    const suffix = cropped ? '-cropped' : '';
-    if (lower.includes('connect')) return `/careorbit-connect${suffix}.png`;
-    if (lower.includes('home health') || lower.includes('homehealth')) return `/careorbit-homehealth${suffix}.png`;
-    return `/careorbit-central${suffix}.png`;
+    const mode = isDark ? 'dark' : 'light';
+    if (lower.includes('connect')) return `/logos/connect-${mode}.png`;
+    if (lower.includes('home health') || lower.includes('homehealth')) return `/logos/home-health-${mode}.png`;
+    return `/logos/central-${mode}.png`;
   };
 
   if (collapsed) {
@@ -40,9 +40,15 @@ export const CareOrbitLogo: React.FC<LogoProps> = ({
         title={`CareOrbit ${productLabel}`}
       >
         <img
+          src={getLogoImage(false)}
+          alt={`CareOrbit ${productLabel}`}
+          className="h-9 w-9 object-cover object-left dark:hidden"
+          style={{ minWidth: '36px' }}
+        />
+        <img
           src={getLogoImage(true)}
           alt={`CareOrbit ${productLabel}`}
-          className="h-9 w-9 object-cover object-left"
+          className="h-9 w-9 object-cover object-left hidden dark:block"
           style={{ minWidth: '36px' }}
         />
       </div>
@@ -57,10 +63,14 @@ export const CareOrbitLogo: React.FC<LogoProps> = ({
       title={`CareOrbit ${productLabel}`}
     >
       <img
+        src={getLogoImage(false)}
+        alt={`CareOrbit ${productLabel}`}
+        className="h-10 w-auto object-contain dark:hidden"
+      />
+      <img
         src={getLogoImage(true)}
         alt={`CareOrbit ${productLabel}`}
-        className={`${heights[size]} w-auto object-contain`}
-        style={{ maxWidth: '220px' }}
+        className="h-10 w-auto object-contain hidden dark:block"
       />
     </div>
   );

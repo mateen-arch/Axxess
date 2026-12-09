@@ -16,7 +16,6 @@ export const HOME_CARE_NAV_SECTIONS: HomeCareNavNode[] = [
         label: 'My Account',
         children: [
           { id: 'edit-profile', label: 'Edit Profile' },
-          { id: 'reset-signature', label: 'Reset Signature' },
         ],
       },
       { id: 'qa-center', label: 'Quality Assurance (QA) Center' },

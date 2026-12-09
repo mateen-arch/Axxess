@@ -3,12 +3,15 @@ import {
   CheckCircle2,
   KeyRound,
   Lock,
+  Mail,
   MapPin,
   PenTool,
   Phone,
   Plus,
+  RotateCcw,
   Save,
   Trash2,
+  UserCog,
   X,
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
@@ -205,6 +208,41 @@ export const HomeCareEditProfilePage: React.FC<HomeCareEditProfilePageProps> = (
         </div>
       )}
 
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-pearl-200/90 bg-white/95 p-4 sm:p-5 shadow-xs backdrop-blur-md dark:border-charcoal-700/80 dark:bg-charcoal-850/95">
+        <div className="flex items-center gap-3">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-400">
+            <UserCog size={22} />
+          </div>
+          <div>
+            <h1 className="text-lg sm:text-xl font-black tracking-tight text-slate-950 dark:text-white">
+              Edit Profile
+            </h1>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Manage your CareOrbit Home Care account password, address, electronic signature, and phone.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-pearl-200 bg-white px-3.5 text-xs font-bold text-slate-700 transition hover:bg-pearl-50 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-200 cursor-pointer"
+          >
+            <X size={13} />
+            <span>Close</span>
+          </button>
+          <button
+            type="submit"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-rose-600 px-4 text-xs font-bold text-white shadow-sm transition hover:bg-rose-700 cursor-pointer"
+          >
+            <Save size={13} />
+            <span>Save Profile</span>
+          </button>
+        </div>
+      </div>
+
       {/* 1. Login Password */}
       <section className="rounded-2xl border border-pearl-200/90 bg-white p-5 sm:p-6 shadow-xs dark:border-charcoal-700 dark:bg-charcoal-850">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -362,9 +400,23 @@ export const HomeCareEditProfilePage: React.FC<HomeCareEditProfilePageProps> = (
 
       {/* 3. Electronic Signature */}
       <section className="rounded-2xl border border-pearl-200/90 bg-white p-5 sm:p-6 shadow-xs dark:border-charcoal-700 dark:bg-charcoal-850 space-y-4">
-        <div className="flex items-center gap-2 text-sm font-black text-slate-900 dark:text-white">
-          <PenTool size={16} className="text-rose-600" />
-          <span>Electronic Signature</span>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-sm font-black text-slate-900 dark:text-white">
+            <PenTool size={16} className="text-rose-600" />
+            <span>Electronic Signature</span>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              const targetEmail = authUser?.email || 'your registered email';
+              showToast(`Signature reset instructions sent to ${targetEmail}.`);
+            }}
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 text-xs font-bold text-rose-700 transition hover:bg-rose-100 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300 cursor-pointer"
+          >
+            <RotateCcw size={13} />
+            <span>Reset Signature</span>
+          </button>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
