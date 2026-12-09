@@ -26,6 +26,7 @@ import { HomeCareNewCarePeriodPage } from '../homecare/HomeCareNewCarePeriodPage
 import { HomeCareNewMessagePage } from '../homecare/HomeCareNewMessagePage';
 import { HomeCareNewCommunicationNotePage } from '../homecare/HomeCareNewCommunicationNotePage';
 import { HomeCareNewOrderPage } from '../homecare/HomeCareNewOrderPage';
+import { HomeCareNewPhysicianPage } from '../homecare/HomeCareNewPhysicianPage';
 import { AppSwitcherModal } from '../portal/AppSwitcherModal';
 
 export const CareOrbitHomeCareApp: React.FC = () => {
@@ -161,6 +162,8 @@ export const CareOrbitHomeCareApp: React.FC = () => {
             <HomeCareNewCommunicationNotePage onExit={() => setHomeCareTab('dashboard')} />
           ) : homeCareTab === 'create-order' || homeCareTab === 'admin-new-order' ? (
             <HomeCareNewOrderPage onExit={() => setHomeCareTab('dashboard')} />
+          ) : homeCareTab === 'create-physician' || homeCareTab === 'admin-new-physician' ? (
+            <HomeCareNewPhysicianPage onExit={() => setHomeCareTab('dashboard')} />
           ) : (
             <HomeHealthComingSoon
               page={homeCareTab}
