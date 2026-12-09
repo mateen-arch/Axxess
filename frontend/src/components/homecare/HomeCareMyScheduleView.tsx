@@ -1,0 +1,428 @@
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import {
+  Calendar as CalendarIcon,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  FileSpreadsheet,
+  List,
+  Printer,
+  RefreshCw,
+  User,
+} from 'lucide-react';
+import { useHealthcare } from '../../context/HealthcareContext';
+import { api } from '../../services/api';
+
+type CalendarMode = 'Month' | 'Week' | 'Day';
+
+interface ScheduleTaskItem {
+  id: string;
+  date: string;
+  title: string;
+  clientName: string;
+  status: 'scheduled' | 'completed' | 'missed' | 'returned';
+  timeSlot: string;
+}
+
+function normalizeStatus(raw: string): 'scheduled' | 'completed' | 'missed' | 'returned' {
+  const s = String(raw || '').toLowerCase();
+  if (s.includes('complete') || s.includes('verified')) return 'completed';
+  if (s.includes('miss')) return 'missed';
+  if (s.includes('return')) return 'returned';
+  return 'scheduled';
+}
+
+const STATUS_BADGE: Record<ScheduleTaskItem['status'], string> = {
+  scheduled: 'bg-sky-100 text-sky-800 border-sky-200 dark:bg-sky-950/50 dark:text-sky-300 dark:border-sky-800',
+  completed: 'bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800',
+  missed: 'bg-rose-100 text-rose-800 border-rose-200 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800',
+  returned: 'bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800',
+};
+
+export const HomeCareMyScheduleView: React.FC = () => {
+  const { authUser, clinicians, patients } = useHealthcare();
+
+  const [currentDate, setCurrentDate] = useState<Date>(() => new Date());
+  const [mode, setMode] = useState<CalendarMode>('Month');
+  const [showListView, setShowListView] = useState(false);
+  const [tasks, setTasks] = useState<ScheduleTaskItem[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 3000);
+  };
+
+  const matchedClinician = useMemo(() => {
+    if (!authUser) return clinicians[0];
+    return (
+      clinicians.find(
+        (c) => c.name?.toLowerCase() === authUser.fullName?.toLowerCase()
+      ) || clinicians[0]
+    );
+  }, [authUser, clinicians]);
+
+  const loadSchedule = useCallback(async () => {
+    try {
+      setIsLoading(true);
+      const visitsRes = await api.getScheduleVisits();
+      const items: ScheduleTaskItem[] = [];
+
+      if (Array.isArray(visitsRes)) {
+        visitsRes.forEach((v: any) => {
+          items.push({
+            id: `visit-${v.id}`,
+            date: String(v.scheduledDate || '').slice(0, 10),
+            title: v.visitType || 'Scheduled Shift',
+            clientName: v.patientName || 'Client',
+            status: normalizeStatus(v.status),
+            timeSlot: v.timeSlot || '09:00 AM',
+          });
+        });
+      }
+
+      const taskResults = await Promise.allSettled(
+        patients.map(async (pat) => {
+          const rows = await api.getPatientTasks(pat.id);
+          return { pat, rows: Array.isArray(rows) ? rows : [] };
+        })
+      );
+
+      taskResults.forEach((res) => {
+        if (res.status !== 'fulfilled') return;
+        const { pat, rows } = res.value;
+        rows.forEach((t: any) => {
+          items.push({
+            id: `task-${t.id}`,
+            date: String(t.scheduleStart || t.scheduleEnd || '').slice(0, 10),
+            title: t.task || t.taskName || 'Client Task',
+            clientName: `${pat.lastName}, ${pat.firstName}`,
+            status: normalizeStatus(t.status),
+            timeSlot: 'Scheduled',
+          });
+        });
+      });
+
+      setTasks(items.filter((i) => i.date));
+    } catch (err) {
+      console.error('Failed to load schedule:', err);
+      showToast('Could not load schedule from database.');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [patients]);
+
+  useEffect(() => {
+    void loadSchedule();
+  }, [loadSchedule]);
+
+  const handleNavigate = (dir: -1 | 1) => {
+    setCurrentDate((prev) => {
+      const next = new Date(prev);
+      if (mode === 'Month') next.setMonth(next.getMonth() + dir);
+      else if (mode === 'Week') next.setDate(next.getDate() + dir * 7);
+      else next.setDate(next.getDate() + dir);
+      return next;
+    });
+  };
+
+  const calendarDays = useMemo(() => {
+    const year = currentDate.getFullYear();
+    const month = currentDate.getMonth();
+
+    if (mode === 'Day') {
+      return [new Date(currentDate)];
+    }
+
+    if (mode === 'Week') {
+      const start = new Date(currentDate);
+      start.setDate(start.getDate() - start.getDay());
+      return Array.from({ length: 7 }, (_, i) => {
+        const d = new Date(start);
+        d.setDate(start.getDate() + i);
+        return d;
+      });
+    }
+
+    const firstDay = new Date(year, month, 1);
+    const startOffset = firstDay.getDay();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const totalCells = Math.ceil((startOffset + daysInMonth) / 7) * 7;
+
+    return Array.from({ length: totalCells }, (_, idx) => {
+      return new Date(year, month, 1 - startOffset + idx);
+    });
+  }, [currentDate, mode]);
+
+  const handleExportExcel = () => {
+    const headers = ['Date', 'Client', 'Task', 'Time', 'Status'];
+    const csv = [
+      headers.join(','),
+      ...tasks.map((t) =>
+        [`"${t.date}"`, `"${t.clientName}"`, `"${t.title}"`, `"${t.timeSlot}"`, `"${t.status}"`].join(',')
+      ),
+    ].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `HomeCare_My_Schedule_${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    showToast(`Exported ${tasks.length} schedule item(s) to Excel.`);
+  };
+
+  const monthLabel = currentDate.toLocaleDateString('en-US', {
+    month: 'long',
+    year: 'numeric',
+  });
+
+  return (
+    <div className="space-y-4 animate-in fade-in duration-300">
+      {toastMessage && (
+        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-600 px-4 py-3 text-xs font-semibold text-white shadow-xl">
+          <CheckCircle2 className="h-4 w-4" />
+          <span>{toastMessage}</span>
+        </div>
+      )}
+
+      {/* Clinician Profile Header */}
+      <div className="rounded-2xl border border-pearl-200/90 bg-white/95 p-4 sm:p-5 shadow-xs dark:border-charcoal-700 dark:bg-charcoal-850">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400">
+              <User size={20} />
+            </div>
+            <div>
+              <h1 className="text-base font-black text-slate-950 dark:text-white">
+                {authUser?.fullName || matchedClinician?.name || 'Staff Member'}
+              </h1>
+              <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-300">
+                <span><strong>Gender:</strong> {(matchedClinician as any)?.gender || '—'}</span>
+                <span><strong>Address:</strong> {(matchedClinician as any)?.address || '—'}</span>
+                <span><strong>Phone:</strong> {matchedClinician?.phone || '—'}</span>
+                <span><strong>Birthday:</strong> {(matchedClinician as any)?.dob || '—'}</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleExportExcel}
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-rose-700 px-3.5 text-xs font-bold text-white hover:bg-rose-800 cursor-pointer"
+            >
+              <FileSpreadsheet size={14} />
+              <span>Excel</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-pearl-200 bg-white px-3.5 text-xs font-bold text-slate-700 hover:border-rose-300 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-200 cursor-pointer"
+            >
+              <Printer size={14} />
+              <span>Print</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void loadSchedule()}
+              disabled={isLoading}
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-pearl-200 bg-white px-3.5 text-xs font-bold text-slate-700 hover:border-rose-300 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-200 cursor-pointer"
+            >
+              <RefreshCw size={14} className={isLoading ? 'animate-spin' : ''} />
+              <span>Refresh</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowListView((prev) => !prev)}
+              className={`inline-flex h-9 items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold transition cursor-pointer ${
+                showListView
+                  ? 'bg-slate-800 text-white'
+                  : 'border border-pearl-200 bg-white text-slate-700 hover:border-rose-300 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-200'
+              }`}
+            >
+              <List size={14} />
+              <span>{showListView ? 'Calendar View' : 'List Tasks'}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Calendar Controls & Legend */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-pearl-200/90 bg-white/95 px-4 py-3 shadow-xs dark:border-charcoal-700 dark:bg-charcoal-850">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => handleNavigate(-1)}
+            className="flex h-8 w-8 items-center justify-center rounded-lg border border-pearl-200 bg-pearl-50 text-slate-700 hover:border-rose-300 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-200 cursor-pointer"
+          >
+            <ChevronLeft size={15} />
+          </button>
+          <span className="min-w-[140px] text-center text-xs font-black text-slate-900 dark:text-white">
+            {monthLabel}
+          </span>
+          <button
+            type="button"
+            onClick={() => handleNavigate(1)}
+            className="flex h-8 w-8 items-center justify-center rounded-lg border border-pearl-200 bg-pearl-50 text-slate-700 hover:border-rose-300 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-200 cursor-pointer"
+          >
+            <ChevronRight size={15} />
+          </button>
+          <button
+            type="button"
+            onClick={() => setCurrentDate(new Date())}
+            className="ml-1 h-8 rounded-lg border border-pearl-200 bg-white px-3 text-xs font-bold text-slate-700 hover:border-rose-300 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-200 cursor-pointer"
+          >
+            Today
+          </button>
+        </div>
+
+        {/* Status Legend */}
+        <div className="flex flex-wrap items-center gap-3 text-[11px] font-bold">
+          <span className="flex items-center gap-1.5 text-sky-700 dark:text-sky-300">
+            <span className="h-2.5 w-2.5 rounded-full bg-sky-500" /> Scheduled
+          </span>
+          <span className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300">
+            <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" /> Completed
+          </span>
+          <span className="flex items-center gap-1.5 text-rose-700 dark:text-rose-300">
+            <span className="h-2.5 w-2.5 rounded-full bg-rose-500" /> Missed
+          </span>
+          <span className="flex items-center gap-1.5 text-amber-700 dark:text-amber-300">
+            <span className="h-2.5 w-2.5 rounded-full bg-amber-500" /> Returned
+          </span>
+        </div>
+
+        {/* Month / Week / Day Toggler */}
+        <div className="flex items-center gap-1 rounded-xl border border-pearl-200 bg-pearl-50 p-1 dark:border-charcoal-700 dark:bg-charcoal-800">
+          {(['Month', 'Week', 'Day'] as CalendarMode[]).map((m) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => {
+                setMode(m);
+                setShowListView(false);
+              }}
+              className={`rounded-lg px-3 py-1 text-xs font-bold transition cursor-pointer ${
+                mode === m && !showListView
+                  ? 'bg-rose-600 text-white shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
+              }`}
+            >
+              {m}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Calendar Grid or List Tasks */}
+      {showListView ? (
+        <div className="overflow-hidden rounded-2xl border border-pearl-200/90 bg-white shadow-xs dark:border-charcoal-700 dark:bg-charcoal-850">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="border-b border-pearl-200 bg-pearl-100/70 text-[11px] font-black uppercase tracking-wider text-slate-600 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-300">
+                  <th className="py-3 px-4">Date</th>
+                  <th className="py-3 px-4">Client</th>
+                  <th className="py-3 px-4">Task</th>
+                  <th className="py-3 px-4">Time</th>
+                  <th className="py-3 px-4">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-pearl-100 dark:divide-charcoal-750">
+                {tasks.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="py-12 text-center text-slate-400">
+                      No scheduled tasks found.
+                    </td>
+                  </tr>
+                ) : (
+                  tasks.map((t) => (
+                    <tr key={t.id} className="hover:bg-pearl-50/70 dark:hover:bg-charcoal-800/50">
+                      <td className="py-3 px-4 text-slate-600 dark:text-slate-300">{t.date}</td>
+                      <td className="py-3 px-4 font-bold text-slate-900 dark:text-white">{t.clientName}</td>
+                      <td className="py-3 px-4 text-slate-700 dark:text-slate-200">{t.title}</td>
+                      <td className="py-3 px-4 text-slate-500 dark:text-slate-400">{t.timeSlot}</td>
+                      <td className="py-3 px-4">
+                        <span className={`inline-flex rounded-full border px-2.5 py-0.5 text-[10px] font-bold capitalize ${STATUS_BADGE[t.status]}`}>
+                          {t.status}
+                        </span>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : (
+        <div className="overflow-hidden rounded-2xl border border-pearl-200/90 bg-white shadow-xs dark:border-charcoal-700 dark:bg-charcoal-850">
+          {mode !== 'Day' && (
+            <div className="grid grid-cols-7 border-b border-pearl-200 bg-pearl-100/70 text-center text-[11px] font-black uppercase tracking-wider text-slate-600 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-300">
+              {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
+                <div key={d} className="py-2.5">{d}</div>
+              ))}
+            </div>
+          )}
+
+          <div className={`grid ${mode === 'Day' ? 'grid-cols-1' : 'grid-cols-7'} divide-x divide-y divide-pearl-100 dark:divide-charcoal-750`}>
+            {calendarDays.map((day) => {
+              const iso = day.toISOString().slice(0, 10);
+              const isCurrentMonth = day.getMonth() === currentDate.getMonth();
+              const isToday = iso === new Date().toISOString().slice(0, 10);
+              const dayTasks = tasks.filter((t) => t.date === iso);
+
+              return (
+                <div
+                  key={iso}
+                  className={`min-h-[105px] p-2 transition ${
+                    !isCurrentMonth && mode === 'Month'
+                      ? 'bg-pearl-50/50 text-slate-400 dark:bg-charcoal-900/40'
+                      : 'bg-white dark:bg-charcoal-850'
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-1.5">
+                    <span
+                      className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold ${
+                        isToday
+                          ? 'bg-rose-600 text-white'
+                          : 'text-slate-700 dark:text-slate-200'
+                      }`}
+                    >
+                      {day.getDate()}
+                    </span>
+                    {dayTasks.length > 0 && (
+                      <span className="text-[10px] font-bold text-slate-400">
+                        {dayTasks.length}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="space-y-1">
+                    {dayTasks.slice(0, mode === 'Day' ? 20 : 3).map((t) => (
+                      <div
+                        key={t.id}
+                        className={`rounded-lg border px-1.5 py-1 text-[10px] font-semibold truncate ${STATUS_BADGE[t.status]}`}
+                        title={`${t.clientName} — ${t.title} (${t.status})`}
+                      >
+                        {t.clientName}: {t.title}
+                      </div>
+                    ))}
+                    {mode !== 'Day' && dayTasks.length > 3 && (
+                      <div className="text-[10px] font-bold text-rose-600 pl-1">
+                        +{dayTasks.length - 3} more
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
