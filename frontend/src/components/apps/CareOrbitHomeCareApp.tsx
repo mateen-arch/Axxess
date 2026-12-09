@@ -22,6 +22,7 @@ import { HomeCareNewMedicalClientPage } from '../homecare/HomeCareNewMedicalClie
 import { HomeCareNewNonMedicalReferralPage } from '../homecare/HomeCareNewNonMedicalReferralPage';
 import { HomeCareNewMedicalReferralPage } from '../homecare/HomeCareNewMedicalReferralPage';
 import { HomeCareNewInquiryPage } from '../homecare/HomeCareNewInquiryPage';
+import { HomeCareNewCarePeriodPage } from '../homecare/HomeCareNewCarePeriodPage';
 import { AppSwitcherModal } from '../portal/AppSwitcherModal';
 
 export const CareOrbitHomeCareApp: React.FC = () => {
@@ -149,6 +150,8 @@ export const CareOrbitHomeCareApp: React.FC = () => {
             <HomeCareNewMedicalReferralPage onCancel={() => setHomeCareTab('dashboard')} onNavigate={handleSelectTab} />
           ) : homeCareTab === 'create-inquiry' || homeCareTab === 'admin-new-inquiry' ? (
             <HomeCareNewInquiryPage onCancel={() => setHomeCareTab('dashboard')} />
+          ) : homeCareTab === 'create-care-period' || homeCareTab === 'admin-new-care-period' ? (
+            <HomeCareNewCarePeriodPage onCancel={() => setHomeCareTab('dashboard')} />
           ) : (
             <HomeHealthComingSoon
               page={homeCareTab}
