@@ -3907,14 +3907,14 @@ app.get('/api/patients', async (req: Request, res: Response) => {
         DATE_PART('year', AGE(p.dob))::int as age,
         p.gender,
         p.service_line as "serviceLine",
-        CASE p.status
+        CASE p.status::text
           WHEN 'active' THEN 'Active'
           WHEN 'pending' THEN 'Pending'
           WHEN 'pending_admission' THEN 'Pending Admission'
           WHEN 'non_admit' THEN 'Non-Admit'
           WHEN 'discharged' THEN 'Discharged'
           WHEN 'deleted' THEN 'Deleted'
-          ELSE INITCAP(REPLACE(p.status, '_', ' '))
+          ELSE INITCAP(REPLACE(p.status::text, '_', ' '))
         END as status,
         COALESCE(p.admission_details->>'clientType', 'medical') as "clientType",
         p.primary_diagnosis as "primaryDiagnosis",
