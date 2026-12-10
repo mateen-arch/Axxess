@@ -111,39 +111,39 @@ export const api = {
   },
 
   async getTreatments() {
-    return (await this.getAgencyCatalogRecords('treatment')).map((r) => ({ ...r, title: r.name, instruction: r.data?.instruction || '' }));
+    return (await api.getAgencyCatalogRecords('treatment')).map((r) => ({ ...r, title: r.name, instruction: r.data?.instruction || '' }));
   },
   async createTreatment(data: { title: string; instruction: string }) {
-    return this.createAgencyCatalogRecord('treatment', { name: data.title, data: { instruction: data.instruction } });
+    return api.createAgencyCatalogRecord('treatment', { name: data.title, data: { instruction: data.instruction } });
   },
-  async deleteTreatment(id: string) { return this.deleteAgencyCatalogRecord('treatment', id); },
+  async deleteTreatment(id: string) { return api.deleteAgencyCatalogRecord('treatment', id); },
   async getTemplates() {
-    return (await this.getAgencyCatalogRecords('template')).map((r) => ({ ...r, title: r.name, text: r.data?.text || '' }));
+    return (await api.getAgencyCatalogRecords('template')).map((r) => ({ ...r, title: r.name, text: r.data?.text || '' }));
   },
   async createTemplate(data: { title: string; text: string }) {
-    return this.createAgencyCatalogRecord('template', { name: data.title, data: { text: data.text } });
+    return api.createAgencyCatalogRecord('template', { name: data.title, data: { text: data.text } });
   },
   async updateTemplate(id: string, data: { title: string; text: string }) {
-    return this.updateAgencyCatalogRecord('template', id, { name: data.title, data: { text: data.text } });
+    return api.updateAgencyCatalogRecord('template', id, { name: data.title, data: { text: data.text } });
   },
-  async deleteTemplate(id: string) { return this.deleteAgencyCatalogRecord('template', id); },
+  async deleteTemplate(id: string) { return api.deleteAgencyCatalogRecord('template', id); },
   async getServicePlanLists() {
-    return (await this.getAgencyCatalogRecords('service_plan_list')).map((r) => ({ ...r, categoryName: r.name, listType: r.data?.listType || 'Single-Select', items: r.data?.items || [] }));
+    return (await api.getAgencyCatalogRecords('service_plan_list')).map((r) => ({ ...r, categoryName: r.name, listType: r.data?.listType || 'Single-Select', items: r.data?.items || [] }));
   },
   async createServicePlanList(data: { categoryName: string; listType: string; items: string[] }) {
-    return this.createAgencyCatalogRecord('service_plan_list', { name: data.categoryName, data: { listType: data.listType, items: data.items } });
+    return api.createAgencyCatalogRecord('service_plan_list', { name: data.categoryName, data: { listType: data.listType, items: data.items } });
   },
   async updateServicePlanList(id: string, data: { categoryName: string; listType: string; items: string[]; status?: string }) {
-    return this.updateAgencyCatalogRecord('service_plan_list', id, { name: data.categoryName, status: data.status, data: { listType: data.listType, items: data.items } });
+    return api.updateAgencyCatalogRecord('service_plan_list', id, { name: data.categoryName, status: data.status, data: { listType: data.listType, items: data.items } });
   },
-  async deleteServicePlanList(id: string) { return this.deleteAgencyCatalogRecord('service_plan_list', id); },
+  async deleteServicePlanList(id: string) { return api.deleteAgencyCatalogRecord('service_plan_list', id); },
 
-  async deletePatient(id: string) { return this.updatePatientStatus(id, 'deleted'); },
-  async restorePatient(id: string) { return this.updatePatientStatus(id, 'active'); },
+  async deletePatient(id: string) { return api.updatePatientStatus(id, 'deleted'); },
+  async restorePatient(id: string) { return api.updatePatientStatus(id, 'active'); },
   async deletePhysician(id: string) {
-    const physician = (await this.getPhysicians()).find((item: any) => String(item.id) === String(id));
+    const physician = (await api.getPhysicians()).find((item: any) => String(item.id) === String(id));
     if (!physician) throw new Error('Physician not found');
-    return this.updatePhysician(id, { ...physician, status: 'Inactive' });
+    return api.updatePhysician(id, { ...physician, status: 'Inactive' });
   },
 
   async getAgencyAuditLogs(limit = 50) {
@@ -907,7 +907,7 @@ export const api = {
     if (!res.ok) throw new Error('Failed to fetch schedule visits');
     return res.json();
   },
-  async getPrintQueue() { return this.getScheduleVisits(); },
+  async getPrintQueue() { return api.getScheduleVisits(); },
 
   // Face-to-Face Encounters
 
@@ -1214,10 +1214,10 @@ export const api = {
     return res.json();
   },
 
-  async getHospitalizationLogs() { return this.getHospitalizations(); },
+  async getHospitalizationLogs() { return api.getHospitalizations(); },
 
   async getEvvExceptions() {
-    const visits = await this.getScheduleVisits();
+    const visits = await api.getScheduleVisits();
     return (Array.isArray(visits) ? visits : []).filter((visit: any) => {
       const status = String(visit.evvStatus || '').toLowerCase();
       return status && !['verified', 'complete', 'completed', 'accepted', 'ignored'].includes(status);
@@ -1236,7 +1236,7 @@ export const api = {
   },
 
   async getOasisAssessments() {
-    const tasks = await this.getQATasks();
+    const tasks = await api.getQATasks();
     return (Array.isArray(tasks) ? tasks : []).filter((task: any) =>
       String(task.taskCategory || task.task || '').toLowerCase().includes('oasis') || task.hasOasisAnalysis
     ).map((task: any) => ({

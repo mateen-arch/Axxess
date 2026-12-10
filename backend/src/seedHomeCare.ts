@@ -27,7 +27,7 @@ async function seedHomeCare() {
 
     // Find Azghan's Agency (or first agency)
     const orgRes = await client.query(
-      `SELECT id, name FROM organizations ORDER BY CASE WHEN LOWER(name) LIKE '%azghan%' OR LOWER(name) LIKE '%standard%' THEN 0 ELSE 1 END, created_at ASC LIMIT 1`
+      `SELECT id, name FROM organizations ORDER BY CASE WHEN LOWER(name) LIKE '%azghan%' THEN 0 WHEN LOWER(name) LIKE '%standard%' THEN 1 ELSE 2 END, created_at ASC LIMIT 1`
     );
     const orgId = orgRes.rows[0]?.id;
     if (!orgId) {
