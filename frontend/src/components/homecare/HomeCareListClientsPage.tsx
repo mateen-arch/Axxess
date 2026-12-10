@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   Users,
   Download,
@@ -19,7 +19,9 @@ interface HomeCareListClientsPageProps {
 export const HomeCareListClientsPage: React.FC<HomeCareListClientsPageProps> = ({
   onNavigate,
 }) => {
-  const { patients } = useHealthcare();
+  const { patients: contextPatients } = useHealthcare();
+  const [patients, setPatients] = useState<any[]>(contextPatients || []);
+  const [loading, setLoading] = useState(true);
   const [branch, setBranch] = useState('All Branches');
   const [clientType, setClientType] = useState('All');
   const [status, setStatus] = useState('Active');
@@ -33,6 +35,33 @@ export const HomeCareListClientsPage: React.FC<HomeCareListClientsPageProps> = (
   const showToast = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(null), 3000);
+  };
+
+  const fetchPatients = useCallback(async () => {
+    setLoading(true);
+    try {
+      const response = await api.getPatients();
+      const rows = Array.isArray(response) ? response : [];
+      setPatients(rows.filter((patient: any) => ['home_care', 'home care', 'homecare'].includes(String(patient.serviceLine || '').toLowerCase()))
+        .map((patient: any) => ({
+        ...patient,
+        address: typeof patient.address === 'string'
+          ? patient.address
+          : [patient.address?.street, patient.address?.city, patient.address?.state, patient.address?.zipCode].filter(Boolean).join(', '),
+      })));
+    } catch (error) {
+      console.error('Failed to fetch Home Care clients:', error);
+      showToast('Failed to load clients from the database.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { void fetchPatients(); }, [fetchPatients]);
+
+  const handleRefresh = async () => {
+    await fetchPatients();
+    showToast('Client list refreshed.');
   };
 
   const allTags = useMemo(() => {
@@ -181,7 +210,7 @@ export const HomeCareListClientsPage: React.FC<HomeCareListClientsPageProps> = (
           </button>
           <button
             type="button"
-            onClick={() => showToast('Client list refreshed.')}
+            onClick={handleRefresh}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold hover:bg-slate-50"
           >
             <RefreshCw className="w-3.5 h-3.5 text-rose-600" /> Refresh
@@ -266,7 +295,9 @@ export const HomeCareListClientsPage: React.FC<HomeCareListClientsPageProps> = (
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {filteredClients.length === 0 ? (
+              {loading ? (
+                <tr><td colSpan={9} className="py-12 text-center text-slate-400">Loading clients...</td></tr>
+              ) : filteredClients.length === 0 ? (
                 <tr>
                   <td colSpan={9} className="py-12 text-center text-slate-400 font-medium">
                     No clients match the selected filters.
