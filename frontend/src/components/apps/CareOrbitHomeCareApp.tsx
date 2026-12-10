@@ -71,6 +71,8 @@ export const CareOrbitHomeCareApp: React.FC = () => {
     setIsCommandPaletteOpen,
     setIsMobileSidebarOpen,
     homeCareTab,
+    organization,
+    authUser,
     setHomeCareTab,
     setCurrentWebsite,
     logoutAuth,
@@ -97,14 +99,14 @@ export const CareOrbitHomeCareApp: React.FC = () => {
   const pageTitle = HOME_CARE_PAGE_TITLES[homeCareTab] || 'My Dashboard';
 
   return (
-    <div className="flex h-screen w-full overflow-hidden bg-pearl-100 font-sans text-slate-900 transition-colors dark:bg-charcoal-900 dark:text-slate-100">
+    <div className="homecare-app flex h-screen w-full overflow-hidden bg-pearl-100 font-sans text-slate-900 transition-colors dark:bg-charcoal-900 dark:text-slate-100">
       {/* Left Navigation Sidebar */}
       <HomeCareSidebar currentTab={homeCareTab} onSelectTab={handleSelectTab} />
 
       {/* Main Content Shell */}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         {/* Top Utility Header */}
-        <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-pearl-200/90 bg-white/80 px-4 backdrop-blur-xl dark:border-charcoal-700/80 dark:bg-charcoal-900/80 sm:px-6">
+        <header className="homecare-screen-chrome flex h-14 shrink-0 items-center justify-between gap-3 border-b border-pearl-200/90 bg-white/80 px-4 backdrop-blur-xl dark:border-charcoal-700/80 dark:bg-charcoal-900/80 sm:px-6">
           <div className="flex min-w-0 items-center gap-2.5">
             <button
               type="button"
@@ -169,6 +171,27 @@ export const CareOrbitHomeCareApp: React.FC = () => {
 
         {/* Dynamic Content Body */}
         <main className="min-h-0 flex-1 overflow-y-auto p-2 sm:p-4 lg:p-6">
+          <div className="print-only homecare-print-header" aria-hidden="true">
+            <div className="homecare-print-brand-row">
+              <div className="homecare-print-wordmark"><span className="homecare-print-mark">C</span><span>CareOrbit <b>Home Care</b></span></div>
+              <span className="homecare-print-document-label">CARE MANAGEMENT RECORD</span>
+            </div>
+            <div className="homecare-print-title-row">
+              <div>
+                <p className="homecare-print-kicker">{organization.name || 'Agency Record'}</p>
+                <h1>{pageTitle}</h1>
+              </div>
+              <div className="homecare-print-meta">
+                <span>Printed {new Date().toLocaleString()}</span>
+                <span>Prepared by {authUser?.fullName || 'Authorized Care Team'}</span>
+              </div>
+            </div>
+            <div className="homecare-print-rule" />
+          </div>
+          <div className="print-only homecare-print-footer" aria-hidden="true">
+            <span>CareOrbit™ Home Care</span>
+            <span>Confidential care record · For authorized use only</span>
+          </div>
           {homeCareTab === 'dashboard' ? (
             <HomeCareDashboard onNavigate={handleSelectTab} />
           ) : homeCareTab === 'alert-center' ? (
