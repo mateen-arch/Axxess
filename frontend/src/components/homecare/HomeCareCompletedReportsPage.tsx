@@ -84,9 +84,15 @@ export const HomeCareCompletedReportsPage: React.FC = () => {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
-  const handleDeleteSelected = () => {
+  const handleDeleteSelected = async () => {
     if (selectedIds.length === 0) return;
-    setReports((prev) => prev.filter((r) => !selectedIds.includes(r.id)));
+    try {
+      await Promise.all(selectedIds.map((id) => api.deleteCompletedReport(id)));
+      await fetchReports();
+    } catch {
+      showToast('Failed to delete selected report(s).');
+      return;
+    }
     showToast(`Deleted ${selectedIds.length} report(s).`);
     setSelectedIds([]);
   };

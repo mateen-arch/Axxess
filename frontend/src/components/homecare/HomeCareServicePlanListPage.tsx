@@ -201,10 +201,21 @@ export const HomeCareServicePlanListPage: React.FC<
                           </span>
                         </td>
                         <td className="py-3 px-4 text-right space-x-2.5">
-                          <button type="button" onClick={() => onNavigate && onNavigate('admin-new-service-plan-list')} title="Edit" className="text-slate-500 hover:text-rose-600">
+                          <button type="button" onClick={async () => {
+                            const categoryName = window.prompt('Category name', c.categoryName || '');
+                            if (categoryName === null || !categoryName.trim()) return;
+                            try {
+                              await api.updateServicePlanList(String(c.id), { categoryName: categoryName.trim(), listType: c.listType || 'Single-Select', items: c.items || [], status: c.status || 'Active' });
+                              await fetchCategories();
+                              showToast('Category updated.');
+                            } catch (error: any) { showToast(error?.message || 'Could not update category.'); }
+                          }} title="Edit" className="text-slate-500 hover:text-rose-600">
                             <Pencil className="w-3.5 h-3.5 inline" />
                           </button>
-                          <button type="button" onClick={() => { setCategories((p) => p.filter((x) => x.id !== c.id)); showToast('Category deleted.'); }} title="Delete" className="text-slate-500 hover:text-rose-600">
+                          <button type="button" onClick={async () => {
+                            try { await api.deleteServicePlanList(String(c.id)); await fetchCategories(); showToast('Category deleted.'); }
+                            catch (error: any) { showToast(error?.message || 'Could not delete category.'); }
+                          }} title="Delete" className="text-slate-500 hover:text-rose-600">
                             <Trash2 className="w-3.5 h-3.5 inline" />
                           </button>
                         </td>

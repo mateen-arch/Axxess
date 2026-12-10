@@ -9,6 +9,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { api } from '../../services/api';
 
 export const HomeCareDeletedClientsPage: React.FC = () => {
   const { patients } = useHealthcare();
@@ -189,9 +190,14 @@ export const HomeCareDeletedClientsPage: React.FC = () => {
                     <td className="py-3 px-4 text-right">
                       <button
                         type="button"
-                        onClick={() => {
-                          setRestoredIds((prev) => [...prev, p.id]);
-                          showToast(`Restored ${p.firstName} ${p.lastName}.`);
+                        onClick={async () => {
+                          try {
+                            await api.restorePatient(p.id);
+                            setRestoredIds((prev) => [...prev, p.id]);
+                            showToast(`Restored ${p.firstName} ${p.lastName}.`);
+                          } catch {
+                            showToast('Failed to restore client.');
+                          }
                         }}
                         className="inline-flex items-center gap-1 text-emerald-600 hover:underline font-semibold"
                       >

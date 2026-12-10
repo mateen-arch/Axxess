@@ -132,10 +132,10 @@ export const HomeCareReferralListPage: React.FC<HomeCareReferralListPageProps> =
 
   const handleDelete = async (id: string) => {
     try {
-      const fn = (api as any).deleteReferral;
-      if (typeof fn === 'function') await fn(id);
+      await api.deleteReferral(id);
     } catch {
-      // ignore
+      showToast('Failed to delete referral.');
+      return;
     }
     setRemovedIds((p) => [...p, id]);
     showToast('Referral deleted.');

@@ -65,10 +65,10 @@ export const HomeCareTreatmentListPage: React.FC<HomeCareTreatmentListPageProps>
 
   const handleDelete = async (id: string) => {
     try {
-      const fn = (api as any).deleteTreatment;
-      if (typeof fn === 'function') await fn(id);
+      await api.deleteTreatment(id);
     } catch {
-      // ignore
+      showToast('Failed to delete treatment.');
+      return;
     }
     setTreatments((p) => p.filter((x) => x.id !== id));
     showToast('Treatment deleted.');

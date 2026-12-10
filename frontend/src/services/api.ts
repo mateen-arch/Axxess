@@ -77,7 +77,7 @@ export const api = {
     return result as { success: boolean; clinician: { id: string; name: string; title: string; credentials: string; discipline: string; status: string } };
   },
 
-  async getAgencyCatalogRecords(type: 'contact' | 'tag' | 'template' | 'supply' | 'authorization' | 'non_admit_reason', patientId?: string) {
+  async getAgencyCatalogRecords(type: 'contact' | 'tag' | 'template' | 'treatment' | 'service_plan_list' | 'supply' | 'authorization' | 'non_admit_reason', patientId?: string) {
     const params = type === 'authorization' ? `?patientId=${encodeURIComponent(patientId || '')}` : '';
     const res = await authorizedFetch(`${API_BASE_URL}/api/agency/catalog/${type}${params}`);
     const result = await res.json().catch(() => ({}));
@@ -85,7 +85,7 @@ export const api = {
     return result.records as Array<{ id: string; patientId?: string | null; name: string; status: string; data: Record<string, any>; createdAt: string; updatedAt: string }>;
   },
 
-  async createAgencyCatalogRecord(type: 'contact' | 'tag' | 'template' | 'supply' | 'authorization' | 'non_admit_reason', record: { name: string; status?: string; patientId?: string; data?: Record<string, any> }) {
+  async createAgencyCatalogRecord(type: 'contact' | 'tag' | 'template' | 'treatment' | 'service_plan_list' | 'supply' | 'authorization' | 'non_admit_reason', record: { name: string; status?: string; patientId?: string; data?: Record<string, any> }) {
     const res = await authorizedFetch(`${API_BASE_URL}/api/agency/catalog/${type}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(record),
     });
@@ -94,7 +94,7 @@ export const api = {
     return result.record;
   },
 
-  async updateAgencyCatalogRecord(type: 'contact' | 'tag' | 'template' | 'supply' | 'authorization' | 'non_admit_reason', id: string, record: { name: string; status?: string; data?: Record<string, any> }) {
+  async updateAgencyCatalogRecord(type: 'contact' | 'tag' | 'template' | 'treatment' | 'service_plan_list' | 'supply' | 'authorization' | 'non_admit_reason', id: string, record: { name: string; status?: string; data?: Record<string, any> }) {
     const res = await authorizedFetch(`${API_BASE_URL}/api/agency/catalog/${type}/${encodeURIComponent(id)}`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(record),
     });
@@ -103,11 +103,47 @@ export const api = {
     return result.record;
   },
 
-  async deleteAgencyCatalogRecord(type: 'contact' | 'tag' | 'template' | 'supply' | 'authorization' | 'non_admit_reason', id: string) {
+  async deleteAgencyCatalogRecord(type: 'contact' | 'tag' | 'template' | 'treatment' | 'service_plan_list' | 'supply' | 'authorization' | 'non_admit_reason', id: string) {
     const res = await authorizedFetch(`${API_BASE_URL}/api/agency/catalog/${type}/${encodeURIComponent(id)}`, { method: 'DELETE' });
     const result = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(result.error || `Failed to delete ${type}`);
     return result;
+  },
+
+  async getTreatments() {
+    return (await this.getAgencyCatalogRecords('treatment')).map((r) => ({ ...r, title: r.name, instruction: r.data?.instruction || '' }));
+  },
+  async createTreatment(data: { title: string; instruction: string }) {
+    return this.createAgencyCatalogRecord('treatment', { name: data.title, data: { instruction: data.instruction } });
+  },
+  async deleteTreatment(id: string) { return this.deleteAgencyCatalogRecord('treatment', id); },
+  async getTemplates() {
+    return (await this.getAgencyCatalogRecords('template')).map((r) => ({ ...r, title: r.name, text: r.data?.text || '' }));
+  },
+  async createTemplate(data: { title: string; text: string }) {
+    return this.createAgencyCatalogRecord('template', { name: data.title, data: { text: data.text } });
+  },
+  async updateTemplate(id: string, data: { title: string; text: string }) {
+    return this.updateAgencyCatalogRecord('template', id, { name: data.title, data: { text: data.text } });
+  },
+  async deleteTemplate(id: string) { return this.deleteAgencyCatalogRecord('template', id); },
+  async getServicePlanLists() {
+    return (await this.getAgencyCatalogRecords('service_plan_list')).map((r) => ({ ...r, categoryName: r.name, listType: r.data?.listType || 'Single-Select', items: r.data?.items || [] }));
+  },
+  async createServicePlanList(data: { categoryName: string; listType: string; items: string[] }) {
+    return this.createAgencyCatalogRecord('service_plan_list', { name: data.categoryName, data: { listType: data.listType, items: data.items } });
+  },
+  async updateServicePlanList(id: string, data: { categoryName: string; listType: string; items: string[]; status?: string }) {
+    return this.updateAgencyCatalogRecord('service_plan_list', id, { name: data.categoryName, status: data.status, data: { listType: data.listType, items: data.items } });
+  },
+  async deleteServicePlanList(id: string) { return this.deleteAgencyCatalogRecord('service_plan_list', id); },
+
+  async deletePatient(id: string) { return this.updatePatientStatus(id, 'deleted'); },
+  async restorePatient(id: string) { return this.updatePatientStatus(id, 'active'); },
+  async deletePhysician(id: string) {
+    const physician = (await this.getPhysicians()).find((item: any) => String(item.id) === String(id));
+    if (!physician) throw new Error('Physician not found');
+    return this.updatePhysician(id, { ...physician, status: 'Inactive' });
   },
 
   async getAgencyAuditLogs(limit = 50) {
@@ -247,10 +283,16 @@ export const api = {
   },
 
   async createFaceToFaceEncounter(data: any) {
+    const payload = {
+      ...data,
+      episodeAssociated: data.episodeAssociated || data.carePeriod,
+      requestDate: data.requestDate || data.encounterDate,
+      certifyingType: data.certifyingType || data.physicianType,
+    };
     const res = await authorizedFetch(`${API_BASE_URL}/api/face-to-face-encounters`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data),
+      body: JSON.stringify(payload),
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
@@ -296,10 +338,25 @@ export const api = {
   },
 
   async createPhysician(data: any) {
+    const address = String(data.address || '');
+    const parts = address.split(',').map((part) => part.trim());
+    const city = data.city || parts.at(-2) || '';
+    const stateZip = parts.at(-1) || '';
+    const [state = '', zip = ''] = stateZip.split(/\s+/);
     const res = await authorizedFetch(`${API_BASE_URL}/api/physicians`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data),
+      body: JSON.stringify({
+        ...data,
+        addressLine1: data.addressLine1 || parts[0] || '',
+        city,
+        state: data.state || state,
+        zip: data.zip || zip,
+        npi: data.npi || data.npiNumber,
+        orderDeliveryMethod: data.orderDeliveryMethod || data.deliveryMethod,
+        pecosStatus: data.pecosStatus || 'Verified',
+        profileDetails: { licenses: data.licenses || [], otherProviderId: data.otherProviderId || '', specialty: data.specialty || '' },
+      }),
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
@@ -398,10 +455,23 @@ export const api = {
   },
 
   async createInfectionLog(data: any) {
+    const typeList = Array.isArray(data.infectionTypes) ? data.infectionTypes : [];
     const res = await authorizedFetch(`${API_BASE_URL}/api/infection-logs`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data),
+      body: JSON.stringify({
+        ...data,
+        dateOfInfection: data.dateOfInfection || data.infectionDate,
+        episodePeriod: data.episodePeriod || data.carePeriod,
+        infectionType: data.infectionType || [...typeList, data.otherInfectionText].filter(Boolean).join(', ') || 'Clinical Infection',
+        infectionSite: data.infectionSite || typeList[0] || 'Other',
+        treatment: data.treatment || data.treatmentAntibiotic || '',
+        physicianNotified: data.physicianNotified ?? String(data.mdNotified).toLowerCase() === 'yes',
+        resolved: data.resolved ?? false,
+        surveillanceNotes: data.surveillanceNotes || [data.narrative, data.followUp].filter(Boolean).join('\nFollow-up: '),
+        createdBy: data.createdBy || data.signature || 'Clinical Staff',
+        details: data,
+      }),
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
@@ -422,7 +492,15 @@ export const api = {
     const res = await authorizedFetch(`${API_BASE_URL}/api/incident-logs`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data),
+      body: JSON.stringify({
+        ...data,
+        narrative: data.narrative || data.description || 'Incident recorded',
+        actionTaken: [data.actionTaken, data.ordersText, data.followUp].filter(Boolean).join('\n'),
+        physicianNotified: data.physicianNotified ?? String(data.mdNotified).toLowerCase() === 'yes',
+        supervisorNotified: data.supervisorNotified ?? true,
+        reporterName: data.reporterName || data.signature || 'Staff Clinician',
+        details: data,
+      }),
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
@@ -488,10 +566,15 @@ export const api = {
   // Face-to-Face Encounters
 
   async createMessage(data: any) {
+    const payload = {
+      ...data,
+      recipients: data.recipients || data.toRecipients || [data.toName || data.to || 'Care Team'],
+      serviceLine: data.serviceLine || 'home_health',
+    };
     const res = await authorizedFetch(`${API_BASE_URL}/api/messages`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data),
+      body: JSON.stringify(payload),
     });
     if (!res.ok) throw new Error('Failed to send message');
     return res.json();
@@ -542,10 +625,22 @@ export const api = {
   // Face-to-Face Encounters
 
   async createEpisode(data: any) {
+    const patientId = data.patientId;
+    const startDate = data.episodeStartDate || data.startDate;
+    const length = String(data.length || 'Open');
+    let episodeEndDate = data.episodeEndDate;
+    if (!episodeEndDate && startDate) {
+      const end = new Date(`${startDate}T12:00:00`);
+      const days = Number.parseInt(length, 10);
+      if (Number.isFinite(days)) end.setDate(end.getDate() + days);
+      else end.setFullYear(2099, 11, 31);
+      episodeEndDate = end.toISOString().slice(0, 10);
+    }
+    const payload = { ...data, patientId, startOfCareDate: data.startOfCareDate || startDate, episodeStartDate: startDate, episodeEndDate };
     const res = await authorizedFetch(`${API_BASE_URL}/api/episodes`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data),
+      body: JSON.stringify(payload),
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
@@ -569,7 +664,14 @@ export const api = {
     const res = await authorizedFetch(`${API_BASE_URL}/api/communication-notes`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data),
+      body: JSON.stringify({
+        ...data,
+        episodeAssociated: data.episodeAssociated || data.carePeriod,
+        noteDate: data.noteDate || data.date,
+        communicationText: data.communicationText || data.text,
+        staffSignature: data.staffSignature || data.signature,
+        details: data,
+      }),
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
@@ -594,10 +696,22 @@ export const api = {
   // Face-to-Face Encounters
 
   async createOrder(data: any) {
+    const payload = {
+      ...data,
+      episodeAssociated: data.episodeAssociated || data.carePeriod,
+      attendingPhysician: data.attendingPhysician || data.physicianName || data.physician,
+      sendTo: data.sendTo || data.physicianName || data.physician,
+      date: data.date || data.orderDate,
+      summaryTitle: data.summaryTitle || data.title,
+      orderContent: data.orderContent || data.description,
+      orderReadBackAndVerified: data.orderReadBackAndVerified ?? data.readBackVerified,
+      clinicianSignature: data.clinicianSignature || data.signature,
+      orderIsForNextEpisode: data.orderIsForNextEpisode ?? data.forNextCarePeriod,
+    };
     const res = await authorizedFetch(`${API_BASE_URL}/api/orders`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data),
+      body: JSON.stringify(payload),
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
@@ -670,10 +784,23 @@ export const api = {
   // Face-to-Face Encounters
 
   async createInquiry(data: any) {
+    const nameParts = String(data.contactName || '').trim().split(/\s+/);
+    const payload = {
+      ...data,
+      clientFirstName: data.clientFirstName || data.firstName,
+      clientLastName: data.clientLastName || data.lastName,
+      clientPhone: data.clientPhone || data.phone,
+      contactFirstName: data.contactFirstName || nameParts[0] || '',
+      contactLastName: data.contactLastName || nameParts.slice(1).join(' '),
+      serviceLine: data.serviceLine || 'home_care',
+      serviceRequested: data.serviceRequested || data.referralType || 'Home Care Inquiry',
+      referralSource: data.referralSource || data.admissionSource || 'Direct Intake',
+      followUpDate: data.followUpDate || data.inquiryDate || data.referralDate,
+    };
     const res = await authorizedFetch(`${API_BASE_URL}/api/intake/inquiries`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data),
+      body: JSON.stringify(payload),
     });
     if (!res.ok) throw new Error('Failed to create inquiry');
     return res.json();
@@ -715,10 +842,21 @@ export const api = {
   // Face-to-Face Encounters
 
   async createReferral(data: any) {
+    const payload = {
+      ...data,
+      patientName: data.patientName || [data.firstName, data.lastName].filter(Boolean).join(' '),
+      patientPhone: data.patientPhone || data.phone,
+      lineOfService: data.lineOfService || data.serviceLine || (data.clientType ? 'Home Care' : 'Home Health'),
+      requestedSoc: data.requestedSoc || data.requestedSocDate,
+      sex: data.sex || data.gender,
+      notes: data.notes || data.comments,
+      referralType: data.referralType || data.admissionSource || 'Home Care Referral',
+      details: { ...data },
+    };
     const res = await authorizedFetch(`${API_BASE_URL}/api/intake/referrals`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data),
+      body: JSON.stringify(payload),
     });
     if (!res.ok) throw new Error('Failed to create referral');
     return res.json();
@@ -769,6 +907,7 @@ export const api = {
     if (!res.ok) throw new Error('Failed to fetch schedule visits');
     return res.json();
   },
+  async getPrintQueue() { return this.getScheduleVisits(); },
 
   // Face-to-Face Encounters
 
@@ -995,10 +1134,27 @@ export const api = {
   // Face-to-Face Encounters
 
   async createPatient(data: any) {
+    const addressString = typeof data.address === 'string' ? data.address : '';
+    const addressParts = addressString.split(',').map((part: string) => part.trim());
+    const stateZip = addressParts.at(-1) || '';
+    const [parsedState = '', parsedZip = ''] = stateZip.split(/\s+/);
+    const payload = {
+      ...data,
+      address: typeof data.address === 'object' ? data.address : {
+        street: data.street || addressParts[0] || '',
+        city: data.city || addressParts.at(-2) || '',
+        state: data.state || parsedState,
+        zipCode: data.zip || parsedZip,
+      },
+      serviceLine: data.serviceLine || (data.clientType ? 'home_care' : undefined),
+      startOfCareDate: data.startOfCareDate || data.startOfCare || data.socDate,
+      insuranceName: data.insuranceName || data.primaryInsurance,
+      admissionDetails: { ...(data.admissionDetails || {}), ...data },
+    };
     const res = await authorizedFetch(`${API_BASE_URL}/api/patients`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data),
+      body: JSON.stringify(payload),
     });
     const json = await res.json();
     if (!res.ok) throw new Error(json.error || 'Failed to admit patient');
@@ -1056,6 +1212,42 @@ export const api = {
     const res = await authorizedFetch(`${API_BASE_URL}/api/hospitalizations`);
     if (!res.ok) throw new Error('Failed to fetch hospitalizations');
     return res.json();
+  },
+
+  async getHospitalizationLogs() { return this.getHospitalizations(); },
+
+  async getEvvExceptions() {
+    const visits = await this.getScheduleVisits();
+    return (Array.isArray(visits) ? visits : []).filter((visit: any) => {
+      const status = String(visit.evvStatus || '').toLowerCase();
+      return status && !['verified', 'complete', 'completed', 'accepted', 'ignored'].includes(status);
+    }).map((visit: any) => ({
+      ...visit,
+      taskName: visit.visitType || 'Care Visit',
+      paymentSource: visit.paymentSource || 'Not Available',
+      assignedTo: visit.employeeName || 'Unassigned',
+      visitDate: visit.date,
+      exceptionDate: visit.date,
+      exception: `EVV ${visit.evvStatus || 'pending'}`,
+      exceptionType: visit.evvStatus || 'Pending EVV',
+      provider: visit.employeeName || 'Care Team',
+      branch: visit.branch || 'Main Branch',
+    }));
+  },
+
+  async getOasisAssessments() {
+    const tasks = await this.getQATasks();
+    return (Array.isArray(tasks) ? tasks : []).filter((task: any) =>
+      String(task.taskCategory || task.task || '').toLowerCase().includes('oasis') || task.hasOasisAnalysis
+    ).map((task: any) => ({
+      ...task,
+      assessmentType: task.taskCategory || task.task,
+      assessmentDate: task.eventDate,
+      patientName: task.patientName,
+      clientStatus: task.patientStatus,
+      canExport: true,
+      status: task.status,
+    }));
   },
 
   async createHospitalization(data: any) {

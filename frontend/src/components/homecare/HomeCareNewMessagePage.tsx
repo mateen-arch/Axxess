@@ -90,6 +90,7 @@ export const HomeCareNewMessagePage: React.FC<HomeCareNewMessagePageProps> = ({
         readReceipt,
         attachmentNames: attachments.map((f) => f.name),
         folder: 'inbox',
+        serviceLine: 'home_care',
       });
 
       showToast('success', 'Message sent successfully!');

@@ -102,10 +102,8 @@ export const HomeCareTemplateListPage: React.FC = () => {
     if (!tplName.trim()) return;
     setSaving(true);
     try {
-      const createFn = (api as any).createTemplate;
-      if (typeof createFn === 'function' && !editingId) {
-        await createFn({ title: tplName.trim(), name: tplName.trim(), text: tplText, content: tplText });
-      }
+      if (editingId) await api.updateTemplate(editingId, { title: tplName.trim(), text: tplText });
+      else await api.createTemplate({ title: tplName.trim(), text: tplText });
       showToast(editingId ? 'Template updated!' : 'Template created!');
       setShowModal(false);
       await fetchTemplates();
@@ -117,12 +115,8 @@ export const HomeCareTemplateListPage: React.FC = () => {
   };
 
   const handleDelete = async (id: string) => {
-    try {
-      const fn = (api as any).deleteTemplate;
-      if (typeof fn === 'function') await fn(id);
-    } catch {
-      // ignore
-    }
+    try { await api.deleteTemplate(id); }
+    catch { showToast('Failed to delete template.'); return; }
     setTemplates((p) => p.filter((x) => x.id !== id));
     showToast('Template deleted.');
   };

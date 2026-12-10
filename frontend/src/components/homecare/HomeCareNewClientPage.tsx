@@ -431,7 +431,7 @@ export const HomeCareNewClientPage: React.FC<HomeCareNewClientPageProps> = ({
     try {
       const mIdx = MONTHS.indexOf(dobMonth) + 1;
       const dobFormatted = `${dobYear}-${String(mIdx).padStart(2, '0')}-${String(dobDay).padStart(2, '0')}`;
-      await api.createPatient({
+      const createdPatient = await api.createPatient({
         firstName: firstName.trim(),
         middleInitial: middleInitial.trim(),
         lastName: lastName.trim(),
@@ -451,9 +451,22 @@ export const HomeCareNewClientPage: React.FC<HomeCareNewClientPageProps> = ({
         triageLevel,
         evacuationZone,
         comments: generalComments,
+        admissionDetails: { middleInitial, primaryPhoneType, altPhones, pronouns, medicaidNumber, altMedicaidNumber, ssn, veteran, dnr, language, ethnicities, races, tags, admissionHour, paymentSources, hasAccident, accidentDate, accidentType, accidentNotes, servicesRequired, triageLevel, needsEmergencyAssistance, contactedOfficials, medicalEquipment, evacuationZone, evacuationAddress: { country: evacCountry, line1: evacAddress1, line2: evacAddress2, city: evacCity, postalCode: evacPostal1, phone: evacPhone, phoneType: evacPhoneType }, epComments, referralType, referralDate, requestedSocDate, admissionSource, admissionType, marketer, createCarePeriod, carePeriodStartDate, carePeriodLength, createFaceToFace },
       });
 
-      showToast('success', 'Client admitted and saved successfully!');
+      const followUpErrors: string[] = [];
+      if (createCarePeriod) {
+        try {
+          await api.createEpisode({ patientId: createdPatient.id, startOfCareDate: socDate, episodeStartDate: carePeriodStartDate, length: carePeriodLength, caseManager, primaryInsurance: paymentSources[0]?.paymentSource, comments: epComments });
+        } catch (error) { console.error('Client saved, but care period creation failed:', error); followUpErrors.push('care period'); }
+      }
+      if (createFaceToFace) {
+        try {
+          await api.createFaceToFaceEncounter({ patientId: createdPatient.id, physician: createdPatient.attendingPhysician || 'Attending Physician', encounterDate: socDate, carePeriod: carePeriodStartDate, physicianType: 'POC Certifying Physician', status: 'Pending' });
+        } catch (error) { console.error('Client saved, but face-to-face creation failed:', error); followUpErrors.push('face-to-face encounter'); }
+      }
+
+      showToast(followUpErrors.length ? 'error' : 'success', followUpErrors.length ? `Client saved, but ${followUpErrors.join(' and ')} could not be created.` : 'Client admitted and saved successfully!');
       // Reset key fields
       setFirstName('');
       setMiddleInitial('');

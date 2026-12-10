@@ -29,18 +29,15 @@ export const HomeCareOasisReadyForExportPage: React.FC = () => {
   const fetchAssessments = useCallback(async () => {
     setLoading(true);
     try {
-      const fn = (api as any).getOasisAssessments || (api as any).getAssessments;
-      if (typeof fn === 'function') {
-        const res = await fn();
-        const list = Array.isArray(res) ? res : res?.assessments || [];
+      {
+        const res = await api.getOasisAssessments();
+        const list = Array.isArray(res) ? res : (res as any)?.assessments || [];
         setAssessments(
           list.filter((a: any) => {
             const st = String(a.status || '').toLowerCase();
             return st.includes('ready') || st === 'completed' || !st;
           })
         );
-      } else {
-        setAssessments([]);
       }
     } catch (err) {
       console.error('Failed to fetch OASIS assessments:', err);
@@ -112,7 +109,7 @@ export const HomeCareOasisReadyForExportPage: React.FC = () => {
     URL.revokeObjectURL(url);
   };
 
-  const handleBulkAction = (actionLabel: string) => {
+  const handleBulkAction = async (actionLabel: string) => {
     if (selectedIds.length === 0) return;
     if (actionLabel === 'Generate OASIS File') {
       const content = `OASIS-EXPORT|COUNT=${selectedIds.length}|DATE=${new Date().toISOString()}\n`;
@@ -124,8 +121,15 @@ export const HomeCareOasisReadyForExportPage: React.FC = () => {
       a.click();
       URL.revokeObjectURL(url);
     } else {
-      setAssessments((prev) => prev.filter((a) => !selectedIds.includes(a.id)));
-      setSelectedIds([]);
+      try {
+        const status = actionLabel.includes('Exported') ? 'Exported' : 'Completed Not Exported';
+        await Promise.all(selectedIds.map((id) => api.updateQATaskStatus(id, status)));
+        await fetchAssessments();
+        setSelectedIds([]);
+      } catch {
+        showToast('Failed to update assessment records.');
+        return;
+      }
     }
     showToast(`${actionLabel} completed for ${selectedIds.length} assessment(s).`);
   };

@@ -151,6 +151,7 @@ export const HomeCareIncidentLogPage: React.FC<HomeCareIncidentLogPageProps> = (
           subject: `Incident Log: ${incidentType}`,
           body: description || `Incident reported on ${incidentDate}.`,
           folder: 'inbox',
+          serviceLine: 'home_care',
         });
       }
 

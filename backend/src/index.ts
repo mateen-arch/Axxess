@@ -610,7 +610,7 @@ app.post('/api/central/support-tickets/:id/replies', requireAgencyAdmin, require
   } catch (error) { console.error('Failed to reply to support ticket:', error); return res.status(500).json({ error: 'Failed to send reply.' }); }
 });
 
-const AGENCY_CATALOG_TYPES = new Set(['contact', 'tag', 'template', 'supply', 'authorization', 'non_admit_reason', 'patient_medication']);
+const AGENCY_CATALOG_TYPES = new Set(['contact', 'tag', 'template', 'treatment', 'service_plan_list', 'supply', 'authorization', 'non_admit_reason', 'patient_medication']);
 app.get('/api/agency/catalog/:type', async (req: Request, res: Response) => {
   const type = String(req.params.type || '').toLowerCase();
   if (!AGENCY_CATALOG_TYPES.has(type)) return res.status(404).json({ error: 'Catalog type not found.' });
@@ -1950,6 +1950,8 @@ app.get('/api/communication-notes', async (req: Request, res: Response) => {
         COALESCE(c.physician, '') as "physician",
         TO_CHAR(c.note_date, 'YYYY-MM-DD') as "noteDate",
         c.communication_text as "communicationText",
+        c.subject,
+        COALESCE(c.details, '{}'::jsonb) as details,
         c.send_as_message as "sendAsMessage",
         c.staff_signature as "staffSignature",
         TO_CHAR(c.signature_date, 'YYYY-MM-DD') as "signatureDate",
@@ -1987,6 +1989,8 @@ app.post('/api/communication-notes', async (req: Request, res: Response) => {
       noteDate,
       communicationText,
       sendAsMessage,
+      subject,
+      details,
       staffSignature,
       signatureDate,
       signatureTime,
@@ -2013,8 +2017,8 @@ app.post('/api/communication-notes', async (req: Request, res: Response) => {
       INSERT INTO communication_notes (
         organization_id, patient_id, patient_name, mrn, patient_status,
         episode_associated, physician, note_date, communication_text,
-        send_as_message, staff_signature, signature_date, signature_time, status
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::date, $9, $10, $11, $12::date, $13, $14)
+        send_as_message, staff_signature, signature_date, signature_time, status, subject, details
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::date, $9, $10, $11, $12::date, $13, $14, $15, $16::jsonb)
       RETURNING *
     `, [
       orgId,
@@ -2030,7 +2034,9 @@ app.post('/api/communication-notes', async (req: Request, res: Response) => {
       staffSignature.trim(),
       signatureDate || new Date().toISOString().split('T')[0],
       signatureTime || '10:00 AM',
-      noteStatus
+      noteStatus,
+      subject || '',
+      JSON.stringify(details || req.body)
     ]);
 
     const row = insertResult.rows[0];
@@ -2317,6 +2323,7 @@ app.get('/api/face-to-face-encounters', async (req: Request, res: Response) => {
         f.physician,
         TO_CHAR(f.request_date, 'YYYY-MM-DD') as "requestDate",
         f.certifying_type as "certifyingType",
+        COALESCE(f.encounter_details, '{}'::jsonb) as details,
         f.status,
         f.created_at as "createdAt"
       FROM face_to_face_encounters f
@@ -2354,8 +2361,8 @@ app.post('/api/face-to-face-encounters', async (req: Request, res: Response) => 
     const insRes = await pool.query(`
       INSERT INTO face_to_face_encounters (
         organization_id, patient_id, patient_name, mrn, patient_status,
-        episode_associated, physician, request_date, certifying_type, status
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::date, $9, $10)
+        episode_associated, physician, request_date, certifying_type, status, encounter_details
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::date, $9, $10, $11::jsonb)
       RETURNING *
     `, [
       orgId,
@@ -2367,7 +2374,7 @@ app.post('/api/face-to-face-encounters', async (req: Request, res: Response) => 
       physician.trim(),
       requestDate,
       certifyingType || 'POC Certifying Physician',
-      status || 'Pending'
+      status || 'Pending', JSON.stringify(req.body)
     ]);
     const row = insRes.rows[0];
     res.status(201).json({
@@ -2381,6 +2388,7 @@ app.post('/api/face-to-face-encounters', async (req: Request, res: Response) => 
       requestDate: row.request_date,
       certifyingType: row.certifying_type,
       status: row.status,
+      details: row.encounter_details || {},
       createdAt: row.created_at
     });
   } catch (err: any) {
@@ -2528,6 +2536,7 @@ app.get('/api/physicians', async (req: Request, res: Response) => {
         address_line1 as "addressLine1", address_line2 as "addressLine2",
         city, state, zip, middle_initial as "middleInitial", zip4, phone, fax, email,
         order_delivery_method as "orderDeliveryMethod", comments, status,
+        COALESCE(profile_details, '{}'::jsonb) as "profileDetails",
         created_at as "createdAt"
       FROM physicians
       WHERE organization_id = $1
@@ -2562,15 +2571,15 @@ app.post('/api/physicians', async (req: Request, res: Response) => {
       INSERT INTO physicians (
         organization_id, first_name, last_name, credentials, npi,
         taxonomy_code, medicaid_provider_id, pecos_status, address_line1, address_line2,
-        city, state, zip, phone, fax, email, order_delivery_method, comments, status, middle_initial, zip4, approval_status
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, 'pending_approval')
+        city, state, zip, phone, fax, email, order_delivery_method, comments, status, middle_initial, zip4, approval_status, profile_details
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, 'pending_approval', $22::jsonb)
       RETURNING *
     `, [
       orgId, String(firstName).trim(), String(lastName).trim(), credentials || 'MD', String(npi || '').trim(),
       taxonomyCode || '', medicaidProviderId || '', pecosStatus || 'Verified',
       String(addressLine1 || '').trim(), addressLine2 || '', String(city || '').trim(), state || 'MA', String(zip || '').trim(),
       String(phone || '').trim(), fax || '', email || '', orderDeliveryMethod || 'Fax',
-      comments || '', status || 'Active', req.body.middleInitial || '', req.body.zip4 || ''
+      comments || '', status || 'Active', req.body.middleInitial || '', req.body.zip4 || '', JSON.stringify(req.body.profileDetails || {})
     ]);
     const row = insRes.rows[0];
 
@@ -2845,6 +2854,7 @@ app.get('/api/infection-logs', async (req: Request, res: Response) => {
         physician_name as "physicianName", resolved,
         TO_CHAR(resolution_date, 'YYYY-MM-DD') as "resolutionDate",
         surveillance_notes as "surveillanceNotes", created_by as "createdBy",
+        COALESCE(details, '{}'::jsonb) as details,
         created_at as "createdAt"
       FROM infection_logs
       WHERE organization_id = $1
@@ -2878,8 +2888,8 @@ app.post('/api/infection-logs', async (req: Request, res: Response) => {
         organization_id, patient_id, patient_name, mrn, date_of_infection,
         episode_period, infection_site, infection_type, pathogen, treatment,
         precautions, physician_notified, physician_name, resolved, resolution_date,
-        surveillance_notes, created_by
-      ) VALUES ($1, $2, $3, $4, $5::date, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+        surveillance_notes, created_by, details
+      ) VALUES ($1, $2, $3, $4, $5::date, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18::jsonb)
       RETURNING *
     `, [
       orgId, resolvedPatientId, resolvedPatName, resolvedMrn,
@@ -2887,7 +2897,7 @@ app.post('/api/infection-logs', async (req: Request, res: Response) => {
       episodePeriod || 'Current 60-Day Episode', resolvedInfectionSite, resolvedInfectionType,
       pathogen || '', treatment || '', precautions || 'Universal precautions',
       Boolean(physicianNotified), physicianName || '', Boolean(resolved),
-      resolutionDate ? resolutionDate : null, surveillanceNotes || '', createdBy || 'Clinical Staff'
+      resolutionDate ? resolutionDate : null, surveillanceNotes || '', createdBy || 'Clinical Staff', JSON.stringify(req.body.details || req.body)
     ]);
     const row = insRes.rows[0];
     res.status(201).json({
@@ -2946,16 +2956,16 @@ app.get('/api/incident-logs', async (req: Request, res: Response) => {
 app.post('/api/incident-logs', async (req: Request, res: Response) => {
   try {
     const { patientId, patientName, incidentDate, incidentTime, incidentType, location, injurySustained, injuryDescription, narrative, actionTaken, physicianNotified, supervisorNotified, reporterName, reporterRole, status } = req.body;
-    if (!patientId || !narrative) {
-      return res.status(400).json({ error: 'Patient ID and Narrative are required' });
-    }
+    if (!narrative) return res.status(400).json({ error: 'Narrative is required' });
     const resolvedIncidentType = String(incidentType || '').trim() || 'Clinical Safety Incident';
     const resolvedReporterName = String(reporterName || '').trim() || 'Staff Clinician';
-    const patRes = await pool.query('SELECT id, organization_id, first_name, last_name, mrn, attending_physician, branch FROM patients WHERE (id::text = $1 OR mrn = $1) AND organization_id = $2 LIMIT 1', [patientId, req.auth!.organizationId]);
-    if (patRes.rows.length === 0) return res.status(404).json({ error: 'Patient not found in this agency' });
+    const patRes = patientId
+      ? await pool.query('SELECT id, organization_id, first_name, last_name, mrn, attending_physician, branch FROM patients WHERE (id::text = $1 OR mrn = $1) AND organization_id = $2 LIMIT 1', [patientId, req.auth!.organizationId])
+      : { rows: [] as any[] };
+    if (patientId && patRes.rows.length === 0) return res.status(404).json({ error: 'Patient not found in this agency' });
     let resolvedPatientId = null;
     let resolvedMrn = '';
-    let resolvedPatName = patientName;
+    let resolvedPatName = patientName || (Array.isArray(req.body.details?.individuals) ? req.body.details.individuals.join(', ') : '') || 'Staff Incident';
     const orgId = req.auth!.organizationId;
     let attendingPhysician = '';
 
@@ -2972,8 +2982,8 @@ app.post('/api/incident-logs', async (req: Request, res: Response) => {
         organization_id, patient_id, patient_name, mrn, incident_date,
         incident_time, incident_type, location, injury_sustained,
         injury_description, narrative, action_taken, physician_notified,
-        supervisor_notified, reporter_name, reporter_role, status
-      ) VALUES ($1, $2, $3, $4, $5::date, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+        supervisor_notified, reporter_name, reporter_role, status, details
+      ) VALUES ($1, $2, $3, $4, $5::date, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18::jsonb)
       RETURNING *
     `, [
       orgId, resolvedPatientId, resolvedPatName, resolvedMrn,
@@ -2981,7 +2991,7 @@ app.post('/api/incident-logs', async (req: Request, res: Response) => {
       resolvedIncidentType, location || 'Patient Home', Boolean(injurySustained),
       injuryDescription || '', narrative.trim(), actionTaken || '',
       Boolean(physicianNotified), Boolean(supervisorNotified), resolvedReporterName,
-      reporterRole || 'Staff Clinician', status || 'Logged & Submitted'
+      reporterRole || 'Staff Clinician', status || 'Logged & Submitted', JSON.stringify(req.body.details || req.body)
     ]);
     const row = insRes.rows[0];
 
@@ -3024,7 +3034,8 @@ app.post('/api/incident-logs', async (req: Request, res: Response) => {
       reporterRole: row.reporter_role,
       status: row.status,
       physician: attendingPhysician,
-      branch: patRes.rows[0].branch || '',
+      branch: patRes.rows[0]?.branch || '',
+      details: row.details || {},
       createdAt: row.created_at
     });
   } catch (err: any) {
@@ -3672,7 +3683,7 @@ app.post('/api/pharmacies', async (req: Request, res: Response) => {
 });
 
 // --- Infection Logs ---
-app.get('/api/infection-logs', async (_req: Request, res: Response) => {
+app.get('/api/infection-logs', async (req: Request, res: Response) => {
   try {
     const result = await pool.query(`
       SELECT 
@@ -3686,8 +3697,9 @@ app.get('/api/infection-logs', async (_req: Request, res: Response) => {
         surveillance_notes as "surveillanceNotes", created_by as "createdBy",
         created_at as "createdAt"
       FROM infection_logs
+      WHERE organization_id = $1
       ORDER BY date_of_infection DESC, created_at DESC;
-    `);
+    `, [req.auth!.organizationId]);
     res.json(result.rows);
   } catch (err: any) {
     console.error('Error fetching infection logs:', err);
@@ -3763,7 +3775,7 @@ app.post('/api/infection-logs', async (req: Request, res: Response) => {
 });
 
 // --- Incident Logs ---
-app.get('/api/incident-logs', async (_req: Request, res: Response) => {
+app.get('/api/incident-logs', async (req: Request, res: Response) => {
   try {
     const result = await pool.query(`
       SELECT 
@@ -3776,11 +3788,13 @@ app.get('/api/incident-logs', async (_req: Request, res: Response) => {
         i.supervisor_notified as "supervisorNotified", i.reporter_name as "reporterName",
         i.reporter_role as "reporterRole", i.status, i.created_at as "createdAt",
         COALESCE(p.attending_physician, 'Dr. Anita Gupta, MD') as physician,
-        'Standards Home Care' as branch
+        'Standards Home Care' as branch,
+        COALESCE(i.details, '{}'::jsonb) as details
       FROM incident_logs i
-      LEFT JOIN patients p ON i.patient_id = p.id
+      LEFT JOIN patients p ON i.patient_id = p.id AND p.organization_id = $1
+      WHERE i.organization_id = $1
       ORDER BY i.incident_date DESC, i.created_at DESC;
-    `);
+    `, [req.auth!.organizationId]);
     res.json(result.rows);
   } catch (err: any) {
     console.error('Error fetching incident logs:', err);
@@ -3893,7 +3907,16 @@ app.get('/api/patients', async (req: Request, res: Response) => {
         DATE_PART('year', AGE(p.dob))::int as age,
         p.gender,
         p.service_line as "serviceLine",
-        p.status,
+        CASE p.status
+          WHEN 'active' THEN 'Active'
+          WHEN 'pending' THEN 'Pending'
+          WHEN 'pending_admission' THEN 'Pending Admission'
+          WHEN 'non_admit' THEN 'Non-Admit'
+          WHEN 'discharged' THEN 'Discharged'
+          WHEN 'deleted' THEN 'Deleted'
+          ELSE INITCAP(REPLACE(p.status, '_', ' '))
+        END as status,
+        COALESCE(p.admission_details->>'clientType', 'medical') as "clientType",
         p.primary_diagnosis as "primaryDiagnosis",
         COALESCE(p.phone, '') as phone,
         p.secondary_phone as "secondaryPhone",
@@ -3922,6 +3945,8 @@ app.get('/api/patients', async (req: Request, res: Response) => {
         COALESCE(p.clinical_manager, '') as "clinicalManager",
         COALESCE(p.case_manager, '') as "caseManager",
         COALESCE(p.admission_details, '{}'::jsonb) as "admissionDetails"
+        , COALESCE(p.non_admit_reason, '') as "nonAdmitReason"
+        , TO_CHAR(p.non_admit_date, 'MM/DD/YYYY') as "nonAdmitDate"
       FROM patients p
       LEFT JOIN clinicians c ON p.assigned_clinician_id = c.id AND c.organization_id = p.organization_id
       LEFT JOIN users u ON c.user_id = u.id AND u.organization_id = p.organization_id
@@ -4356,7 +4381,8 @@ app.get('/api/intake/inquiries', async (req: Request, res: Response) => {
         COALESCE(TO_CHAR(follow_up_date, 'YYYY-MM-DD'), TO_CHAR(received_at + INTERVAL '2 days', 'YYYY-MM-DD')) as "followUpDate",
         COALESCE(clinical_summary, notes, '') as comments,
         COALESCE(status, 'new') as status,
-        urgency
+        urgency,
+        COALESCE(details, '{}'::jsonb) as details
       FROM intake_referrals
       WHERE stage = 'inquiry' AND organization_id = $1
       ORDER BY received_at DESC;
@@ -4396,7 +4422,8 @@ app.get('/api/intake/referrals', async (req: Request, res: Response) => {
         COALESCE(liaison, 'Not Available') as liaison,
         COALESCE(tags, 'Direct Intake') as tags,
         COALESCE(status, 'pending') as status,
-        COALESCE(notes, clinical_summary, '') as notes
+        COALESCE(notes, clinical_summary, '') as notes,
+        COALESCE(details, '{}'::jsonb) as details
       FROM intake_referrals
       WHERE stage != 'inquiry' AND organization_id = $1
       ORDER BY received_at DESC;
@@ -4427,10 +4454,10 @@ app.post('/api/intake/inquiries', async (req: Request, res: Response) => {
         phone, phone_type, contact_first_name, contact_last_name, contact_phone,
         contact_phone_type, contact_relationship, branch, service_requested,
         service_line, referral_source, assigned_team_member, follow_up_date,
-        clinical_summary, stage, status, urgency, received_at
+        clinical_summary, stage, status, urgency, received_at, details
       ) VALUES (
         $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
-        COALESCE($17::date, CURRENT_DATE + INTERVAL '2 days'), $18, 'inquiry', $19, $20, CURRENT_TIMESTAMP
+        COALESCE($17::date, CURRENT_DATE + INTERVAL '2 days'), $18, 'inquiry', $19, $20, CURRENT_TIMESTAMP, $21::jsonb
       ) RETURNING *;
     `, [
       orgId,
@@ -4452,7 +4479,7 @@ app.post('/api/intake/inquiries', async (req: Request, res: Response) => {
       data.followUpDate || null,
       data.comments || data.notes || '',
       data.status || 'new',
-      data.urgency || 'routine'
+      data.urgency || 'routine', JSON.stringify(data.details || data)
     ]);
 
     const row = insertRes.rows[0];
@@ -4676,11 +4703,11 @@ app.post('/api/intake/referrals', async (req: Request, res: Response) => {
       INSERT INTO intake_referrals (
         organization_id, patient_name, phone, branch, service_line,
         referral_source, requested_soc, dob, gender, mrn, created_by,
-        liaison, tags, stage, status, notes, urgency, received_at
+        liaison, tags, stage, status, notes, urgency, received_at, details
       ) VALUES (
         $1, $2, $3, $4, $5, $6, COALESCE($7::date, CURRENT_DATE + INTERVAL '2 days'),
         COALESCE($8::date, '1952-04-15'::date), $9, $10, $11, $12, $13, 'referral',
-        $14, $15, 'routine', CURRENT_TIMESTAMP
+        $14, $15, 'routine', CURRENT_TIMESTAMP, $16::jsonb
       ) RETURNING *;
     `, [
       orgId,
@@ -4697,7 +4724,7 @@ app.post('/api/intake/referrals', async (req: Request, res: Response) => {
       data.liaison || 'Direct Intake',
       data.tags || 'General Referral',
       data.status || 'pending',
-      data.notes || ''
+      data.notes || '', JSON.stringify(data.details || data)
     ]);
 
     const row = insertRes.rows[0];
@@ -5202,10 +5229,11 @@ app.put('/api/schedule/visits/:id', async (req: Request, res: Response) => {
         LEFT JOIN clinicians c ON v.clinician_id = c.id
         WHERE v.clinician_id = $1
           AND v.id != $2
+          AND v.organization_id = $5
           AND (v.scheduled_date = $3::date OR v.scheduled_start::date = $3::date)
           AND LOWER(TRIM(v.time_slot)) = LOWER(TRIM($4))
           AND v.status NOT IN ('cancelled', 'unassigned');
-      `, [data.employeeId, id, data.scheduledDate, data.timeSlot]);
+      `, [data.employeeId, id, data.scheduledDate, data.timeSlot, req.auth!.organizationId]);
 
       if (conflictRes.rows.length > 0) {
         const conflict = conflictRes.rows[0];
@@ -5228,7 +5256,7 @@ app.put('/api/schedule/visits/:id', async (req: Request, res: Response) => {
         evv_status = COALESCE($10, evv_status),
         address = COALESCE($11, address),
         clinical_notes = COALESCE($12, clinical_notes)
-      WHERE id = $1
+      WHERE id = $1 AND organization_id = $13
       RETURNING *;
     `, [
       id,
@@ -5242,7 +5270,8 @@ app.put('/api/schedule/visits/:id', async (req: Request, res: Response) => {
       data.status,
       data.evvStatus,
       data.address,
-      data.notes
+      data.notes,
+      req.auth!.organizationId
     ]);
 
     if (updateRes.rows.length === 0) {
@@ -5279,7 +5308,8 @@ app.put('/api/schedule/visits/:id', async (req: Request, res: Response) => {
 app.delete('/api/schedule/visits/:id', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    await pool.query('DELETE FROM visits WHERE id = $1', [id]);
+    const result = await pool.query('DELETE FROM visits WHERE id = $1 AND organization_id = $2 RETURNING id', [id, req.auth!.organizationId]);
+    if (!result.rowCount) return res.status(404).json({ error: 'Visit not found' });
     res.json({ success: true, id });
   } catch (err: any) {
     console.error('Error deleting visit:', err);
@@ -8198,6 +8228,7 @@ async function initHospitalizationTables() {
     await pool.query(`
       CREATE TABLE IF NOT EXISTS hospitalization_records (
         id VARCHAR(100) PRIMARY KEY,
+        organization_id UUID REFERENCES organizations(id) ON DELETE CASCADE,
         mrn VARCHAR(50),
         patient_name VARCHAR(255),
         source VARCHAR(100) DEFAULT 'OASIS Transfer Assessment',
@@ -8214,6 +8245,7 @@ async function initHospitalizationTables() {
 
       CREATE TABLE IF NOT EXISTS inpatient_hold_records (
         id VARCHAR(100) PRIMARY KEY,
+        organization_id UUID REFERENCES organizations(id) ON DELETE CASCADE,
         los_days INT DEFAULT 0,
         mrn VARCHAR(50),
         patient_name VARCHAR(255),
@@ -8229,6 +8261,8 @@ async function initHospitalizationTables() {
         is_early_billing_hold BOOLEAN DEFAULT false,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       );
+      ALTER TABLE hospitalization_records ADD COLUMN IF NOT EXISTS organization_id UUID REFERENCES organizations(id) ON DELETE CASCADE;
+      ALTER TABLE inpatient_hold_records ADD COLUMN IF NOT EXISTS organization_id UUID REFERENCES organizations(id) ON DELETE CASCADE;
     `);
   } catch (err) {
     console.error('Failed to init hospitalization tables:', err);
@@ -8240,12 +8274,14 @@ async function initIntakeTables() {
     await pool.query(`
       CREATE TABLE IF NOT EXISTS intake_referrals (
         id VARCHAR(100) PRIMARY KEY,
+        organization_id UUID REFERENCES organizations(id) ON DELETE CASCADE,
         patient_name VARCHAR(255),
         service_line VARCHAR(50) DEFAULT 'home_health',
         stage VARCHAR(50) DEFAULT 'new',
         received_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       );
 
+      ALTER TABLE intake_referrals ADD COLUMN IF NOT EXISTS organization_id UUID REFERENCES organizations(id) ON DELETE CASCADE;
       ALTER TABLE intake_referrals ADD COLUMN IF NOT EXISTS status VARCHAR(50) DEFAULT 'new';
       ALTER TABLE intake_referrals ADD COLUMN IF NOT EXISTS client_first_name VARCHAR(100);
       ALTER TABLE intake_referrals ADD COLUMN IF NOT EXISTS client_last_name VARCHAR(100);
@@ -8396,6 +8432,18 @@ async function initCoreTables() {
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     );
     ALTER TABLE patient_tasks ADD COLUMN IF NOT EXISTS task_details JSONB NOT NULL DEFAULT '{}'::jsonb;
+  `);
+
+  await runStep('Ensure Home Care detail fields', `
+    ALTER TABLE face_to_face_encounters ADD COLUMN IF NOT EXISTS encounter_details JSONB NOT NULL DEFAULT '{}'::jsonb;
+    ALTER TABLE infection_logs ADD COLUMN IF NOT EXISTS details JSONB NOT NULL DEFAULT '{}'::jsonb;
+    ALTER TABLE incident_logs ADD COLUMN IF NOT EXISTS details JSONB NOT NULL DEFAULT '{}'::jsonb;
+    ALTER TABLE communication_notes ADD COLUMN IF NOT EXISTS subject VARCHAR(255) NOT NULL DEFAULT '';
+    ALTER TABLE communication_notes ADD COLUMN IF NOT EXISTS details JSONB NOT NULL DEFAULT '{}'::jsonb;
+    ALTER TABLE physicians ADD COLUMN IF NOT EXISTS profile_details JSONB NOT NULL DEFAULT '{}'::jsonb;
+    ALTER TABLE intake_referrals ADD COLUMN IF NOT EXISTS details JSONB NOT NULL DEFAULT '{}'::jsonb;
+    ALTER TABLE patients ADD COLUMN IF NOT EXISTS non_admit_reason TEXT;
+    ALTER TABLE patients ADD COLUMN IF NOT EXISTS non_admit_date DATE;
   `);
 
   // Step 2: Backfill clinician names from users
@@ -8697,11 +8745,27 @@ const startupSchemaReady = withTenantDatabaseContext({ platformAdmin: true }, ()
   initHospitalizationTables(),
   initIntakeTables(),
   initCoreTables(),
-])).then(() => initializeTenantIsolation());
+])).then(async () => {
+  await pool.query("ALTER TYPE patient_status_enum ADD VALUE IF NOT EXISTS 'non_admit'");
+  await pool.query("ALTER TYPE patient_status_enum ADD VALUE IF NOT EXISTS 'deleted'");
+  await pool.query("ALTER TYPE visit_status_enum ADD VALUE IF NOT EXISTS 'pending co-signature'");
+  await pool.query(`
+    ALTER TABLE face_to_face_encounters ADD COLUMN IF NOT EXISTS encounter_details JSONB NOT NULL DEFAULT '{}'::jsonb;
+    ALTER TABLE infection_logs ADD COLUMN IF NOT EXISTS details JSONB NOT NULL DEFAULT '{}'::jsonb;
+    ALTER TABLE incident_logs ADD COLUMN IF NOT EXISTS details JSONB NOT NULL DEFAULT '{}'::jsonb;
+    ALTER TABLE communication_notes ADD COLUMN IF NOT EXISTS subject VARCHAR(255) NOT NULL DEFAULT '';
+    ALTER TABLE communication_notes ADD COLUMN IF NOT EXISTS details JSONB NOT NULL DEFAULT '{}'::jsonb;
+    ALTER TABLE physicians ADD COLUMN IF NOT EXISTS profile_details JSONB NOT NULL DEFAULT '{}'::jsonb;
+    ALTER TABLE intake_referrals ADD COLUMN IF NOT EXISTS details JSONB NOT NULL DEFAULT '{}'::jsonb;
+    ALTER TABLE patients ADD COLUMN IF NOT EXISTS non_admit_reason TEXT;
+    ALTER TABLE patients ADD COLUMN IF NOT EXISTS non_admit_date DATE;
+  `);
+  return initializeTenantIsolation();
+});
 setTenantSchemaReady(startupSchemaReady);
 
 // GET /api/hospitalizations
-app.get('/api/hospitalizations', async (_req: Request, res: Response) => {
+app.get('/api/hospitalizations', async (req: Request, res: Response) => {
   try {
     const result = await pool.query(`
       SELECT 
@@ -8718,8 +8782,9 @@ app.get('/api/hospitalizations', async (_req: Request, res: Response) => {
         narrative,
         COALESCE(TO_CHAR(transfer_date, 'MM/DD/YYYY'), '') as "transferDate"
       FROM hospitalization_records
+      WHERE organization_id = $1
       ORDER BY created_at DESC;
-    `);
+    `, [req.auth!.organizationId]);
     res.json(result.rows);
   } catch (err: any) {
     console.error('Error fetching hospitalizations:', err);
@@ -8826,7 +8891,7 @@ app.delete('/api/hospitalizations/:id', async (req: Request, res: Response) => {
 });
 
 // GET /api/inpatient-holds
-app.get('/api/inpatient-holds', async (_req: Request, res: Response) => {
+app.get('/api/inpatient-holds', async (req: Request, res: Response) => {
   try {
     const result = await pool.query(`
       SELECT 
@@ -8845,8 +8910,9 @@ app.get('/api/inpatient-holds', async (_req: Request, res: Response) => {
         reason,
         is_early_billing_hold as "isEarlyBillingHold"
       FROM inpatient_hold_records
+      WHERE organization_id = $1
       ORDER BY created_at DESC;
-    `);
+    `, [req.auth!.organizationId]);
     res.json(result.rows);
   } catch (err: any) {
     console.error('Error fetching inpatient holds:', err);
@@ -8931,10 +8997,12 @@ app.patch('/api/patients/:id/status', async (req: Request, res: Response) => {
     // Check if patient exists by id or mrn
     const updateRes = await pool.query(`
       UPDATE patients
-      SET status = COALESCE($1, status)
-      WHERE (id::text = $2 OR mrn = $2) AND organization_id = $3
+      SET status = COALESCE($1, status),
+          non_admit_reason = COALESCE($2, non_admit_reason),
+          non_admit_date = COALESCE($3::date, non_admit_date)
+      WHERE (id::text = $4 OR mrn = $4) AND organization_id = $5
       RETURNING *;
-    `, [status, id, req.auth!.organizationId]);
+    `, [status, nonAdmitReason || null, nonAdmitDate || null, id, req.auth!.organizationId]);
 
     if (updateRes.rows.length === 0) {
       return res.status(404).json({ error: 'Patient not found' });

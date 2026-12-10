@@ -32,7 +32,7 @@ export const HomeCarePendingAdmissionsPage: React.FC<
   const filtered = useMemo(() => {
     const q = searchText.trim().toLowerCase();
     return (patients || []).filter((p: any) => {
-      if ((p.status || '').toLowerCase() !== 'pending') return false;
+      if (!['pending', 'pending admission', 'pending_admission'].includes(String(p.status || '').toLowerCase())) return false;
       if (branch !== 'All Branches' && (p.branch || 'Standard Home Care') !== branch) {
         return false;
       }

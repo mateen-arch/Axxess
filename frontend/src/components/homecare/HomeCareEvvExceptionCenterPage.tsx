@@ -49,13 +49,8 @@ export const HomeCareEvvExceptionCenterPage: React.FC = () => {
   const fetchExceptions = useCallback(async () => {
     setLoading(true);
     try {
-      const fn = (api as any).getEvvExceptions;
-      if (typeof fn === 'function') {
-        const res = await fn();
-        setExceptions(Array.isArray(res) ? res : res?.exceptions || []);
-      } else {
-        setExceptions([]);
-      }
+      const res = await api.getEvvExceptions();
+      setExceptions(Array.isArray(res) ? res : (res as any)?.exceptions || []);
     } catch (err) {
       console.error('Failed to fetch EVV exceptions:', err);
       setExceptions([]);
@@ -110,9 +105,18 @@ export const HomeCareEvvExceptionCenterPage: React.FC = () => {
     }
   };
 
-  const handleBulkAction = (action: 'Resubmit' | 'Ignore') => {
+  const handleBulkAction = async (action: 'Resubmit' | 'Ignore') => {
     if (selectedIds.length === 0) return;
-    setExceptions((prev) => prev.filter((e) => !selectedIds.includes(e.id)));
+    try {
+      const selected = filtered.filter((item) => selectedIds.includes(item.id));
+      await Promise.all(selected.map((item) => api.updateScheduleVisit(item.id, {
+        evvStatus: action === 'Resubmit' ? 'pending' : 'ignored',
+      })));
+      await fetchExceptions();
+    } catch {
+      showToast('Failed to update EVV records.');
+      return;
+    }
     showToast(`${action} completed for ${selectedIds.length} exception(s).`);
     setSelectedIds([]);
   };

@@ -29,15 +29,12 @@ export const HomeCareExportedOasisPage: React.FC = () => {
   const fetchAssessments = useCallback(async () => {
     setLoading(true);
     try {
-      const fn = (api as any).getOasisAssessments || (api as any).getAssessments;
-      if (typeof fn === 'function') {
-        const res = await fn();
-        const list = Array.isArray(res) ? res : res?.assessments || [];
+      {
+        const res = await api.getOasisAssessments();
+        const list = Array.isArray(res) ? res : (res as any)?.assessments || [];
         setAssessments(
           list.filter((a: any) => String(a.status || '').toLowerCase().includes('exported'))
         );
-      } else {
-        setAssessments([]);
       }
     } catch (err) {
       console.error('Failed to fetch exported OASIS assessments:', err);
@@ -214,9 +211,14 @@ export const HomeCareExportedOasisPage: React.FC = () => {
                       </button>
                       <button
                         type="button"
-                        onClick={() => {
-                          setAssessments((prev) => prev.filter((x) => x.id !== a.id));
-                          showToast('Assessment reopened.');
+                        onClick={async () => {
+                          try {
+                            await api.updateQATaskStatus(a.id, 'Ready for Export');
+                            await fetchAssessments();
+                            showToast('Assessment reopened.');
+                          } catch {
+                            showToast('Failed to reopen assessment.');
+                          }
                         }}
                         className="text-slate-700 dark:text-slate-200 hover:underline font-medium"
                       >

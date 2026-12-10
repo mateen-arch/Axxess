@@ -207,7 +207,7 @@ export const CareOrbitHomeCareApp: React.FC = () => {
             <HomeCareIncidentLogPage onExit={() => setHomeCareTab('dashboard')} onNavigate={handleSelectTab} />
           ) : homeCareTab === 'create-client-infection-log' ? (
             <HomeCareClientInfectionLogPage onExit={() => setHomeCareTab('dashboard')} onNavigate={handleSelectTab} />
-          ) : homeCareTab === 'create-face-to-face-encounter' || homeCareTab === 'admin-new-face-to-face' ? (
+          ) : homeCareTab === 'create-face-to-face-encounter' || homeCareTab === 'create-f2f-encounter' || homeCareTab === 'admin-new-face-to-face' ? (
             <HomeCareFaceToFacePage onCancel={() => setHomeCareTab('dashboard')} onNavigate={handleSelectTab} />
           ) : homeCareTab === 'create-treatment' || homeCareTab === 'admin-new-treatment' ? (
             <HomeCareNewTreatmentPage onExit={() => setHomeCareTab('dashboard')} />
@@ -223,7 +223,7 @@ export const CareOrbitHomeCareApp: React.FC = () => {
             <HomeCareReportCenterPage />
           ) : homeCareTab === 'completed-reports' ? (
             <HomeCareCompletedReportsPage />
-          ) : homeCareTab === 'evv-exception-center' ? (
+          ) : homeCareTab === 'evv-exception-center' || homeCareTab === 'evv-legacy-visit-maintenance' ? (
             <HomeCareEvvExceptionCenterPage />
           ) : homeCareTab === 'completed-reports' ? (
             <HomeCareCompletedReportsPage />
@@ -235,7 +235,7 @@ export const CareOrbitHomeCareApp: React.FC = () => {
             <HomeCareIncidentLogPage onExit={() => setHomeCareTab('dashboard')} onNavigate={handleSelectTab} />
           ) : homeCareTab === 'create-client-infection-log' ? (
             <HomeCareClientInfectionLogPage onExit={() => setHomeCareTab('dashboard')} onNavigate={handleSelectTab} />
-          ) : homeCareTab === 'create-face-to-face-encounter' || homeCareTab === 'admin-new-face-to-face' ? (
+          ) : homeCareTab === 'create-face-to-face-encounter' || homeCareTab === 'create-f2f-encounter' || homeCareTab === 'admin-new-face-to-face' ? (
             <HomeCareFaceToFacePage onCancel={() => setHomeCareTab('dashboard')} onNavigate={handleSelectTab} />
           ) : homeCareTab === 'create-treatment' || homeCareTab === 'admin-new-treatment' ? (
             <HomeCareNewTreatmentPage onExit={() => setHomeCareTab('dashboard')} />
@@ -251,7 +251,7 @@ export const CareOrbitHomeCareApp: React.FC = () => {
             <HomeCareReportCenterPage />
           ) : homeCareTab === 'completed-reports' ? (
             <HomeCareCompletedReportsPage />
-          ) : homeCareTab === 'evv-exception-center' ? (
+          ) : homeCareTab === 'evv-exception-center' || homeCareTab === 'evv-legacy-visit-maintenance' ? (
             <HomeCareEvvExceptionCenterPage />
           ) : homeCareTab === 'completed-reports' ? (
             <HomeCareCompletedReportsPage />
@@ -263,7 +263,7 @@ export const CareOrbitHomeCareApp: React.FC = () => {
             <HomeCareOrdersToBeSentPage onNavigate={handleSelectTab} />
           ) : homeCareTab === 'orders-history' ? (
             <HomeCareOrdersHistoryPage onNavigate={handleSelectTab} />
-          ) : homeCareTab === 'oasis-ready-for-export' ? (
+          ) : homeCareTab === 'oasis-ready-for-export' || homeCareTab === 'not-exported-oasis' ? (
             <HomeCareOasisReadyForExportPage />
           ) : homeCareTab === 'exported-oasis' ? (
             <HomeCareExportedOasisPage />

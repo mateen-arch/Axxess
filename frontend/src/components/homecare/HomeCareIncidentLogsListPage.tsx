@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   AlertOctagon,
   Download,
@@ -12,6 +12,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { api } from '../../services/api';
 
 interface HomeCareIncidentLogsListPageProps {
   onNavigate?: (tabId: string) => void;
@@ -29,13 +30,12 @@ type SortKey =
   | 'followUpCompletedBy'
   | 'clientTags';
 
-const BRANCH_OPTIONS = ['Standard Home Care'];
-
 export const HomeCareIncidentLogsListPage: React.FC<
   HomeCareIncidentLogsListPageProps
 > = ({ onNavigate }) => {
   const { incidentLogs } = useHealthcare();
-  const [selectedBranches, setSelectedBranches] = useState<string[]>(['Standard Home Care']);
+  const [branches, setBranches] = useState<string[]>([]);
+  const [selectedBranches, setSelectedBranches] = useState<string[]>([]);
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [searchText, setSearchText] = useState('');
@@ -44,6 +44,10 @@ export const HomeCareIncidentLogsListPage: React.FC<
   const [sortAsc, setSortAsc] = useState(false);
   const [removedIds, setRemovedIds] = useState<string[]>([]);
   const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    api.getAgencyBranches().then((result) => setBranches((result.branches || []).filter((b) => b.isActive).map((b) => b.name))).catch(() => setBranches([]));
+  }, []);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -219,7 +223,7 @@ export const HomeCareIncidentLogsListPage: React.FC<
                 className="bg-transparent text-xs focus:outline-none flex-1 min-w-[80px]"
               >
                 <option value="">+ Branch</option>
-                {BRANCH_OPTIONS.map((b) => <option key={b} value={b}>{b}</option>)}
+                {branches.map((b) => <option key={b} value={b}>{b}</option>)}
               </select>
             </div>
           </div>

@@ -92,10 +92,10 @@ export const HomeCarePhysicianListPage: React.FC<HomeCarePhysicianListPageProps>
 
   const handleDelete = async (id: string) => {
     try {
-      const fn = (api as any).deletePhysician;
-      if (typeof fn === 'function') await fn(id);
+      await api.deletePhysician(id);
     } catch {
-      // ignore
+      showToast('Failed to deactivate physician.');
+      return;
     }
     setPhysicians((p) => p.filter((x) => x.id !== id));
     showToast('Physician deleted.');

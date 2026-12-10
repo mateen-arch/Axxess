@@ -204,6 +204,7 @@ export const HomeCareMyMessagesView: React.FC<HomeCareMyMessagesViewProps> = ({ 
         subject: composeSubject.trim(),
         body: composeBody.trim(),
         folder: 'inbox',
+        serviceLine: 'home_care',
       });
       showToast('Message sent successfully');
       setShowCompose(false);

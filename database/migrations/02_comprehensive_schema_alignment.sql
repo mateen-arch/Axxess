@@ -41,6 +41,9 @@ ALTER TABLE patients ADD COLUMN IF NOT EXISTS fall_risk BOOLEAN DEFAULT false;
 ALTER TABLE patients ADD COLUMN IF NOT EXISTS hospitalization_risk BOOLEAN DEFAULT false;
 ALTER TABLE patients ADD COLUMN IF NOT EXISTS infection_risk BOOLEAN DEFAULT false;
 ALTER TABLE patients ADD COLUMN IF NOT EXISTS full_code BOOLEAN DEFAULT true;
+ALTER TYPE patient_status_enum ADD VALUE IF NOT EXISTS 'non_admit';
+ALTER TYPE patient_status_enum ADD VALUE IF NOT EXISTS 'deleted';
+ALTER TYPE visit_status_enum ADD VALUE IF NOT EXISTS 'pending co-signature';
 
 -- 1.3 CLINICIANS
 ALTER TABLE clinicians ADD COLUMN IF NOT EXISTS name VARCHAR(255);
@@ -88,6 +91,7 @@ ALTER TABLE messages ADD COLUMN IF NOT EXISTS is_deleted BOOLEAN DEFAULT false;
 ALTER TABLE messages ADD COLUMN IF NOT EXISTS attachments JSONB DEFAULT '[]'::jsonb;
 
 -- 1.6 INTAKE REFERRALS
+ALTER TABLE intake_referrals ADD COLUMN IF NOT EXISTS organization_id UUID REFERENCES organizations(id) ON DELETE CASCADE;
 ALTER TABLE intake_referrals ADD COLUMN IF NOT EXISTS status VARCHAR(50) DEFAULT 'new';
 ALTER TABLE intake_referrals ADD COLUMN IF NOT EXISTS client_first_name VARCHAR(100);
 ALTER TABLE intake_referrals ADD COLUMN IF NOT EXISTS client_last_name VARCHAR(100);
@@ -526,5 +530,16 @@ SET scheduled_date = v.scheduled_start::date,
     day_of_week = EXTRACT(DOW FROM v.scheduled_start)::int,
     time_slot = TO_CHAR(v.scheduled_start, 'HH12:MI AM')
 WHERE v.scheduled_start IS NOT NULL AND (v.scheduled_date IS NULL OR v.day_of_week IS NULL OR v.time_slot IS NULL);
+
+-- Home Care form values that do not fit the core relational columns.
+ALTER TABLE face_to_face_encounters ADD COLUMN IF NOT EXISTS encounter_details JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE infection_logs ADD COLUMN IF NOT EXISTS details JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE incident_logs ADD COLUMN IF NOT EXISTS details JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE communication_notes ADD COLUMN IF NOT EXISTS subject VARCHAR(255) NOT NULL DEFAULT '';
+ALTER TABLE communication_notes ADD COLUMN IF NOT EXISTS details JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE physicians ADD COLUMN IF NOT EXISTS profile_details JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE intake_referrals ADD COLUMN IF NOT EXISTS details JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE patients ADD COLUMN IF NOT EXISTS non_admit_reason TEXT;
+ALTER TABLE patients ADD COLUMN IF NOT EXISTS non_admit_date DATE;
 
 -- =====================================================================

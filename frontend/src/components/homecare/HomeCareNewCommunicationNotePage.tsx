@@ -125,6 +125,7 @@ export const HomeCareNewCommunicationNotePage: React.FC<HomeCareNewCommunication
           body: text.trim(),
           patientId: selectedClientId,
           folder: 'inbox',
+          serviceLine: 'home_care',
         });
       }
 

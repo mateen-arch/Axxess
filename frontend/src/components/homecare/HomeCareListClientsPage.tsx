@@ -57,7 +57,7 @@ export const HomeCareListClientsPage: React.FC<HomeCareListClientsPageProps> = (
         const isMed = p.clientType === 'medical';
         if (clientType === 'Medical' && !isMed) return false;
         if (clientType === 'Non-Medical' && isMed) return false;
-        if (status !== 'All' && (p.status || 'Active') !== status) return false;
+        if (status !== 'All' && String(p.status || 'Active').toLowerCase() !== status.toLowerCase()) return false;
         if (selectedTags.length > 0) {
           const pTags = Array.isArray(p.tags)
             ? p.tags
@@ -110,8 +110,7 @@ export const HomeCareListClientsPage: React.FC<HomeCareListClientsPageProps> = (
       setDeletedIds((p) => [...p, id]);
       showToast('Client deleted.');
     } catch {
-      setDeletedIds((p) => [...p, id]);
-      showToast('Client removed from list.');
+      showToast('Failed to delete client.');
     }
   };
 

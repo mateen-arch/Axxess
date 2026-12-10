@@ -88,18 +88,15 @@ export const HomeCareNewCarePeriodPage: React.FC<HomeCareNewCarePeriodPageProps>
 
     setSubmitting(true);
     try {
-      const fn = (api as any).createEpisode || (api as any).createCarePeriod;
-      if (typeof fn === 'function') {
-        await fn({
-          patientId: selectedClientId,
-          startDate: carePeriodStartDate,
-          length: carePeriodLength,
-          startOfCareDate: socDate,
-          caseManager,
-          primaryPhysician,
-          comments,
-        });
-      }
+      await api.createEpisode({
+        patientId: selectedClientId,
+        episodeStartDate: carePeriodStartDate,
+        length: carePeriodLength,
+        startOfCareDate: socDate || carePeriodStartDate,
+        caseManager,
+        primaryPhysician,
+        comments,
+      });
       showToast('success', 'Care Period created successfully!');
       setSelectedClientId('');
       setCarePeriodStartDate('');

@@ -350,7 +350,7 @@ export const HomeCareNewMedicalClientPage: React.FC<HomeCareNewMedicalClientPage
     try {
       const mIdx = MONTHS.indexOf(dobMonth) + 1;
       const dobFormatted = `${dobYear}-${String(mIdx).padStart(2, '0')}-${String(dobDay).padStart(2, '0')}`;
-      await api.createPatient({
+      const createdPatient = await api.createPatient({
         firstName: firstName.trim(),
         middleInitial: middleInitial.trim(),
         lastName: lastName.trim(),
@@ -373,9 +373,22 @@ export const HomeCareNewMedicalClientPage: React.FC<HomeCareNewMedicalClientPage
         triageLevel,
         evacuationZone,
         comments: generalComments,
+        admissionDetails: { middleInitial, country, primaryPhoneType, altPhones, pronouns, medicaidNumber, altMedicaidNumber, ssn, veteran, dnr, maritalStatus, height: { value: heightVal, unit: heightUnit }, weight: { value: weightVal, unit: weightUnit }, language, ethnicities, races, tags, admissionHour, assignedClinician, createCarePeriod, carePeriodStartDate, carePeriodLength, createFaceToFace, physicianIsReferralSource, primaryPharmacy, admissionDiagnosis: { description: admissionDiagDesc, code: admissionDiagCode, onset: admissionDiagOE, date: admissionDiagDate }, diagnoses, paymentSources, hasAccident, accidentDate, accidentType, accidentNotes, servicesRequired, dme: dmeList, dmeNonStandard, triageLevel, needsEmergencyAssistance, contactedOfficials, medicalEquipment, evacuationZone, evacuationContact: { sameAsEmergencyContact, country: evacCountry, address1: evacAddress1, address2: evacAddress2, city: evacCity, postalCode: evacPostal1, phone: evacPhone, phoneType: evacPhoneType }, epComments, referralType, referralDate, requestedSocDate, admissionSource, admissionType, marketer },
       });
 
-      showToast('success', status === 'Active' ? 'Medical client admitted successfully!' : 'Medical client saved as pending.');
+      const followUpErrors: string[] = [];
+      if (createCarePeriod) {
+        try {
+          await api.createEpisode({ patientId: createdPatient.id, startOfCareDate: socDate, episodeStartDate: carePeriodStartDate, length: carePeriodLength, caseManager, primaryPhysician, primaryInsurance: paymentSources[0]?.paymentSource, comments: epComments });
+        } catch (error) { console.error('Client saved, but care period creation failed:', error); followUpErrors.push('care period'); }
+      }
+      if (createFaceToFace) {
+        try {
+          await api.createFaceToFaceEncounter({ patientId: createdPatient.id, physician: primaryPhysician || 'Attending Physician', encounterDate: socDate, carePeriod: carePeriodStartDate, physicianType: 'POC Certifying Physician', status: 'Pending' });
+        } catch (error) { console.error('Client saved, but face-to-face creation failed:', error); followUpErrors.push('face-to-face encounter'); }
+      }
+
+      showToast(followUpErrors.length ? 'error' : 'success', followUpErrors.length ? `Client saved, but ${followUpErrors.join(' and ')} could not be created.` : status === 'Active' ? 'Medical client admitted successfully!' : 'Medical client saved as pending.');
       if (onSuccess) onSuccess();
     } catch (err) {
       console.error('Failed to save medical client:', err);

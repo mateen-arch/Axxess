@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   ClipboardList,
   Download,
@@ -10,6 +10,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { api } from '../../services/api';
 
 interface HomeCareInquiryListPageProps {
   onNavigate?: (tabId: string) => void;
@@ -17,13 +18,12 @@ interface HomeCareInquiryListPageProps {
 
 type SortKey = 'inquiryDate' | 'createdBy' | 'createdAt';
 
-const BRANCH_OPTIONS = ['Standard Home Care'];
-
 export const HomeCareInquiryListPage: React.FC<HomeCareInquiryListPageProps> = ({
   onNavigate,
 }) => {
-  const { referrals } = useHealthcare();
-  const [selectedBranches, setSelectedBranches] = useState<string[]>(['Standard Home Care']);
+  const { inquiries: inquiryRecords } = useHealthcare();
+  const [branches, setBranches] = useState<string[]>([]);
+  const [selectedBranches, setSelectedBranches] = useState<string[]>([]);
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [sortKey, setSortKey] = useState<SortKey>('inquiryDate');
@@ -31,22 +31,23 @@ export const HomeCareInquiryListPage: React.FC<HomeCareInquiryListPageProps> = (
   const [removedIds, setRemovedIds] = useState<string[]>([]);
   const [toast, setToast] = useState<string | null>(null);
 
+  useEffect(() => {
+    api.getAgencyBranches().then((result) => setBranches((result.branches || []).filter((b) => b.isActive).map((b) => b.name))).catch(() => setBranches([]));
+  }, []);
+
   const showToast = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(null), 3000);
   };
 
   const inquiries = useMemo(() => {
-    return (referrals || [])
+    return (inquiryRecords || [])
       .filter((r: any) => !removedIds.includes(r.id))
+      .map((r: any) => ({ ...r, firstName: r.firstName || r.clientFirstName, lastName: r.lastName || r.clientLastName }))
       .filter((r: any) => {
-        const isInq =
-          String(r.referralType || '').toLowerCase() === 'inquiry' ||
-          String(r.status || '').toLowerCase() === 'inquiry';
-        if (!isInq) return false;
         if (
           selectedBranches.length > 0 &&
-          !selectedBranches.includes(r.branch || 'Standard Home Care')
+          !selectedBranches.includes(r.branch || '')
         ) {
           return false;
         }
@@ -60,7 +61,7 @@ export const HomeCareInquiryListPage: React.FC<HomeCareInquiryListPageProps> = (
         const vb = String(b[sortKey] || b.referralDate || '').toLowerCase();
         return sortAsc ? va.localeCompare(vb) : vb.localeCompare(va);
       });
-  }, [referrals, removedIds, selectedBranches, startDate, endDate, sortKey, sortAsc]);
+  }, [inquiryRecords, removedIds, selectedBranches, startDate, endDate, sortKey, sortAsc]);
 
   const handleSort = (key: SortKey) => {
     if (sortKey === key) setSortAsc((p) => !p);
@@ -179,7 +180,7 @@ export const HomeCareInquiryListPage: React.FC<HomeCareInquiryListPageProps> = (
                 className="bg-transparent text-xs focus:outline-none flex-1 min-w-[100px]"
               >
                 <option value="">+ Add Branch</option>
-                {BRANCH_OPTIONS.map((b) => <option key={b} value={b}>{b}</option>)}
+                {branches.map((b) => <option key={b} value={b}>{b}</option>)}
               </select>
             </div>
           </div>
