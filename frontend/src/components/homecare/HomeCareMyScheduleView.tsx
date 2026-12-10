@@ -32,6 +32,23 @@ function normalizeStatus(raw: string): 'scheduled' | 'completed' | 'missed' | 'r
   return 'scheduled';
 }
 
+function toCalendarDate(value: unknown): string {
+  if (!value) return '';
+  const raw = String(value).trim();
+  const isoDate = raw.match(/^(\d{4}-\d{2}-\d{2})/);
+  if (isoDate) return isoDate[1];
+  const usDate = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (usDate) return `${usDate[3]}-${usDate[1].padStart(2, '0')}-${usDate[2].padStart(2, '0')}`;
+  return '';
+}
+
+function localDateKey(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
 const STATUS_BADGE: Record<ScheduleTaskItem['status'], string> = {
   scheduled: 'bg-sky-100 text-sky-800 border-sky-200 dark:bg-sky-950/50 dark:text-sky-300 dark:border-sky-800',
   completed: 'bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800',
@@ -73,7 +90,7 @@ export const HomeCareMyScheduleView: React.FC = () => {
         visitsRes.forEach((v: any) => {
           items.push({
             id: `visit-${v.id}`,
-            date: String(v.scheduledDate || '').slice(0, 10),
+            date: toCalendarDate(v.scheduledDate || v.date || v.scheduledStart),
             title: v.visitType || 'Scheduled Shift',
             clientName: v.patientName || 'Client',
             status: normalizeStatus(v.status),
@@ -95,7 +112,7 @@ export const HomeCareMyScheduleView: React.FC = () => {
         rows.forEach((t: any) => {
           items.push({
             id: `task-${t.id}`,
-            date: String(t.scheduleStart || t.scheduleEnd || '').slice(0, 10),
+            date: toCalendarDate(t.scheduleStart || t.scheduleEnd),
             title: t.task || t.taskName || 'Client Task',
             clientName: `${pat.lastName}, ${pat.firstName}`,
             status: normalizeStatus(t.status),
@@ -370,9 +387,9 @@ export const HomeCareMyScheduleView: React.FC = () => {
 
           <div className={`grid ${mode === 'Day' ? 'grid-cols-1' : 'grid-cols-7'} divide-x divide-y divide-pearl-100 dark:divide-charcoal-750`}>
             {calendarDays.map((day) => {
-              const iso = day.toISOString().slice(0, 10);
+              const iso = localDateKey(day);
               const isCurrentMonth = day.getMonth() === currentDate.getMonth();
-              const isToday = iso === new Date().toISOString().slice(0, 10);
+              const isToday = iso === localDateKey(new Date());
               const dayTasks = tasks.filter((t) => t.date === iso);
 
               return (
@@ -385,15 +402,22 @@ export const HomeCareMyScheduleView: React.FC = () => {
                   }`}
                 >
                   <div className="flex items-center justify-between mb-1.5">
-                    <span
-                      className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold ${
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCurrentDate(new Date(day.getFullYear(), day.getMonth(), day.getDate()));
+                        setMode('Day');
+                        setShowListView(false);
+                      }}
+                      aria-label={`Show schedule for ${day.toLocaleDateString()}`}
+                      className={`inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold cursor-pointer hover:bg-rose-100 hover:text-rose-700 dark:hover:bg-rose-950/60 ${
                         isToday
                           ? 'bg-rose-600 text-white'
                           : 'text-slate-700 dark:text-slate-200'
                       }`}
                     >
                       {day.getDate()}
-                    </span>
+                    </button>
                     {dayTasks.length > 0 && (
                       <span className="text-[10px] font-bold text-slate-400">
                         {dayTasks.length}
