@@ -48,6 +48,18 @@ interface SubPageModalProps {
   onNavigate?: (tabId: string) => void;
 }
 
+const safeText = (val: any, fallback = '—'): string => {
+  if (val === null || val === undefined || val === '') return fallback;
+  if (typeof val === 'string' || typeof val === 'number') return String(val);
+  if (typeof val === 'object') {
+    const parts = [val.street || val.addressLine1, val.city, val.state, val.zip || val.postalCode].filter(Boolean);
+    if (parts.length > 0) return parts.join(', ');
+    if (val.name) return String(val.name);
+    return fallback;
+  }
+  return String(val);
+};
+
 const SubWindow: React.FC<{
   title: string;
   onClose: () => void;
@@ -219,22 +231,22 @@ export const HomeCareClientCenterSubPages: React.FC<SubPageModalProps> = ({
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 dark:bg-slate-800/40 p-4 rounded-xl">
               <div><span className="text-slate-400 block">Name</span><strong className="text-slate-900 dark:text-white">{clientName}</strong></div>
-              <div><span className="text-slate-400 block">MRN</span><strong>{client?.mrn || '—'}</strong></div>
-              <div><span className="text-slate-400 block">DOB</span><strong>{client?.dob || '—'}</strong></div>
-              <div><span className="text-slate-400 block">Sex</span><strong>{client?.gender || '—'}</strong></div>
-              <div><span className="text-slate-400 block">Phone</span><strong>{client?.phone || '—'}</strong></div>
-              <div><span className="text-slate-400 block">SOC</span><strong>{client?.startOfCare || '—'}</strong></div>
-              <div className="col-span-2"><span className="text-slate-400 block">Address</span><strong>{client?.address || '—'}</strong></div>
+              <div><span className="text-slate-400 block">MRN</span><strong>{safeText(client?.mrn)}</strong></div>
+              <div><span className="text-slate-400 block">DOB</span><strong>{safeText(client?.dob)}</strong></div>
+              <div><span className="text-slate-400 block">Sex</span><strong>{safeText(client?.gender)}</strong></div>
+              <div><span className="text-slate-400 block">Phone</span><strong>{safeText(client?.phone)}</strong></div>
+              <div><span className="text-slate-400 block">SOC</span><strong>{safeText(client?.startOfCare)}</strong></div>
+              <div className="col-span-2"><span className="text-slate-400 block">Address</span><strong>{safeText(client?.address)}</strong></div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800">
                 <h3 className="font-bold text-rose-600 mb-1">Insurance</h3>
-                <p>{client?.primaryInsurance || 'Private (Self) Pay'}</p>
+                <p>{safeText(client?.primaryInsurance, 'Private (Self) Pay')}</p>
               </div>
               <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800">
                 <h3 className="font-bold text-rose-600 mb-1">Primary Physician</h3>
-                <p>{client?.primaryPhysician || 'Not Assigned'}</p>
+                <p>{safeText(client?.primaryPhysician, 'Not Assigned')}</p>
               </div>
             </div>
 
