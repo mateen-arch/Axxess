@@ -23,6 +23,16 @@ const STATUS_BADGE: Record<string, string> = {
   Unauthorized: 'bg-red-50 border-red-300 text-red-800',
 };
 
+const toCalendarDate = (value: unknown) => {
+  const raw = String(value || '').trim();
+  const iso = raw.match(/^(\d{4}-\d{2}-\d{2})/);
+  if (iso) return iso[1];
+  const us = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  return us ? `${us[3]}-${us[1].padStart(2, '0')}-${us[2].padStart(2, '0')}` : '';
+};
+
+const localDateKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+
 export const HomeCareScheduleSummaryPage: React.FC<HomeCareScheduleSummaryPageProps> = ({
   onNavigate,
 }) => {
@@ -54,7 +64,7 @@ export const HomeCareScheduleSummaryPage: React.FC<HomeCareScheduleSummaryPagePr
       const d = new Date(start);
       d.setDate(start.getDate() + i);
       cols.push({
-        iso: d.toISOString().slice(0, 10),
+        iso: localDateKey(d),
         label: d.toLocaleDateString('en-US', { weekday: 'short', month: 'numeric', day: 'numeric' }),
       });
     }
@@ -96,7 +106,7 @@ export const HomeCareScheduleSummaryPage: React.FC<HomeCareScheduleSummaryPagePr
     };
     const isoSet = new Set(dayColumns.map((c) => c.iso));
     (visits || []).forEach((v: any) => {
-      const iso = String(v.scheduledDate || '').slice(0, 10);
+      const iso = toCalendarDate(v.scheduledDate || v.date || v.scheduledStart);
       if (!isoSet.has(iso)) return;
       const hrs = Number(v.durationHours || 1);
       counts.All += hrs;
@@ -108,6 +118,27 @@ export const HomeCareScheduleSummaryPage: React.FC<HomeCareScheduleSummaryPagePr
     return counts;
   }, [visits, dayColumns]);
 
+  const printableVisits = useMemo(() => {
+    const visibleDates = new Set(dayColumns.map((col) => col.iso));
+    return rows.flatMap((person: any) => (visits || [])
+      .filter((visit: any) => {
+        const personMatches = rowMode === 'Clients'
+          ? String(visit.patientId) === String(person.id)
+          : String(visit.clinicianId) === String(person.id) || visit.clinicianName === person.name;
+        if (!personMatches || !visibleDates.has(toCalendarDate(visit.scheduledDate || visit.date || visit.scheduledStart))) return false;
+        if (legendStatus !== 'All' && legendStatus !== 'Total') {
+          if (legendStatus === 'Unauthorized') return visit.authorized === false;
+          return (visit.status || 'Scheduled') === legendStatus;
+        }
+        return true;
+      })
+      .map((visit: any) => ({
+        ...visit,
+        personLabel: person.name || `${person.lastName || ''}, ${person.firstName || ''}`,
+      }))
+    );
+  }, [rows, visits, rowMode, dayColumns, legendStatus]);
+
   return (
     <div className="space-y-5 pb-12">
       {toast && (
@@ -117,6 +148,7 @@ export const HomeCareScheduleSummaryPage: React.FC<HomeCareScheduleSummaryPagePr
         </div>
       )}
 
+      <div className="homecare-organization-schedule-screen">
       {/* Header matching Alert Center */}
       <div className="flex flex-col gap-4 rounded-2xl border border-pearl-200/90 bg-white p-5 shadow-xs sm:flex-row sm:items-center sm:justify-between dark:border-charcoal-700 dark:bg-charcoal-850">
         <div className="flex items-center gap-3">
@@ -284,7 +316,7 @@ export const HomeCareScheduleSummaryPage: React.FC<HomeCareScheduleSummaryPagePr
                       </td>
                       {dayColumns.map((col) => {
                         const cellTasks = personVisits.filter(
-                          (v: any) => String(v.scheduledDate || '').slice(0, 10) === col.iso
+                          (v: any) => toCalendarDate(v.scheduledDate || v.date || v.scheduledStart) === col.iso
                         );
                         return (
                           <td key={col.iso} className="py-2 px-2 border-l border-slate-100 dark:border-slate-800 space-y-1.5">
@@ -340,6 +372,34 @@ export const HomeCareScheduleSummaryPage: React.FC<HomeCareScheduleSummaryPagePr
           </div>
         </div>
       </div>
+      </div>
+
+      <section className="print-only homecare-print-agenda">
+        <div className="homecare-print-section-heading">
+          <div>
+            <p>{rowMode === 'Clients' ? 'Client schedule' : 'Employee schedule'} · {dateRangeLabel}</p>
+            <h2>{viewType} organization schedule</h2>
+          </div>
+          <span>{printableVisits.length} scheduled item{printableVisits.length === 1 ? '' : 's'}</span>
+        </div>
+        <table>
+          <thead><tr><th>Date</th><th>{rowMode === 'Clients' ? 'Client' : 'Employee'}</th><th>Visit / Task</th><th>{rowMode === 'Clients' ? 'Clinician' : 'Client'}</th><th>Time</th><th>Status</th></tr></thead>
+          <tbody>
+            {printableVisits.length === 0 ? (
+              <tr><td colSpan={6}>No scheduled activity for the selected period and filters.</td></tr>
+            ) : [...printableVisits].sort((a: any, b: any) => toCalendarDate(a.scheduledDate || a.date || a.scheduledStart).localeCompare(toCalendarDate(b.scheduledDate || b.date || b.scheduledStart))).map((visit: any) => (
+              <tr key={visit.id}>
+                <td>{toCalendarDate(visit.scheduledDate || visit.date || visit.scheduledStart)}</td>
+                <td>{visit.personLabel}</td>
+                <td>{visit.visitType || visit.task || 'Home Care Visit'}</td>
+                <td>{rowMode === 'Clients' ? visit.clinicianName || 'Unassigned' : visit.patientName || 'Client'}</td>
+                <td>{visit.timeSlot || visit.timeIn || '—'}</td>
+                <td>{visit.status || 'Scheduled'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
     </div>
   );
 };

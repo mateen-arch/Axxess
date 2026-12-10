@@ -324,6 +324,47 @@ textarea:focus-visible {
   .homecare-app .homecare-print-content .fixed:not(.homecare-subwindow) { display: none !important; }
   .homecare-schedule-screen { display: none !important; }
   .homecare-print-agenda { display: block !important; }
+  .homecare-messages-screen,
+  .homecare-schedule-center-screen,
+  .homecare-organization-schedule-screen { display: none !important; }
+  .homecare-message-printout { display: block !important; }
+
+  .homecare-message-metadata {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 0 16pt !important;
+    margin: 0 0 14pt !important;
+    padding: 8pt 10pt !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 4px !important;
+    background: #f8fafc !important;
+  }
+  .homecare-message-metadata > div {
+    display: grid !important;
+    grid-template-columns: 45pt minmax(0, 1fr) !important;
+    gap: 6pt !important;
+    padding: 5pt 0 !important;
+    border-bottom: 1px solid #e2e8f0 !important;
+  }
+  .homecare-message-metadata dt {
+    color: #64748b !important;
+    font: 700 8pt/1.3 Arial, sans-serif !important;
+    text-transform: uppercase !important;
+  }
+  .homecare-message-metadata dd {
+    margin: 0 !important;
+    font: 9pt/1.35 Arial, sans-serif !important;
+    overflow-wrap: anywhere !important;
+  }
+  .homecare-message-body {
+    padding: 12pt !important;
+    border: 1px solid #cbd5e1 !important;
+    border-top: 3px solid #be123c !important;
+    border-radius: 4px !important;
+    font: 10pt/1.55 Arial, sans-serif !important;
+    overflow-wrap: anywhere !important;
+  }
+  .homecare-message-body p { margin: 0 0 8pt !important; }
 
   .homecare-print-section-heading {
     display: flex !important;
@@ -684,5 +725,14 @@ textarea:focus-visible {
     border: none !important;
     box-shadow: none !important;
     background: #ffffff !important;
+  }
+
+  .homecare-app .homecare-print-content .rounded-2xl,
+  .homecare-app .homecare-print-content .rounded-3xl,
+  .homecare-app .homecare-print-content .rounded-xl,
+  .homecare-app .homecare-print-content .glass-panel,
+  .homecare-app .homecare-print-content .card {
+    page-break-inside: auto !important;
+    break-inside: auto !important;
   }
 }

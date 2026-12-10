@@ -62,6 +62,7 @@ import { HomeCareServicePlanListPage } from '../homecare/HomeCareServicePlanList
 import { HomeCareReportCenterPage } from '../homecare/HomeCareReportCenterPage';
 import { HomeCareCompletedReportsPage } from '../homecare/HomeCareCompletedReportsPage';
 import { HomeCareEvvExceptionCenterPage } from '../homecare/HomeCareEvvExceptionCenterPage';
+import { HomeCareEvvLegacyVisitMaintenancePage } from '../homecare/HomeCareEvvLegacyVisitMaintenancePage';
 import { AppSwitcherModal } from '../portal/AppSwitcherModal';
 
 export const CareOrbitHomeCareApp: React.FC = () => {
@@ -244,8 +245,10 @@ export const CareOrbitHomeCareApp: React.FC = () => {
             <HomeCareReportCenterPage />
           ) : homeCareTab === 'completed-reports' ? (
             <HomeCareCompletedReportsPage />
-          ) : homeCareTab === 'evv-exception-center' || homeCareTab === 'evv-legacy-visit-maintenance' ? (
+          ) : homeCareTab === 'evv-exception-center' ? (
             <HomeCareEvvExceptionCenterPage />
+          ) : homeCareTab === 'evv-legacy-visit-maintenance' ? (
+            <HomeCareEvvLegacyVisitMaintenancePage />
           ) : homeCareTab === 'completed-reports' ? (
             <HomeCareCompletedReportsPage />
           ) : homeCareTab === 'evv-exception-center' ? (

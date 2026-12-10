@@ -249,6 +249,7 @@ export const HomeCareMyMessagesView: React.FC<HomeCareMyMessagesViewProps> = ({ 
         </div>
       )}
 
+      <div className="homecare-messages-screen">
       {/* Page Header matching Alert Center */}
       <div className="flex flex-col gap-4 rounded-2xl border border-pearl-200/90 bg-white p-5 shadow-xs sm:flex-row sm:items-center sm:justify-between dark:border-charcoal-700 dark:bg-charcoal-850">
         <div className="flex items-center gap-3 min-w-0">
@@ -680,6 +681,30 @@ export const HomeCareMyMessagesView: React.FC<HomeCareMyMessagesViewProps> = ({ 
             )}
           </div>
         </div>
+
+      </div>
+
+      {activeMessage && (
+        <article className="print-only homecare-message-printout">
+          <div className="homecare-print-section-heading">
+            <div>
+              <p>Secure internal message</p>
+              <h2>{activeMessage.subject || '(No Subject)'}</h2>
+            </div>
+          </div>
+          <dl className="homecare-message-metadata">
+            <div><dt>From</dt><dd>{activeMessage.fromName || activeMessage.senderName || activeMessage.from || 'CareOrbit System'}</dd></div>
+            <div><dt>To</dt><dd>{activeMessage.toName || activeMessage.recipientName || activeMessage.to || userName}</dd></div>
+            <div><dt>Sent</dt><dd>{formatDateTime(activeMessage.sentAt || activeMessage.createdAt || activeMessage.date)}</dd></div>
+            <div><dt>Agency</dt><dd>{agencyName}</dd></div>
+          </dl>
+          <div className="homecare-message-body">
+            {activeMessage.htmlBody || activeMessage.body ? (
+              <div dangerouslySetInnerHTML={{ __html: String(activeMessage.htmlBody || activeMessage.body).replace(/\n/g, '<br />') }} />
+            ) : <p>No message content.</p>}
+          </div>
+        </article>
+      )}
 
       {/* New Message Modal */}
       {showCompose && (

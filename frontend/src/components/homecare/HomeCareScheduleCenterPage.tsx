@@ -22,6 +22,16 @@ interface HomeCareScheduleCenterPageProps {
 
 const DAYS_OF_WEEK = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
+const toCalendarDate = (value: unknown) => {
+  const raw = String(value || '').trim();
+  const iso = raw.match(/^(\d{4}-\d{2}-\d{2})/);
+  if (iso) return iso[1];
+  const us = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  return us ? `${us[3]}-${us[1].padStart(2, '0')}-${us[2].padStart(2, '0')}` : '';
+};
+
+const localDateKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+
 const STATUS_COLORS: Record<string, string> = {
   Scheduled: 'bg-sky-50 border-sky-200 text-sky-800',
   Completed: 'bg-emerald-50 border-emerald-200 text-emerald-800',
@@ -99,8 +109,8 @@ export const HomeCareScheduleCenterPage: React.FC<HomeCareScheduleCenterPageProp
           : String(v.clinicianId) === String(selectedPerson.id) || v.clinicianName === selectedPerson.name
       )
       .sort((a: any, b: any) => {
-        const da = String(a.scheduledDate || '');
-        const db = String(b.scheduledDate || '');
+        const da = toCalendarDate(a.scheduledDate || a.date || a.scheduledStart);
+        const db = toCalendarDate(b.scheduledDate || b.date || b.scheduledStart);
         return taskSortAsc ? da.localeCompare(db) : db.localeCompare(da);
       });
   }, [visits, selectedPerson, selectorMode, taskSortAsc]);
@@ -118,13 +128,13 @@ export const HomeCareScheduleCenterPage: React.FC<HomeCareScheduleCenterPageProp
       cells.push({
         date: d,
         inMonth: d.getMonth() === month,
-        iso: d.toISOString().slice(0, 10),
+        iso: localDateKey(d),
       });
     }
     return cells;
   }, [currentDate]);
 
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = localDateKey(new Date());
   const monthLabel = currentDate.toLocaleString('en-US', { month: 'long', year: 'numeric' });
 
   const shiftMonth = (delta: number) => {
@@ -140,6 +150,7 @@ export const HomeCareScheduleCenterPage: React.FC<HomeCareScheduleCenterPageProp
         </div>
       )}
 
+      <div className="homecare-schedule-center-screen">
       {/* Header matching Alert Center */}
       <div className="flex flex-col gap-4 rounded-2xl border border-pearl-200/90 bg-white p-5 shadow-xs sm:flex-row sm:items-center sm:justify-between dark:border-charcoal-700 dark:bg-charcoal-850">
         <div className="flex items-center gap-3">
@@ -503,6 +514,34 @@ export const HomeCareScheduleCenterPage: React.FC<HomeCareScheduleCenterPageProp
           )}
         </div>
       </div>
+
+      </div>
+
+      <section className="print-only homecare-print-agenda">
+        <div className="homecare-print-section-heading">
+          <div>
+            <p>{selectorMode} schedule · {monthLabel}</p>
+            <h2>{selectedPerson?.name || `${selectedPerson?.lastName || ''}, ${selectedPerson?.firstName || ''}`}</h2>
+          </div>
+          <span>{filteredVisits.length} visit{filteredVisits.length === 1 ? '' : 's'}</span>
+        </div>
+        <table>
+          <thead><tr><th>Date</th><th>Visit / Task</th><th>{selectorMode === 'Client' ? 'Clinician' : 'Client'}</th><th>Time</th><th>Status</th></tr></thead>
+          <tbody>
+            {filteredVisits.length === 0 ? (
+              <tr><td colSpan={5}>No scheduled visits for this {selectorMode.toLowerCase()}.</td></tr>
+            ) : [...filteredVisits].sort((a: any, b: any) => toCalendarDate(a.scheduledDate || a.date || a.scheduledStart).localeCompare(toCalendarDate(b.scheduledDate || b.date || b.scheduledStart))).map((visit: any) => (
+              <tr key={visit.id}>
+                <td>{toCalendarDate(visit.scheduledDate || visit.date || visit.scheduledStart)}</td>
+                <td>{visit.visitType || 'Home Care Visit'}</td>
+                <td>{selectorMode === 'Client' ? visit.clinicianName || 'Unassigned' : visit.patientName || selectedPerson?.name || 'Client'}</td>
+                <td>{visit.timeSlot || visit.timeIn || '—'}</td>
+                <td>{visit.status || 'Scheduled'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
     </div>
   );
 };
