@@ -187,11 +187,9 @@ export const CareOrbitHomeCareApp: React.FC = () => {
               </div>
             </div>
             <div className="homecare-print-rule" />
+            <p className="homecare-print-confidential">Confidential care record · For authorized use only</p>
           </div>
-          <div className="print-only homecare-print-footer" aria-hidden="true">
-            <span>CareOrbit™ Home Care</span>
-            <span>Confidential care record · For authorized use only</span>
-          </div>
+          <div className="homecare-print-content">
           {homeCareTab === 'dashboard' ? (
             <HomeCareDashboard onNavigate={handleSelectTab} />
           ) : homeCareTab === 'alert-center' ? (
@@ -347,6 +345,7 @@ export const CareOrbitHomeCareApp: React.FC = () => {
               onBack={() => setHomeCareTab('dashboard')}
             />
           )}
+          </div>
         </main>
       </div>
 

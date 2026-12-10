@@ -206,6 +206,7 @@ export const HomeCareMyScheduleView: React.FC = () => {
         </div>
       )}
 
+      <div className="homecare-schedule-screen">
       {/* Clinician Profile Header */}
       <div className="rounded-2xl border border-pearl-200/90 bg-white/95 p-4 sm:p-5 shadow-xs dark:border-charcoal-700 dark:bg-charcoal-850">
         <div className="flex flex-wrap items-center justify-between gap-4">
@@ -447,6 +448,41 @@ export const HomeCareMyScheduleView: React.FC = () => {
           </div>
         </div>
       )}
+      </div>
+
+      <section className="print-only homecare-print-agenda">
+        <div className="homecare-print-section-heading">
+          <div>
+            <p>Care team schedule</p>
+            <h2>Schedule details</h2>
+          </div>
+          <span>{tasks.length} scheduled item{tasks.length === 1 ? '' : 's'}</span>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Client</th>
+              <th>Task / Visit</th>
+              <th>Time</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {tasks.length === 0 ? (
+              <tr><td colSpan={5}>No scheduled items for this period.</td></tr>
+            ) : [...tasks].sort((a, b) => a.date.localeCompare(b.date) || a.timeSlot.localeCompare(b.timeSlot)).map((task) => (
+              <tr key={task.id}>
+                <td>{task.date}</td>
+                <td>{task.clientName}</td>
+                <td>{task.title}</td>
+                <td>{task.timeSlot}</td>
+                <td>{task.status}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
     </div>
   );
 };

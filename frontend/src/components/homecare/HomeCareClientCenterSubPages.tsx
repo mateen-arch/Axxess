@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import {
   X,
   Minimize2,
@@ -68,10 +69,10 @@ const SubWindow: React.FC<{
   const [minimized, setMinimized] = useState(false);
   const [maximized, setMaximized] = useState(false);
 
-  return (
-    <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6">
+  return createPortal((
+    <div className="homecare-subwindow fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6">
       <div
-        className={`bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden transition-all ${
+        className={`homecare-subwindow-panel bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden transition-all ${
           maximized ? 'w-full h-full' : 'w-full max-w-6xl max-h-[90vh]'
         }`}
       >
@@ -89,10 +90,10 @@ const SubWindow: React.FC<{
             </button>
           </div>
         </div>
-        {!minimized && <div className="flex-1 overflow-y-auto p-5 space-y-4">{children}</div>}
+        {!minimized && <div className="homecare-subwindow-body flex-1 overflow-y-auto p-5 space-y-4">{children}</div>}
       </div>
     </div>
-  );
+  ), document.body);
 };
 
 export const HomeCareClientCenterSubPages: React.FC<SubPageModalProps> = ({
@@ -188,7 +189,7 @@ export const HomeCareClientCenterSubPages: React.FC<SubPageModalProps> = ({
       {/* B1. CLIENT PROFILE */}
       {activeLink === 'client-profile' && (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs">
+          <div className="homecare-subwindow-toolbar flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs">
             <div className="flex items-center gap-2">
               <button type="button" onClick={() => setPageNum((p) => Math.max(1, p - 1))} className="p-1.5 rounded-lg hover:bg-white dark:hover:bg-slate-700">
                 <ChevronLeft className="w-4 h-4" />

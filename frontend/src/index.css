@@ -296,8 +296,7 @@ textarea:focus-visible {
 }
 
 @media print {
-  .homecare-app .homecare-print-header,
-  .homecare-app .homecare-print-footer {
+  .homecare-app .homecare-print-header {
     display: block !important;
   }
 
@@ -305,6 +304,86 @@ textarea:focus-visible {
   .homecare-app > aside,
   .homecare-app .app-switcher-modal {
     display: none !important;
+  }
+
+  .homecare-app .homecare-print-content {
+    display: block !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    position: static !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .homecare-app .homecare-print-content > * { max-width: 100% !important; }
+  .homecare-app .homecare-print-content .fixed:not(.homecare-subwindow) { display: none !important; }
+  .homecare-schedule-screen { display: none !important; }
+  .homecare-print-agenda { display: block !important; }
+
+  .homecare-print-section-heading {
+    display: flex !important;
+    align-items: flex-end !important;
+    justify-content: space-between !important;
+    gap: 12pt !important;
+    padding: 0 0 8pt !important;
+    margin: 0 0 8pt !important;
+    border-bottom: 1px solid #cbd5e1 !important;
+  }
+  .homecare-print-section-heading p {
+    margin: 0 0 3pt !important;
+    color: #be123c !important;
+    font: 700 8pt/1.2 Arial, sans-serif !important;
+    letter-spacing: 0.7pt !important;
+    text-transform: uppercase !important;
+  }
+  .homecare-print-section-heading h2 {
+    margin: 0 !important;
+    font: 800 14pt/1.2 Arial, sans-serif !important;
+  }
+  .homecare-print-section-heading > span {
+    color: #475569 !important;
+    font: 700 8pt/1.2 Arial, sans-serif !important;
+  }
+
+  body:has(.homecare-subwindow) .homecare-app .homecare-print-content { display: none !important; }
+  .homecare-subwindow,
+  .homecare-subwindow * { visibility: visible !important; }
+
+  .homecare-subwindow {
+    position: static !important;
+    inset: auto !important;
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #fff !important;
+    backdrop-filter: none !important;
+  }
+
+  .homecare-subwindow-panel,
+  .homecare-subwindow-body {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    max-width: 100% !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: #fff !important;
   }
 
   .homecare-app .homecare-print-header {
@@ -386,18 +465,22 @@ textarea:focus-visible {
     margin-top: 10pt !important;
     background: linear-gradient(90deg, #be123c 0%, #be123c 22%, #fecdd3 22%, #fecdd3 100%) !important;
   }
-  .homecare-print-footer {
-    position: fixed !important;
-    right: 0 !important;
-    bottom: -7mm !important;
-    left: 0 !important;
-    display: flex !important;
-    justify-content: space-between !important;
-    padding-top: 4pt !important;
-    border-top: 1px solid #e2e8f0 !important;
+  .homecare-print-confidential {
+    margin: 6pt 0 0 !important;
     color: #64748b !important;
     font: 7pt/1.2 Arial, sans-serif !important;
+    letter-spacing: 0.2pt !important;
   }
+
+  .homecare-subwindow > div:first-child {
+    margin: 0 0 8pt !important;
+    padding: 0 0 6pt !important;
+    border-bottom: 1px solid #cbd5e1 !important;
+    background: #fff !important;
+    color: #0f172a !important;
+  }
+
+  .homecare-subwindow-toolbar { display: none !important; }
 
   body:has(.orders-print-mode) #root * {
     visibility: hidden !important;
