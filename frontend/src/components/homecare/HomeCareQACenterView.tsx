@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
 import { api } from '../../services/api';
+import { TablePagination, usePagination } from './TablePagination';
 
 type GroupByOption = 'Client' | 'Date' | 'Task' | 'Clinician';
 
@@ -247,12 +248,22 @@ export const HomeCareQACenterView: React.FC = () => {
     return Array.from(set).sort();
   }, [rows, tagType]);
 
+  const {
+    page,
+    setPage,
+    pageSize,
+    setPageSize,
+    totalItems,
+    totalPages,
+    paginatedItems: paginatedRows,
+  } = usePagination(filteredRows, 10);
+
   const groupedRows = useMemo(() => {
     if (!groupBy) {
-      return filteredRows.length > 0 ? ([['__ungrouped__', filteredRows]] as [string, QATaskRow[]][]) : [];
+      return paginatedRows.length > 0 ? ([['__ungrouped__', paginatedRows]] as [string, QATaskRow[]][]) : [];
     }
     const map = new Map<string, QATaskRow[]>();
-    filteredRows.forEach((row) => {
+    paginatedRows.forEach((row) => {
       const key =
         groupBy === 'Client'
           ? `Client: ${row.clientName}`
@@ -266,7 +277,7 @@ export const HomeCareQACenterView: React.FC = () => {
       map.set(key, list);
     });
     return Array.from(map.entries());
-  }, [filteredRows, groupBy]);
+  }, [paginatedRows, groupBy]);
 
   const toggleSelectAll = () => {
     if (selectedIds.size === filteredRows.length && filteredRows.length > 0) {
@@ -632,6 +643,14 @@ export const HomeCareQACenterView: React.FC = () => {
             </tbody>
           </table>
         </div>
+        <TablePagination
+          page={page}
+          totalPages={totalPages}
+          totalItems={totalItems}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          onPageSizeChange={setPageSize}
+        />
       </div>
 
       {/* Verified EVV Log Modal */}
