@@ -31,28 +31,7 @@ const MONTHS = [
   'July', 'August', 'September', 'October', 'November', 'December',
 ];
 
-const COUNTRIES = [
-  { name: 'United States', code: '+1' },
-  { name: 'Canada', code: '+1' },
-  { name: 'United Kingdom', code: '+44' },
-  { name: 'Australia', code: '+61' },
-  { name: 'India', code: '+91' },
-  { name: 'Pakistan', code: '+92' },
-  { name: 'Philippines', code: '+63' },
-  { name: 'Mexico', code: '+52' },
-  { name: 'Germany', code: '+49' },
-  { name: 'France', code: '+33' },
-  { name: 'Spain', code: '+34' },
-  { name: 'Italy', code: '+39' },
-  { name: 'Brazil', code: '+55' },
-  { name: 'China', code: '+86' },
-  { name: 'Japan', code: '+81' },
-  { name: 'South Korea', code: '+82' },
-  { name: 'Nigeria', code: '+234' },
-  { name: 'South Africa', code: '+27' },
-  { name: 'United Arab Emirates', code: '+971' },
-  { name: 'Saudi Arabia', code: '+966' },
-];
+import { ALL_COUNTRIES as COUNTRIES } from './countryData';
 
 const US_STATES = [
   'AL', 'AK', 'AZ', 'AR', 'CA', 'CO', 'CT', 'DE', 'FL', 'GA',

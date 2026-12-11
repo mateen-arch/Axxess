@@ -18,14 +18,7 @@ interface HomeCareNewPhysicianPageProps {
   onSuccess?: () => void;
 }
 
-const COUNTRIES = [
-  { name: 'United States', code: '+1' },
-  { name: 'Canada', code: '+1' },
-  { name: 'United Kingdom', code: '+44' },
-  { name: 'Australia', code: '+61' },
-  { name: 'India', code: '+91' },
-  { name: 'Pakistan', code: '+92' },
-];
+import { ALL_COUNTRIES as COUNTRIES } from './countryData';
 
 const US_STATES = [
   'AL', 'AK', 'AZ', 'AR', 'CA', 'CO', 'CT', 'DE', 'FL', 'GA',
