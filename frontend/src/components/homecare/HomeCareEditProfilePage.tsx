@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { Country, State } from 'country-state-city';
 import {
   CheckCircle2,
   KeyRound,
@@ -26,75 +27,11 @@ interface CountryInfo {
   states: string[];
 }
 
-const COUNTRIES: CountryInfo[] = [
-  {
-    name: 'United States',
-    dialCode: '+1',
-    states: [
-      'Alabama', 'Alaska', 'Arizona', 'Arkansas', 'California', 'Colorado', 'Connecticut',
-      'Delaware', 'District of Columbia', 'Florida', 'Georgia', 'Hawaii', 'Idaho', 'Illinois',
-      'Indiana', 'Iowa', 'Kansas', 'Kentucky', 'Louisiana', 'Maine', 'Maryland', 'Massachusetts',
-      'Michigan', 'Minnesota', 'Mississippi', 'Missouri', 'Montana', 'Nebraska', 'Nevada',
-      'New Hampshire', 'New Jersey', 'New Mexico', 'New York', 'North Carolina', 'North Dakota',
-      'Ohio', 'Oklahoma', 'Oregon', 'Pennsylvania', 'Rhode Island', 'South Carolina',
-      'South Dakota', 'Tennessee', 'Texas', 'Utah', 'Vermont', 'Virginia', 'Washington',
-      'West Virginia', 'Wisconsin', 'Wyoming',
-    ],
-  },
-  {
-    name: 'Canada',
-    dialCode: '+1',
-    states: [
-      'Alberta', 'British Columbia', 'Manitoba', 'New Brunswick', 'Newfoundland and Labrador',
-      'Northwest Territories', 'Nova Scotia', 'Nunavut', 'Ontario', 'Prince Edward Island',
-      'Quebec', 'Saskatchewan', 'Yukon',
-    ],
-  },
-  {
-    name: 'United Kingdom',
-    dialCode: '+44',
-    states: ['England', 'Northern Ireland', 'Scotland', 'Wales'],
-  },
-  {
-    name: 'Australia',
-    dialCode: '+61',
-    states: [
-      'Australian Capital Territory', 'New South Wales', 'Northern Territory', 'Queensland',
-      'South Australia', 'Tasmania', 'Victoria', 'Western Australia',
-    ],
-  },
-  {
-    name: 'Pakistan',
-    dialCode: '+92',
-    states: [
-      'Azad Kashmir', 'Balochistan', 'Gilgit-Baltistan', 'Islamabad Capital Territory',
-      'Khyber Pakhtunkhwa', 'Punjab', 'Sindh',
-    ],
-  },
-  {
-    name: 'India',
-    dialCode: '+91',
-    states: [
-      'Andhra Pradesh', 'Assam', 'Bihar', 'Delhi', 'Gujarat', 'Haryana', 'Karnataka',
-      'Kerala', 'Madhya Pradesh', 'Maharashtra', 'Punjab', 'Rajasthan', 'Tamil Nadu',
-      'Telangana', 'Uttar Pradesh', 'West Bengal',
-    ],
-  },
-  { name: 'United Arab Emirates', dialCode: '+971', states: ['Abu Dhabi', 'Ajman', 'Dubai', 'Fujairah', 'Ras Al Khaimah', 'Sharjah', 'Umm Al Quwain'] },
-  { name: 'Saudi Arabia', dialCode: '+966', states: ['Riyadh', 'Makkah', 'Madinah', 'Eastern Province', 'Asir', 'Qassim'] },
-  { name: 'Germany', dialCode: '+49', states: ['Baden-Württemberg', 'Bavaria', 'Berlin', 'Brandenburg', 'Hamburg', 'Hesse', 'Lower Saxony', 'North Rhine-Westphalia', 'Saxony'] },
-  { name: 'France', dialCode: '+33', states: ['Auvergne-Rhône-Alpes', 'Brittany', 'Grand Est', 'Hauts-de-France', 'Île-de-France', 'Normandy', 'Nouvelle-Aquitaine', 'Occitanie', 'Provence-Alpes-Côte d\'Azur'] },
-  { name: 'Mexico', dialCode: '+52', states: ['Baja California', 'Chihuahua', 'Jalisco', 'Mexico City', 'Nuevo León', 'Puebla', 'Yucatán'] },
-  { name: 'Philippines', dialCode: '+63', states: ['Metro Manila', 'Calabarzon', 'Central Luzon', 'Central Visayas', 'Davao Region'] },
-  { name: 'Nigeria', dialCode: '+234', states: ['Abuja FCT', 'Kano', 'Lagos', 'Oyo', 'Rivers'] },
-  { name: 'South Africa', dialCode: '+27', states: ['Eastern Cape', 'Free State', 'Gauteng', 'KwaZulu-Natal', 'Limpopo', 'Mpumalanga', 'Western Cape'] },
-  { name: 'Brazil', dialCode: '+55', states: ['Bahia', 'Minas Gerais', 'Paraná', 'Rio de Janeiro', 'Rio Grande do Sul', 'São Paulo'] },
-  { name: 'Japan', dialCode: '+81', states: ['Aichi', 'Fukuoka', 'Hokkaido', 'Kanagawa', 'Kyoto', 'Osaka', 'Tokyo'] },
-  { name: 'China', dialCode: '+86', states: ['Beijing', 'Guangdong', 'Jiangsu', 'Shanghai', 'Sichuan', 'Zhejiang'] },
-  { name: 'Singapore', dialCode: '+65', states: ['Central Region', 'East Region', 'North Region', 'North-East Region', 'West Region'] },
-  { name: 'Ireland', dialCode: '+353', states: ['Connacht', 'Leinster', 'Munster', 'Ulster'] },
-  { name: 'New Zealand', dialCode: '+64', states: ['Auckland', 'Canterbury', 'Otago', 'Waikato', 'Wellington'] },
-];
+const COUNTRIES: CountryInfo[] = Country.getAllCountries().map((c) => ({
+  name: c.name,
+  dialCode: c.phonecode.startsWith('+') ? c.phonecode : `+${c.phonecode.split(',')[0].trim()}`,
+  states: State.getStatesOfCountry(c.isoCode).map((s) => s.name),
+}));
 
 export const HomeCareEditProfilePage: React.FC<HomeCareEditProfilePageProps> = ({ onClose }) => {
   const { authUser } = useHealthcare();
