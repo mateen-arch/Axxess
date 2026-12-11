@@ -231,12 +231,39 @@ export const HomeCareNewMessagePage: React.FC<HomeCareNewMessagePageProps> = ({
                 onChange={(e) => setRegardingClientId(e.target.value)}
                 className="sm:col-span-10 px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
               >
-                <option value="">-- Select Client (Optional) --</option>
-                {(patients || []).map((p: any) => (
-                  <option key={p.id} value={p.id}>
-                    {p.lastName}, {p.firstName} {p.mrn ? `(${p.mrn})` : ''}
-                  </option>
-                ))}
+                <option value="">-- Select Client --</option>
+                {(() => {
+                  const order = ['Active', 'Pending', 'Discharged', 'Hospitalized', 'Referral', 'Non-Admitted'];
+                  const groups = new Map<string, any[]>();
+                  (patients || []).forEach((p: any) => {
+                    const raw = String(p.status || 'Active').trim();
+                    const label = raw.charAt(0).toUpperCase() + raw.slice(1).toLowerCase();
+                    if (!groups.has(label)) groups.set(label, []);
+                    groups.get(label)!.push(p);
+                  });
+                  const sortedKeys = Array.from(groups.keys()).sort((a, b) => {
+                    const ia = order.indexOf(a);
+                    const ib = order.indexOf(b);
+                    if (ia !== -1 && ib !== -1) return ia - ib;
+                    if (ia !== -1) return -1;
+                    if (ib !== -1) return 1;
+                    return a.localeCompare(b);
+                  });
+                  return sortedKeys.map((statusLabel) => {
+                    const list = (groups.get(statusLabel) || []).slice().sort((a, b) =>
+                      `${a.lastName || ''}, ${a.firstName || ''}`.localeCompare(`${b.lastName || ''}, ${b.firstName || ''}`)
+                    );
+                    return (
+                      <optgroup key={statusLabel} label={statusLabel}>
+                        {list.map((p: any) => (
+                          <option key={p.id} value={p.id}>
+                            {p.lastName}, {p.firstName}{p.mrn ? ` (${p.mrn})` : ''}
+                          </option>
+                        ))}
+                      </optgroup>
+                    );
+                  });
+                })()}
               </select>
             </div>
 
