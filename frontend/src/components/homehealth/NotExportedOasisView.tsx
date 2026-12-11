@@ -31,7 +31,7 @@ interface OasisExportItem {
 const SAMPLE_OASIS_EXPORT_DATA: OasisExportItem[] = [];
 
 export const NotExportedOasisView: React.FC<NotExportedOasisViewProps> = ({ onBack }) => {
-  const { organization } = useHealthcare();
+  const { organization, visits, patients } = useHealthcare();
 
   const [selectedBranch, setSelectedBranch] = useState('All');
   const [selectedStatus, setSelectedStatus] = useState('All');
@@ -56,8 +56,29 @@ export const NotExportedOasisView: React.FC<NotExportedOasisViewProps> = ({ onBa
     }
   };
 
+  const liveData = useMemo<OasisExportItem[]>(() => {
+    return (visits || [])
+      .filter((v: any) => {
+        const vt = String(v.visitType || '').toLowerCase();
+        return vt.includes('oasis') || vt.includes('soc') || vt.includes('recert');
+      })
+      .map((v: any) => {
+        const pat: any = (patients || []).find((p: any) => String(p.id) === String(v.patientId));
+        return {
+          id: String(v.id),
+          patientName: pat ? `${pat.lastName}, ${pat.firstName}` : v.patientName || 'Patient',
+          assessmentType: v.visitType || 'OASIS Assessment',
+          assessmentDate: String(v.scheduledDate || v.scheduledStart || '').slice(0, 10) || '—',
+          episode: pat?.startOfCare ? `${pat.startOfCare} - Current` : 'Current Episode',
+          insurance: pat?.primaryInsurance || 'Medicare',
+          branch: pat?.branch || organization?.name || 'Main Branch',
+          status: v.status || 'Completed',
+        };
+      });
+  }, [visits, patients, organization?.name]);
+
   const filteredData = useMemo(() => {
-    return SAMPLE_OASIS_EXPORT_DATA.filter((item) => {
+    return liveData.filter((item) => {
       if (selectedBranch !== 'All' && item.branch !== selectedBranch) return false;
       if (selectedStatus !== 'All' && item.status !== selectedStatus) return false;
       if (searchQuery.trim()) {
