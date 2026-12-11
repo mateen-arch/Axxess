@@ -9,6 +9,7 @@ import {
   Pencil,
   CheckCircle2,
 } from 'lucide-react';
+import { TablePagination, usePagination } from './TablePagination';
 import { useHealthcare } from '../../context/HealthcareContext';
 import { api } from '../../services/api';
 
@@ -70,6 +71,8 @@ export const HomeCareInquiryListPage: React.FC<HomeCareInquiryListPageProps> = (
       setSortAsc(true);
     }
   };
+
+  const { page, setPage, pageSize, setPageSize, totalItems, totalPages, paginatedItems: paginatedInquiries } = usePagination(inquiries, 10);
 
   const handleExcelExport = () => {
     const headers = [
@@ -228,7 +231,7 @@ export const HomeCareInquiryListPage: React.FC<HomeCareInquiryListPageProps> = (
                   </td>
                 </tr>
               ) : (
-                inquiries.map((inq: any) => (
+                paginatedInquiries.map((inq: any) => (
                   <tr key={inq.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
                     <td className="py-3 px-4">{String(inq.inquiryDate || inq.referralDate || '').slice(0, 10) || '—'}</td>
                     <td className="py-3 px-4 font-semibold text-slate-900 dark:text-white">
@@ -256,6 +259,7 @@ export const HomeCareInquiryListPage: React.FC<HomeCareInquiryListPageProps> = (
             </tbody>
           </table>
         </div>
+        <TablePagination page={page} totalPages={totalPages} totalItems={totalItems} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={setPageSize} />
       </div>
     </div>
   );

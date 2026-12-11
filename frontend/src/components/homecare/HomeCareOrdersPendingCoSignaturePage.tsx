@@ -1,3 +1,4 @@
+import { TablePagination, usePagination } from './TablePagination';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   FileSignature,
@@ -130,6 +131,8 @@ export const HomeCareOrdersPendingCoSignaturePage: React.FC<
     { key: 'clinicianName', label: 'Clinician' },
     { key: 'signDate', label: 'Sign Date' },
   ];
+
+  const { page, setPage, pageSize, setPageSize, totalItems, totalPages, paginatedItems: paginatedOrders } = usePagination(filteredOrders, 10);
 
   return (
     <div className="space-y-5 pb-12">
@@ -285,7 +288,7 @@ export const HomeCareOrdersPendingCoSignaturePage: React.FC<
                   </td>
                 </tr>
               ) : (
-                filteredOrders.map((o) => (
+                paginatedOrders.map((o) => (
                   <tr key={o.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
                     <td className="py-3 px-4 font-semibold text-slate-900 dark:text-white">
                       {o.title || o.summary || 'Order'}
@@ -303,6 +306,7 @@ export const HomeCareOrdersPendingCoSignaturePage: React.FC<
             </tbody>
           </table>
         </div>
+        <TablePagination page={page} totalPages={totalPages} totalItems={totalItems} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={setPageSize} />
       </div>
     </div>
   );

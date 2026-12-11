@@ -1,3 +1,4 @@
+import { TablePagination, usePagination } from './TablePagination';
 import React, { useState, useMemo } from 'react';
 import {
   Trash2,
@@ -26,7 +27,9 @@ export const HomeCareDeletedClientsPage: React.FC = () => {
 
   const filtered = useMemo(() => {
     const q = searchText.trim().toLowerCase();
-    return (patients || [])
+    const { page, setPage, pageSize, setPageSize, totalItems, totalPages, paginatedItems: paginatedDeleted } = usePagination(filtered, 10);
+
+  return (patients || [])
       .filter((p: any) => !restoredIds.includes(p.id))
       .filter((p: any) => {
         const isDel =
@@ -72,6 +75,8 @@ export const HomeCareDeletedClientsPage: React.FC = () => {
     a.click();
     URL.revokeObjectURL(url);
   };
+
+  const { page, setPage, pageSize, setPageSize, totalItems, totalPages, paginatedItems: paginatedDeleted } = usePagination(filtered, 10);
 
   return (
     <div className="space-y-5 pb-12">
@@ -169,7 +174,7 @@ export const HomeCareDeletedClientsPage: React.FC = () => {
                   </td>
                 </tr>
               ) : (
-                filtered.map((p: any) => (
+                paginatedDeleted.map((p: any) => (
                   <tr key={p.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
                     <td className="py-3 px-4 font-mono text-slate-500">{p.mrn || '—'}</td>
                     <td className="py-3 px-4 font-semibold text-slate-900 dark:text-white">
@@ -210,6 +215,7 @@ export const HomeCareDeletedClientsPage: React.FC = () => {
             </tbody>
           </table>
         </div>
+        <TablePagination page={page} totalPages={totalPages} totalItems={totalItems} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={setPageSize} />
         <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300">
           Total: {filtered.length}
         </div>

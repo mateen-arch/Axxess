@@ -9,6 +9,7 @@ import {
   ArrowUpDown,
   CheckCircle2,
 } from 'lucide-react';
+import { TablePagination, usePagination } from './TablePagination';
 import { useHealthcare } from '../../context/HealthcareContext';
 import { api } from '../../services/api';
 
@@ -107,6 +108,8 @@ export const HomeCareListClientsPage: React.FC<HomeCareListClientsPageProps> = (
         return sortAsc ? na.localeCompare(nb) : nb.localeCompare(na);
       });
   }, [patients, deletedIds, branch, clientType, status, selectedTags, searchText, sortAsc]);
+
+  const { page, setPage, pageSize, setPageSize, totalItems, totalPages, paginatedItems: paginatedClients } = usePagination(filteredClients, 10);
 
   const handleExcelExport = () => {
     const headers = ['MRN', 'Client', 'Address', 'Date of Birth', 'Sex', 'Phone', 'Status', 'Medical'];
@@ -304,7 +307,7 @@ export const HomeCareListClientsPage: React.FC<HomeCareListClientsPageProps> = (
                   </td>
                 </tr>
               ) : (
-                filteredClients.map((p: any) => (
+                paginatedClients.map((p: any) => (
                   <tr key={p.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
                     <td className="py-3 px-4 font-mono text-slate-500">{p.mrn || '—'}</td>
                     <td className="py-3 px-4 font-semibold text-slate-900 dark:text-white">
@@ -342,6 +345,7 @@ export const HomeCareListClientsPage: React.FC<HomeCareListClientsPageProps> = (
             </tbody>
           </table>
         </div>
+        <TablePagination page={page} totalPages={totalPages} totalItems={totalItems} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={setPageSize} />
 
         {/* Footer */}
         <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300">

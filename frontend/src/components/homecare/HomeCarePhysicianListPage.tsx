@@ -1,3 +1,4 @@
+import { TablePagination, usePagination } from './TablePagination';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Stethoscope,
@@ -100,6 +101,8 @@ export const HomeCarePhysicianListPage: React.FC<HomeCarePhysicianListPageProps>
     setPhysicians((p) => p.filter((x) => x.id !== id));
     showToast('Physician deleted.');
   };
+
+  const { page, setPage, pageSize, setPageSize, totalItems, totalPages, paginatedItems: paginatedPhysicians } = usePagination(filtered, 10);
 
   const handleExcelExport = () => {
     const headers = ['NPI', 'Name', 'Email', 'Address', 'Phone Number', 'PECOS'];
@@ -237,7 +240,7 @@ export const HomeCarePhysicianListPage: React.FC<HomeCarePhysicianListPageProps>
                   </td>
                 </tr>
               ) : (
-                filtered.map((p) => (
+                paginatedPhysicians.map((p) => (
                   <tr key={p.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
                     <td className="py-3 px-4 font-mono text-slate-500">{p.npi || '—'}</td>
                     <td className="py-3 px-4 font-semibold text-slate-900 dark:text-white">
@@ -283,6 +286,7 @@ export const HomeCarePhysicianListPage: React.FC<HomeCarePhysicianListPageProps>
             </tbody>
           </table>
         </div>
+        <TablePagination page={page} totalPages={totalPages} totalItems={totalItems} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={setPageSize} />
       </div>
     </div>
   );

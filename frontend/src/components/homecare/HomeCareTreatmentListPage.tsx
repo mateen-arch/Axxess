@@ -1,3 +1,4 @@
+import { TablePagination, usePagination } from './TablePagination';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   ClipboardCheck,
@@ -73,6 +74,8 @@ export const HomeCareTreatmentListPage: React.FC<HomeCareTreatmentListPageProps>
     setTreatments((p) => p.filter((x) => x.id !== id));
     showToast('Treatment deleted.');
   };
+
+  const { page, setPage, pageSize, setPageSize, totalItems, totalPages, paginatedItems: paginatedTreatments } = usePagination(filtered, 10);
 
   return (
     <div className="space-y-5 pb-12">
@@ -168,7 +171,7 @@ export const HomeCareTreatmentListPage: React.FC<HomeCareTreatmentListPageProps>
                   </td>
                 </tr>
               ) : (
-                filtered.map((t) => (
+                paginatedTreatments.map((t) => (
                   <tr key={t.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
                     <td className="py-3 px-4 font-semibold text-slate-900 dark:text-white">
                       {t.title || '—'}
@@ -198,6 +201,7 @@ export const HomeCareTreatmentListPage: React.FC<HomeCareTreatmentListPageProps>
             </tbody>
           </table>
         </div>
+        <TablePagination page={page} totalPages={totalPages} totalItems={totalItems} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={setPageSize} />
       </div>
     </div>
   );

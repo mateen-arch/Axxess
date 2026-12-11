@@ -1,3 +1,4 @@
+import { TablePagination, usePagination } from './TablePagination';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   FileText,
@@ -121,6 +122,8 @@ export const HomeCareTemplateListPage: React.FC = () => {
     showToast('Template deleted.');
   };
 
+  const { page, setPage, pageSize, setPageSize, totalItems, totalPages, paginatedItems: paginatedTemplates } = usePagination(filtered, 10);
+
   const handleExcelExport = () => {
     const headers = ['Name', 'Created', 'Modified', 'Text'];
     const rows = filtered.map((t) => [
@@ -238,7 +241,7 @@ export const HomeCareTemplateListPage: React.FC = () => {
                   </td>
                 </tr>
               ) : (
-                filtered.map((t) => (
+                paginatedTemplates.map((t) => (
                   <tr key={t.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
                     <td className="py-3 px-4 font-semibold text-slate-900 dark:text-white">
                       {t.title || t.name}
@@ -261,6 +264,7 @@ export const HomeCareTemplateListPage: React.FC = () => {
             </tbody>
           </table>
         </div>
+        <TablePagination page={page} totalPages={totalPages} totalItems={totalItems} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={setPageSize} />
       </div>
 
       {/* New Template Modal */}

@@ -1,3 +1,4 @@
+import { TablePagination, usePagination } from './TablePagination';
 import React, { useState, useMemo } from 'react';
 import {
   UserX,
@@ -31,7 +32,9 @@ export const HomeCareNonAdmittedClientsPage: React.FC<
 
   const filtered = useMemo(() => {
     const q = searchText.trim().toLowerCase();
-    return (patients || []).filter((p: any) => {
+    const { page, setPage, pageSize, setPageSize, totalItems, totalPages, paginatedItems: paginatedNonAdmitted } = usePagination(filtered, 10);
+
+  return (patients || []).filter((p: any) => {
       const st = String(p.status || '').toLowerCase();
       if (st !== 'nonadmit' && st !== 'non-admit' && st !== 'non-admitted') return false;
       if (branch !== 'All Branches' && (p.branch || 'Standard Home Care') !== branch) {
@@ -70,6 +73,8 @@ export const HomeCareNonAdmittedClientsPage: React.FC<
     a.click();
     URL.revokeObjectURL(url);
   };
+
+  const { page, setPage, pageSize, setPageSize, totalItems, totalPages, paginatedItems: paginatedNonAdmitted } = usePagination(filtered, 10);
 
   return (
     <div className="space-y-5 pb-12">
@@ -202,7 +207,7 @@ export const HomeCareNonAdmittedClientsPage: React.FC<
                   </td>
                 </tr>
               ) : (
-                filtered.map((p: any) => (
+                paginatedNonAdmitted.map((p: any) => (
                   <tr key={p.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
                     <td className="py-3 px-3 font-mono text-slate-500">{p.mrn || '—'}</td>
                     <td className="py-3 px-3 font-semibold text-slate-900 dark:text-white">
@@ -240,6 +245,7 @@ export const HomeCareNonAdmittedClientsPage: React.FC<
             </tbody>
           </table>
         </div>
+        <TablePagination page={page} totalPages={totalPages} totalItems={totalItems} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={setPageSize} />
         <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300">
           Total: {filtered.length}
         </div>

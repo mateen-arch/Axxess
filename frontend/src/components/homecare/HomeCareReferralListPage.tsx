@@ -13,6 +13,7 @@ import {
   Trash2,
   CheckCircle2,
 } from 'lucide-react';
+import { TablePagination, usePagination } from './TablePagination';
 import { useHealthcare } from '../../context/HealthcareContext';
 import { api } from '../../services/api';
 
@@ -104,6 +105,8 @@ export const HomeCareReferralListPage: React.FC<HomeCareReferralListPageProps> =
       setSortAsc(true);
     }
   };
+
+  const { page, setPage, pageSize, setPageSize, totalItems, totalPages, paginatedItems: paginatedReferrals } = usePagination(filtered, 10);
 
   const handleExcelExport = () => {
     const headers = ['Referral Date', 'Name', 'Admission Source', 'Date of Birth', 'Sex', 'Status', 'Created By', 'Medical', 'Tags'];
@@ -298,7 +301,7 @@ export const HomeCareReferralListPage: React.FC<HomeCareReferralListPageProps> =
                   </td>
                 </tr>
               ) : (
-                filtered.map((r: any) => (
+                paginatedReferrals.map((r: any) => (
                   <tr key={r.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
                     <td className="py-3 px-3">{String(r.referralDate || r.createdAt || '').slice(0, 10) || '—'}</td>
                     <td className="py-3 px-3 font-semibold text-slate-900 dark:text-white">
@@ -351,6 +354,7 @@ export const HomeCareReferralListPage: React.FC<HomeCareReferralListPageProps> =
             </tbody>
           </table>
         </div>
+        <TablePagination page={page} totalPages={totalPages} totalItems={totalItems} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={setPageSize} />
 
         {/* Footer */}
         <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300">

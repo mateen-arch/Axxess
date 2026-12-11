@@ -1,3 +1,4 @@
+import { TablePagination, usePagination } from './TablePagination';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   CalendarX2,
@@ -79,6 +80,8 @@ export const HomeCareMissedVisitsListPage: React.FC = () => {
     });
     return Array.from(map.entries()).map(([key, rows]) => ({ key, rows }));
   }, [filtered, groupBy]);
+
+  const { page, setPage, pageSize, setPageSize, totalItems, totalPages, paginatedItems: paginatedGroups } = usePagination(grouped, 10);
 
   const handleExcelExport = () => {
     const headers = ['MRN', 'Client', 'Task', 'User Name', 'Status', 'Event Date'];
@@ -243,7 +246,7 @@ export const HomeCareMissedVisitsListPage: React.FC = () => {
                   </td>
                 </tr>
               ) : (
-                grouped.map((grp) => {
+                paginatedGroups.map((grp) => {
                   const isCollapsed = collapsedGroups[grp.key];
                   return (
                     <React.Fragment key={grp.key}>
@@ -311,6 +314,7 @@ export const HomeCareMissedVisitsListPage: React.FC = () => {
             </tbody>
           </table>
         </div>
+        <TablePagination page={page} totalPages={totalPages} totalItems={totalItems} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={setPageSize} />
       </div>
     </div>
   );

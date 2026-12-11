@@ -1,3 +1,4 @@
+import { TablePagination, usePagination } from './TablePagination';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   History,
@@ -97,6 +98,8 @@ export const HomeCareOrdersHistoryPage: React.FC<HomeCareOrdersHistoryPageProps>
       setSortAsc(true);
     }
   };
+
+  const { page, setPage, pageSize, setPageSize, totalItems, totalPages, paginatedItems: paginatedOrders } = usePagination(filteredOrders, 10);
 
   const handleExport = () => {
     const headers = [
@@ -301,7 +304,7 @@ export const HomeCareOrdersHistoryPage: React.FC<HomeCareOrdersHistoryPageProps>
                   </td>
                 </tr>
               ) : (
-                filteredOrders.map((o) => (
+                paginatedOrders.map((o) => (
                   <tr key={o.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
                     <td className="py-3 px-3 font-semibold text-slate-900 dark:text-white">
                       {o.title || o.summary || 'Order'}
@@ -336,6 +339,7 @@ export const HomeCareOrdersHistoryPage: React.FC<HomeCareOrdersHistoryPageProps>
             </tbody>
           </table>
         </div>
+        <TablePagination page={page} totalPages={totalPages} totalItems={totalItems} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={setPageSize} />
       </div>
     </div>
   );

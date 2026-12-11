@@ -1,3 +1,4 @@
+import { TablePagination, usePagination } from './TablePagination';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Send,
@@ -139,6 +140,8 @@ export const HomeCareOrdersToBeSentPage: React.FC<
       setSortAsc(true);
     }
   };
+
+  const { page, setPage, pageSize, setPageSize, totalItems, totalPages, paginatedItems: paginatedOrders } = usePagination(filteredOrders, 10);
 
   const handleExport = () => {
     const headers = ['Order', 'Client', 'Type', 'Physician', 'Delivery Method', 'Order Date'];
@@ -371,7 +374,7 @@ export const HomeCareOrdersToBeSentPage: React.FC<
                   </td>
                 </tr>
               ) : (
-                filteredOrders.map((o) => (
+                paginatedOrders.map((o) => (
                   <tr key={o.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
                     <td className="py-3 px-4">
                       <input
@@ -410,6 +413,7 @@ export const HomeCareOrdersToBeSentPage: React.FC<
             </tbody>
           </table>
         </div>
+        <TablePagination page={page} totalPages={totalPages} totalItems={totalItems} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={setPageSize} />
       </div>
     </div>
   );
