@@ -503,12 +503,20 @@ export const HomeCareEditProfilePage: React.FC<HomeCareEditProfilePageProps> = (
             <label className="mb-1 block text-xs font-bold text-slate-700 dark:text-slate-300">
               Country Code
             </label>
-            <input
-              type="text"
-              readOnly
+            <select
               value={selectedCountryObj.dialCode}
-              className="h-10 w-full rounded-xl border border-pearl-200 bg-pearl-50 px-3 text-center text-xs font-bold text-slate-700 dark:border-charcoal-700 dark:bg-charcoal-900 dark:text-slate-300"
-            />
+              onChange={(e) => {
+                const matched = COUNTRIES.find((c) => c.dialCode === e.target.value);
+                if (matched) handleCountryChange(matched.name);
+              }}
+              className="h-10 w-full rounded-xl border border-pearl-200 bg-white px-2.5 text-xs font-bold text-slate-900 outline-none focus:border-rose-500 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100"
+            >
+              {Array.from(new Map(COUNTRIES.map((c) => [c.dialCode, c])).values()).map((c) => (
+                <option key={c.name} value={c.dialCode}>
+                  {c.dialCode} ({c.name})
+                </option>
+              ))}
+            </select>
           </div>
 
           <div>
