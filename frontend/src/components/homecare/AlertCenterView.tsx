@@ -29,6 +29,8 @@ interface HomeCareAlert {
   date: string;
   severity: 'high' | 'medium' | 'normal';
   status: AlertStatus;
+  reason: string;
+  nextAction: string;
 }
 
 export const AlertCenterView: React.FC = () => {
@@ -38,6 +40,8 @@ export const AlertCenterView: React.FC = () => {
   const [branches, setBranches] = useState<string[]>([]);
   const [tags, setTags] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [sourceErrors, setSourceErrors] = useState<string[]>([]);
+  const [lastRefreshed, setLastRefreshed] = useState<Date | null>(null);
 
   // Filters
   const [selectedBranch, setSelectedBranch] = useState('All Branches');
@@ -46,6 +50,7 @@ export const AlertCenterView: React.FC = () => {
   const [activeStatus, setActiveStatus] = useState<AlertStatus>('new');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
+  const [filterMode, setFilterMode] = useState<'all' | 'any'>('all');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const showToast = (msg: string) => {
@@ -56,15 +61,22 @@ export const AlertCenterView: React.FC = () => {
   const loadAlertCenterData = useCallback(async () => {
     try {
       setIsLoading(true);
-      const [branchesRes, tagsRes, incidentsRes, infectionsRes, ordersRes, messagesRes] =
+      const [branchesRes, incidentsRes, infectionsRes, ordersRes, messagesRes, statusesRes] =
         await Promise.allSettled([
           api.getAgencyBranches(),
-          api.getAgencyCatalogRecords('tag'),
           api.getIncidentLogs(),
           api.getInfectionLogs(),
           api.getOrders(),
           api.getMessages(),
+          api.getHomeCareAlertStatuses(),
         ]);
+
+      const results = [branchesRes, incidentsRes, infectionsRes, ordersRes, messagesRes, statusesRes];
+      const sourceNames = ['Branches', 'Incident logs', 'Infection logs', 'Orders', 'Messages', 'Alert statuses'];
+      setSourceErrors(results.flatMap((result, index) => result.status === 'rejected' ? [sourceNames[index]] : []));
+      const savedStatuses = statusesRes.status === 'fulfilled'
+        ? new Map(statusesRes.value.map((item) => [item.alertId, item.status]))
+        : new Map<string, AlertStatus>();
 
       // Branches
       const branchSet = new Set<string>();
@@ -78,11 +90,6 @@ export const AlertCenterView: React.FC = () => {
         if (p.branch) branchSet.add(p.branch);
       });
       setBranches(Array.from(branchSet).sort());
-
-      // Tags
-      if (tagsRes.status === 'fulfilled' && Array.isArray(tagsRes.value)) {
-        setTags(tagsRes.value.map((t: any) => String(t.name)).filter(Boolean));
-      }
 
       // Build live alerts from database records
       const defaultBranch = organization?.name || 'Standard Home Care';
@@ -101,7 +108,9 @@ export const AlertCenterView: React.FC = () => {
             tag: 'Incident',
             date: String(inc.incidentDate || '').slice(0, 10),
             severity: 'high',
-            status: inc.status === 'Resolved' ? 'resolved' : 'new',
+            status: String(inc.status).toLowerCase() === 'resolved' ? 'resolved' : (savedStatuses.get(`inc-${inc.id}`) || 'new'),
+            reason: 'Incident report requires review.',
+            nextAction: 'Review incident details and follow-up actions.',
           });
         });
       }
@@ -119,32 +128,36 @@ export const AlertCenterView: React.FC = () => {
             tag: 'Infection',
             date: String(inf.dateOfInfection || '').slice(0, 10),
             severity: 'high',
-            status: inf.resolved ? 'resolved' : 'new',
+            status: inf.resolved ? 'resolved' : (savedStatuses.get(`inf-${inf.id}`) || 'new'),
+            reason: 'Infection surveillance is still open.',
+            nextAction: 'Review surveillance notes and resolution status.',
           });
         });
       }
 
       if (ordersRes.status === 'fulfilled' && Array.isArray(ordersRes.value)) {
-        ordersRes.value.forEach((ord: any) => {
+        ordersRes.value.filter((ord: any) => !ord.physicianSignatureReceived && String(ord.status || '').toLowerCase() === 'created').forEach((ord: any) => {
           const pat = patients.find((p) => String(p.id) === String(ord.patientId) || p.mrn === ord.patientId);
           liveAlerts.push({
             id: `ord-${ord.id}`,
             title: `Order Alert: ${ord.summaryTitle || ord.orderType || 'Physician Order'}`,
-            notes: ord.orderContent || `Order ${ord.status || 'Created'} — ${ord.attendingPhysician || ''}`,
+            notes: ord.orderContent || `Order awaiting physician signature — ${ord.attendingPhysician || ''}`,
             clientId: String(ord.patientId || ''),
             clientName: ord.patientName || (pat ? `${pat.lastName}, ${pat.firstName}` : 'Client'),
             branch: pat?.branch || defaultBranch,
             tag: 'Order',
             date: String(ord.date || '').slice(0, 10),
             severity: 'medium',
-            status: ord.physicianSignatureReceived ? 'resolved' : 'new',
+            status: savedStatuses.get(`ord-${ord.id}`) || 'new',
+            reason: 'Physician signature has not been received.',
+            nextAction: 'Follow up with the physician for signature.',
           });
         });
       }
 
       if (messagesRes.status === 'fulfilled' && Array.isArray(messagesRes.value)) {
         messagesRes.value
-          .filter((m: any) => m.priority === 'urgent' || !m.isRead)
+          .filter((m: any) => String(m.priority).toLowerCase() === 'urgent' || !m.isRead)
           .forEach((msg: any) => {
             liveAlerts.push({
               id: `msg-${msg.id}`,
@@ -155,13 +168,17 @@ export const AlertCenterView: React.FC = () => {
               branch: defaultBranch,
               tag: 'Message',
               date: String(msg.createdAt || '').slice(0, 10),
-              severity: msg.priority === 'urgent' ? 'high' : 'normal',
-              status: msg.isRead ? 'viewed' : 'new',
+              severity: String(msg.priority).toLowerCase() === 'urgent' ? 'high' : 'normal',
+              status: savedStatuses.get(`msg-${msg.id}`) || (msg.isRead ? 'viewed' : 'new'),
+              reason: String(msg.priority).toLowerCase() === 'urgent' ? 'Marked urgent by the sender.' : 'Message has not been read.',
+              nextAction: 'Read the message and follow up if needed.',
             });
           });
       }
 
       setAlerts(liveAlerts);
+      setTags(Array.from(new Set(liveAlerts.map((alert) => alert.tag))).sort());
+      setLastRefreshed(new Date());
     } catch (err) {
       console.error('Failed to load Alert Center data:', err);
       showToast('Could not load alerts from database.');
@@ -174,6 +191,11 @@ export const AlertCenterView: React.FC = () => {
     void loadAlertCenterData();
   }, [loadAlertCenterData]);
 
+  useEffect(() => {
+    const timer = window.setInterval(() => void loadAlertCenterData(), 60_000);
+    return () => window.clearInterval(timer);
+  }, [loadAlertCenterData]);
+
   const handleClearFilters = () => {
     setSelectedBranch('All Branches');
     setSelectedClient('All Clients');
@@ -183,24 +205,35 @@ export const AlertCenterView: React.FC = () => {
     showToast('Filters cleared.');
   };
 
-  const handleUpdateAlertStatus = (id: string, nextStatus: AlertStatus) => {
-    setAlerts((prev) => prev.map((a) => (a.id === id ? { ...a, status: nextStatus } : a)));
-    showToast(`Alert marked as ${nextStatus}.`);
+  const handleUpdateAlertStatus = async (id: string, nextStatus: AlertStatus) => {
+    try {
+      await api.updateHomeCareAlertStatus(id, nextStatus);
+      setAlerts((prev) => prev.map((a) => (a.id === id ? { ...a, status: nextStatus } : a)));
+      showToast(`Alert marked as ${nextStatus}.`);
+    } catch {
+      showToast('Could not save alert status. Please try again.');
+    }
   };
 
   const filteredAlerts = useMemo(() => {
     return alerts.filter((a) => {
       if (a.status !== activeStatus) return false;
-      if (selectedBranch !== 'All Branches' && a.branch !== selectedBranch) return false;
-      if (selectedClient !== 'All Clients' && a.clientId !== selectedClient && a.clientName !== selectedClient) {
-        return false;
+
+      const checks: boolean[] = [];
+      if (selectedBranch !== 'All Branches') checks.push(a.branch === selectedBranch);
+      if (selectedClient !== 'All Clients') {
+        checks.push(a.clientId === selectedClient || a.clientName === selectedClient);
       }
-      if (selectedTag !== 'All Tags' && a.tag.toLowerCase() !== selectedTag.toLowerCase()) return false;
-      if (startDate && a.date && a.date < startDate) return false;
-      if (endDate && a.date && a.date > endDate) return false;
-      return true;
+      if (selectedTag !== 'All Tags') {
+        checks.push(a.tag.toLowerCase() === selectedTag.toLowerCase());
+      }
+      if (startDate) checks.push(Boolean(a.date && a.date >= startDate));
+      if (endDate) checks.push(Boolean(a.date && a.date <= endDate));
+
+      if (checks.length === 0) return true;
+      return filterMode === 'all' ? checks.every(Boolean) : checks.some(Boolean);
     });
-  }, [alerts, activeStatus, selectedBranch, selectedClient, selectedTag, startDate, endDate]);
+  }, [alerts, activeStatus, selectedBranch, selectedClient, selectedTag, startDate, endDate, filterMode]);
 
   const statusCounts = useMemo(() => {
     return {
@@ -230,7 +263,7 @@ export const AlertCenterView: React.FC = () => {
               Alert Center
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Real-time clinical, incident, infection, and care-team alerts from your agency database.
+              Review actionable clinical and care-team items. Refreshes automatically every minute.
             </p>
           </div>
         </div>
@@ -256,6 +289,11 @@ export const AlertCenterView: React.FC = () => {
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+        <span>{lastRefreshed ? `Last refreshed ${lastRefreshed.toLocaleTimeString()}` : 'Waiting for first refresh…'}</span>
+        {sourceErrors.length > 0 && <span className="font-semibold text-amber-700 dark:text-amber-300">Some data could not be loaded: {sourceErrors.join(', ')}.</span>}
+      </div>
+
       {/* Filters Panel */}
       <div className="rounded-2xl border border-pearl-200/90 bg-white/95 p-4 sm:p-5 shadow-xs backdrop-blur-md dark:border-charcoal-700/80 dark:bg-charcoal-850/95 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -266,20 +304,29 @@ export const AlertCenterView: React.FC = () => {
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={handleClearFilters}
-              className="rounded-xl border border-pearl-200 bg-pearl-50 px-3 py-1.5 text-xs font-bold text-slate-700 transition hover:border-rose-300 hover:text-rose-700 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-200 cursor-pointer"
+              onClick={() => {
+                setFilterMode('any');
+                showToast('Filtering by ANY selected condition.');
+              }}
+              className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+                filterMode === 'any'
+                  ? 'border-rose-600 bg-rose-600 text-white shadow-xs'
+                  : 'border-pearl-200 bg-pearl-50 text-slate-700 hover:border-rose-300 hover:text-rose-700 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-200'
+              }`}
             >
-              Filter By All
+              Filter By Any
             </button>
             <button
               type="button"
               onClick={() => {
-                setSelectedBranch('All Branches');
-                setSelectedClient('All Clients');
-                setSelectedTag('All Tags');
-                void loadAlertCenterData();
+                setFilterMode('all');
+                showToast('Filtering by ALL selected conditions.');
               }}
-              className="rounded-xl border border-pearl-200 bg-pearl-50 px-3 py-1.5 text-xs font-bold text-slate-700 transition hover:border-rose-300 hover:text-rose-700 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-200 cursor-pointer"
+              className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+                filterMode === 'all'
+                  ? 'border-rose-600 bg-rose-600 text-white shadow-xs'
+                  : 'border-pearl-200 bg-pearl-50 text-slate-700 hover:border-rose-300 hover:text-rose-700 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-200'
+              }`}
             >
               Filter By All
             </button>
@@ -441,6 +488,8 @@ export const AlertCenterView: React.FC = () => {
                         <div>
                           <div className="font-bold text-slate-900 dark:text-white">{alert.title}</div>
                           <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                            <span className={`rounded-full px-1.5 py-0.5 font-bold uppercase ${alert.severity === 'high' ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300' : alert.severity === 'medium' ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'}`}>{alert.severity} priority</span>
+                            <span>•</span>
                             <span className="font-semibold text-rose-700 dark:text-rose-300">{alert.clientName}</span>
                             <span>•</span>
                             <span>{alert.branch}</span>
@@ -455,7 +504,9 @@ export const AlertCenterView: React.FC = () => {
                       </div>
                     </td>
                     <td className="py-3.5 px-4 align-top text-slate-600 dark:text-slate-300 max-w-md">
-                      {alert.notes}
+                      <div className="font-semibold text-slate-800 dark:text-slate-100">{alert.reason}</div>
+                      <div className="mt-1">{alert.notes}</div>
+                      <div className="mt-2 text-[11px] font-semibold text-rose-700 dark:text-rose-300">Next: {alert.nextAction}</div>
                     </td>
                     <td className="py-3.5 px-4 align-top text-right whitespace-nowrap space-x-1.5">
                       {alert.status !== 'viewed' && (
@@ -475,7 +526,7 @@ export const AlertCenterView: React.FC = () => {
                           className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-700 cursor-pointer"
                         >
                           <CheckCircle2 size={12} />
-                          <span>Resolve</span>
+                          <span>Resolve alert</span>
                         </button>
                       )}
                     </td>
