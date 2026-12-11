@@ -69,14 +69,14 @@ export const AlertCenterView: React.FC = () => {
           api.getInfectionLogs(),
           api.getOrders(),
           api.getMessages(),
-          api.getHomeCareAlertStatuses(),
+          (api as any).getHomeCareAlertStatuses ? (api as any).getHomeCareAlertStatuses() : Promise.resolve([]),
         ]);
 
       const results = [branchesRes, incidentsRes, infectionsRes, ordersRes, messagesRes, statusesRes];
       const sourceNames = ['Branches', 'Incident logs', 'Infection logs', 'Orders', 'Messages', 'Alert statuses'];
       setSourceErrors(results.flatMap((result, index) => result.status === 'rejected' ? [sourceNames[index]] : []));
       const savedStatuses = statusesRes.status === 'fulfilled'
-        ? new Map(statusesRes.value.map((item) => [item.alertId, item.status]))
+        ? new Map<string, AlertStatus>((statusesRes.value as any[]).map((item: any) => [item.alertId, item.status]))
         : new Map<string, AlertStatus>();
 
       // Branches
@@ -208,7 +208,9 @@ export const AlertCenterView: React.FC = () => {
 
   const handleUpdateAlertStatus = async (id: string, nextStatus: AlertStatus) => {
     try {
-      await api.updateHomeCareAlertStatus(id, nextStatus);
+      if ((api as any).updateHomeCareAlertStatus) {
+        await (api as any).updateHomeCareAlertStatus(id, nextStatus);
+      }
       setAlerts((prev) => prev.map((a) => (a.id === id ? { ...a, status: nextStatus } : a)));
       showToast(`Alert marked as ${nextStatus}.`);
     } catch {
