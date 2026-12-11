@@ -1545,6 +1545,37 @@ app.get('/api/dashboard/metrics', async (req: Request, res: Response) => {
 });
 
 // Messages List (Enhanced for My Messages EMR with Folder, Body & Recipients)
+app.get('/api/homecare/alerts/statuses', async (req: Request, res: Response) => {
+  try {
+    const result = await pool.query(`
+      SELECT alert_id as "alertId", status, updated_at as "updatedAt"
+      FROM homecare_alert_statuses WHERE organization_id = $1
+    `, [req.auth!.organizationId]);
+    res.json(result.rows);
+  } catch (err: any) {
+    console.error('Error fetching Alert Center statuses:', err);
+    res.status(500).json({ error: 'Failed to fetch alert statuses' });
+  }
+});
+
+app.put('/api/homecare/alerts/:id/status', async (req: Request, res: Response) => {
+  const status = String(req.body?.status || '').toLowerCase();
+  if (!['new', 'viewed', 'resolved'].includes(status)) return res.status(400).json({ error: 'Invalid alert status' });
+  try {
+    const result = await pool.query(`
+      INSERT INTO homecare_alert_statuses (organization_id, alert_id, status, updated_by, updated_at)
+      VALUES ($1, $2, $3, $4, CURRENT_TIMESTAMP)
+      ON CONFLICT (organization_id, alert_id) DO UPDATE
+      SET status = EXCLUDED.status, updated_by = EXCLUDED.updated_by, updated_at = CURRENT_TIMESTAMP
+      RETURNING alert_id as "alertId", status, updated_at as "updatedAt"
+    `, [req.auth!.organizationId, req.params.id, status, req.auth!.id]);
+    res.json(result.rows[0]);
+  } catch (err: any) {
+    console.error('Error updating Alert Center status:', err);
+    res.status(500).json({ error: 'Failed to update alert status' });
+  }
+});
+
 app.get('/api/messages', async (req: Request, res: Response) => {
   try {
     const organizationId = req.auth!.organizationId!;
@@ -5989,7 +6020,7 @@ app.post('/api/reports/unscheduled-visits', async (req: Request, res: Response) 
       JOIN visits v ON v.patient_id = p.id
       LEFT JOIN clinicians c ON v.clinician_id = c.id
       WHERE p.organization_id = $1 AND v.organization_id = $1
-        AND (v.status ILIKE '%unassigned%' OR v.employee_name ILIKE '%unassigned%' OR v.status ILIKE '%not yet%')
+        AND (v.status::text ILIKE '%unassigned%' OR COALESCE(v.employee_name, '') ILIKE '%unassigned%' OR v.status::text ILIKE '%not yet%' OR v.clinician_id IS NULL)
     `;
 
     const params: any[] = [req.auth!.organizationId];
@@ -6169,7 +6200,7 @@ async function queryScheduleReport(filters: any, organizationId: string) {
       COALESCE(v.visit_time_in, TO_CHAR(v.scheduled_start, 'HH12:MI AM')) as "visitTimeIn",
       COALESCE(v.visit_time_out, TO_CHAR(v.scheduled_end, 'HH12:MI AM')) as "visitTimeOut",
       COALESCE(v.task, v.visit_type, '') as task,
-      COALESCE(v.status, '') as status,
+      COALESCE(v.status::text, '') as status,
       COALESCE(v.payable, true) as payable,
       COALESCE(v.billable, true) as billable,
       COALESCE(v.employee_name, c.name, '') as clinician,
