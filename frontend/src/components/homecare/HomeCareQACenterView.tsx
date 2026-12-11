@@ -56,6 +56,7 @@ export const HomeCareQACenterView: React.FC = () => {
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [tagType, setTagType] = useState('Select...');
+  const [selectedTag, setSelectedTag] = useState('All Tags');
   const [groupBy, setGroupBy] = useState<GroupByOption>('Client');
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -213,6 +214,10 @@ export const HomeCareQACenterView: React.FC = () => {
         return false;
       }
       if (tagType !== 'Select...' && r.tagType !== tagType) return false;
+      if (tagType !== 'Select...' && selectedTag !== 'All Tags') {
+        const rowTag = r.tagType === 'Employee' ? r.assignedTo : r.clientName;
+        if (rowTag !== selectedTag) return false;
+      }
       if (startDate && r.date !== '—' && r.date < startDate) return false;
       if (endDate && r.date !== '—' && r.date > endDate) return false;
       if (searchQuery.trim()) {
@@ -227,7 +232,19 @@ export const HomeCareQACenterView: React.FC = () => {
       }
       return true;
     });
-  }, [rows, selectedBranch, selectedStatus, tagType, startDate, endDate, searchQuery]);
+  }, [rows, selectedBranch, selectedStatus, tagType, selectedTag, startDate, endDate, searchQuery]);
+
+  const availableTags = useMemo(() => {
+    if (tagType !== 'Client' && tagType !== 'Employee') return [];
+    const set = new Set<string>();
+    rows.forEach((r) => {
+      if (r.tagType === tagType) {
+        const val = tagType === 'Employee' ? r.assignedTo : r.clientName;
+        if (val && val !== '—') set.add(val);
+      }
+    });
+    return Array.from(set).sort();
+  }, [rows, tagType]);
 
   const groupedRows = useMemo(() => {
     const map = new Map<string, QATaskRow[]>();
@@ -392,7 +409,10 @@ export const HomeCareQACenterView: React.FC = () => {
             <label className="mb-1 block text-[11px] font-bold text-slate-600 dark:text-slate-300">Tag Type</label>
             <select
               value={tagType}
-              onChange={(e) => setTagType(e.target.value)}
+              onChange={(e) => {
+                setTagType(e.target.value);
+                setSelectedTag('All Tags');
+              }}
               className="h-9 w-full rounded-xl border border-pearl-200 bg-white px-3 text-xs font-medium text-slate-800 outline-none focus:border-rose-500 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100"
             >
               <option value="Select...">Select...</option>
@@ -400,6 +420,24 @@ export const HomeCareQACenterView: React.FC = () => {
               <option value="Client">Client</option>
             </select>
           </div>
+
+          {(tagType === 'Client' || tagType === 'Employee') && (
+            <div>
+              <label className="mb-1 block text-[11px] font-bold text-slate-600 dark:text-slate-300">Tags</label>
+              <select
+                value={selectedTag}
+                onChange={(e) => setSelectedTag(e.target.value)}
+                className="h-9 w-full rounded-xl border border-pearl-200 bg-white px-3 text-xs font-medium text-slate-800 outline-none focus:border-rose-500 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100"
+              >
+                <option value="All Tags">All {tagType} Tags</option>
+                {availableTags.map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           <div>
             <label className="mb-1 block text-[11px] font-bold text-slate-600 dark:text-slate-300">From Date</label>
