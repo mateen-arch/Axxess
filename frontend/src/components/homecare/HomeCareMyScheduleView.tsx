@@ -334,7 +334,6 @@ export const HomeCareMyScheduleView: React.FC = () => {
               type="button"
               onClick={() => {
                 setMode(m);
-                setShowListView(false);
               }}
               className={`rounded-lg px-3 py-1 text-xs font-bold transition cursor-pointer ${
                 mode === m && !showListView
