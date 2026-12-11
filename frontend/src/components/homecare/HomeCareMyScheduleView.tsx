@@ -9,6 +9,7 @@ import {
   Printer,
   RefreshCw,
   User,
+  X,
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
 import { api } from '../../services/api';
@@ -58,6 +59,17 @@ const STATUS_BADGE: Record<ScheduleTaskItem['status'], string> = {
 
 export const HomeCareMyScheduleView: React.FC = () => {
   const { authUser, clinicians, patients } = useHealthcare();
+  const [selectedTask, setSelectedTask] = useState<ScheduleTaskItem | null>(null);
+  const [dayModalDate, setDayModalDate] = useState<string | null>(null);
+
+  const savedProfile = useMemo(() => {
+    try {
+      const raw = localStorage.getItem(`homecare_profile_${authUser?.id || 'user'}`);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  }, [authUser?.id]);
 
   const [currentDate, setCurrentDate] = useState<Date>(() => new Date());
   const [mode, setMode] = useState<CalendarMode>('Month');
@@ -219,10 +231,10 @@ export const HomeCareMyScheduleView: React.FC = () => {
                 {authUser?.fullName || matchedClinician?.name || 'Staff Member'}
               </h1>
               <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-300">
-                <span><strong>Gender:</strong> {(matchedClinician as any)?.gender || '—'}</span>
-                <span><strong>Address:</strong> {(matchedClinician as any)?.address || '—'}</span>
-                <span><strong>Phone:</strong> {matchedClinician?.phone || '—'}</span>
-                <span><strong>Birthday:</strong> {(matchedClinician as any)?.dob || '—'}</span>
+                <span><strong>Gender:</strong> {(matchedClinician as any)?.gender || (authUser as any)?.gender || '—'}</span>
+                <span><strong>Address:</strong> {(matchedClinician as any)?.address || (savedProfile?.addressLine1 ? `${savedProfile.addressLine1}${savedProfile.city ? `, ${savedProfile.city}` : ''}${savedProfile.stateProvince ? `, ${savedProfile.stateProvince}` : ''}` : '—')}</span>
+                <span><strong>Phone:</strong> {matchedClinician?.phone || savedProfile?.primaryPhoneNumber || (authUser as any)?.phone || '—'}</span>
+                <span><strong>Birthday:</strong> {(matchedClinician as any)?.dob || (authUser as any)?.dob || '—'}</span>
               </div>
             </div>
           </div>
@@ -428,18 +440,24 @@ export const HomeCareMyScheduleView: React.FC = () => {
 
                   <div className="space-y-1">
                     {dayTasks.slice(0, mode === 'Day' ? 20 : 3).map((t) => (
-                      <div
+                      <button
                         key={t.id}
-                        className={`rounded-lg border px-1.5 py-1 text-[10px] font-semibold truncate ${STATUS_BADGE[t.status]}`}
+                        type="button"
+                        onClick={() => setSelectedTask(t)}
+                        className={`w-full text-left rounded-lg border px-1.5 py-1 text-[10px] font-semibold truncate cursor-pointer hover:opacity-85 transition ${STATUS_BADGE[t.status]}`}
                         title={`${t.clientName} — ${t.title} (${t.status})`}
                       >
                         {t.clientName}: {t.title}
-                      </div>
+                      </button>
                     ))}
                     {mode !== 'Day' && dayTasks.length > 3 && (
-                      <div className="text-[10px] font-bold text-rose-600 pl-1">
+                      <button
+                        type="button"
+                        onClick={() => setDayModalDate(iso)}
+                        className="text-[10px] font-bold text-rose-600 hover:underline pl-1 cursor-pointer"
+                      >
                         +{dayTasks.length - 3} more
-                      </div>
+                      </button>
                     )}
                   </div>
                 </div>
@@ -483,6 +501,100 @@ export const HomeCareMyScheduleView: React.FC = () => {
           </tbody>
         </table>
       </section>
+
+      {/* Day Tasks Modal (+N more) */}
+      {dayModalDate && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-lg rounded-2xl border border-pearl-200 bg-white p-5 shadow-2xl dark:border-charcoal-700 dark:bg-charcoal-850 space-y-4">
+            <div className="flex items-center justify-between border-b border-pearl-200 pb-3 dark:border-charcoal-700">
+              <h3 className="text-sm font-black text-slate-900 dark:text-white">
+                Scheduled Tasks — {dayModalDate}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setDayModalDate(null)}
+                className="rounded-lg p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="max-h-80 overflow-y-auto space-y-2">
+              {tasks
+                .filter((t) => t.date === dayModalDate)
+                .map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => {
+                      setDayModalDate(null);
+                      setSelectedTask(t);
+                    }}
+                    className={`w-full text-left rounded-xl border p-3 text-xs transition hover:opacity-85 cursor-pointer ${STATUS_BADGE[t.status]}`}
+                  >
+                    <div className="font-black">{t.clientName}</div>
+                    <div className="mt-0.5 flex items-center justify-between">
+                      <span>{t.title}</span>
+                      <span className="font-bold capitalize">{t.status} • {t.timeSlot}</span>
+                    </div>
+                  </button>
+                ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Task Details Modal */}
+      {selectedTask && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-2xl border border-pearl-200 bg-white p-5 shadow-2xl dark:border-charcoal-700 dark:bg-charcoal-850 space-y-4">
+            <div className="flex items-center justify-between border-b border-pearl-200 pb-3 dark:border-charcoal-700">
+              <h3 className="text-sm font-black text-slate-900 dark:text-white">
+                Task Details
+              </h3>
+              <button
+                type="button"
+                onClick={() => setSelectedTask(null)}
+                className="rounded-lg p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <div>
+                <span className="block text-slate-400">Client</span>
+                <strong className="text-slate-900 dark:text-white">{selectedTask.clientName}</strong>
+              </div>
+              <div>
+                <span className="block text-slate-400">Task</span>
+                <strong className="text-slate-900 dark:text-white">{selectedTask.title}</strong>
+              </div>
+              <div>
+                <span className="block text-slate-400">Date</span>
+                <strong className="text-slate-900 dark:text-white">{selectedTask.date}</strong>
+              </div>
+              <div>
+                <span className="block text-slate-400">Time</span>
+                <strong className="text-slate-900 dark:text-white">{selectedTask.timeSlot}</strong>
+              </div>
+              <div className="col-span-2">
+                <span className="block text-slate-400 mb-1">Status</span>
+                <span className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-bold capitalize ${STATUS_BADGE[selectedTask.status]}`}>
+                  {selectedTask.status}
+                </span>
+              </div>
+            </div>
+            <div className="flex justify-end pt-2">
+              <button
+                type="button"
+                onClick={() => setSelectedTask(null)}
+                className="h-9 rounded-xl bg-rose-600 px-4 text-xs font-bold text-white hover:bg-rose-700 cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
