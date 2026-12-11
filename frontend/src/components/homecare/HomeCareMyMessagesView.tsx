@@ -74,7 +74,14 @@ export const HomeCareMyMessagesView: React.FC<HomeCareMyMessagesViewProps> = ({ 
     setLoading(true);
     try {
       const data = await api.getMessages(targetFolder);
-      const list: HomeCareMessage[] = Array.isArray(data) ? data : data?.messages || [];
+      let list: HomeCareMessage[] = Array.isArray(data) ? data : data?.messages || [];
+      if (targetFolder === 'deleted') {
+        try {
+          const localDeleted: HomeCareMessage[] = JSON.parse(localStorage.getItem('homecare_deleted_messages') || '[]');
+          const apiIds = new Set(list.map((m) => m.id));
+          list = [...list, ...localDeleted.filter((m) => !apiIds.has(m.id))];
+        } catch {}
+      }
       setMessages(list);
       setSelectedIds([]);
       setCurrentPage(1);
@@ -156,7 +163,14 @@ export const HomeCareMyMessagesView: React.FC<HomeCareMyMessagesViewProps> = ({ 
   const handleBulkDelete = async () => {
     if (selectedIds.length === 0) return;
     try {
+      const toArchive = messages.filter((m) => selectedIds.includes(m.id));
       await api.batchDeleteMessages(selectedIds);
+      try {
+        const key = 'homecare_deleted_messages';
+        const existing = JSON.parse(localStorage.getItem(key) || '[]');
+        const merged = [...toArchive, ...existing.filter((e: any) => !toArchive.some((t) => t.id === e.id))];
+        localStorage.setItem(key, JSON.stringify(merged));
+      } catch {}
       showToast(`Deleted ${selectedIds.length} message(s)`);
       await fetchMessages(folder);
     } catch (err) {
@@ -167,7 +181,16 @@ export const HomeCareMyMessagesView: React.FC<HomeCareMyMessagesViewProps> = ({ 
 
   const handleDeleteSingle = async (id: string) => {
     try {
+      const toArchive = messages.find((m) => m.id === id);
       await api.deleteMessage(id);
+      if (toArchive) {
+        try {
+          const key = 'homecare_deleted_messages';
+          const existing = JSON.parse(localStorage.getItem(key) || '[]');
+          const merged = [toArchive, ...existing.filter((e: any) => e.id !== id)];
+          localStorage.setItem(key, JSON.stringify(merged));
+        } catch {}
+      }
       showToast('Message deleted');
       await fetchMessages(folder);
     } catch (err) {
