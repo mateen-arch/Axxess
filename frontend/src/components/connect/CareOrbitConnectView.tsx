@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import {
+  Calendar,
   MessageSquare,
   Search,
   Filter,
@@ -23,6 +24,7 @@ import { useHealthcare } from '../../context/HealthcareContext';
 import { api } from '../../services/api';
 import { ChatMessage } from '../../types/connectAndPlanner';
 import { NewChatModal } from './NewChatModal';
+import { ConnectCalendarView } from './ConnectCalendarView';
 
 export const CareOrbitConnectView: React.FC = () => {
   const {
@@ -47,6 +49,7 @@ export const CareOrbitConnectView: React.FC = () => {
   // Rail State: 'chat' | 'calls'
   const activeRailTab = connectRailTab;
   const setActiveRailTab = setConnectRailTab;
+  const [showCalendar, setShowCalendar] = useState(false);
   const [mobileShowChat, setMobileShowChat] = useState(false);
 
   // Filter & Search
@@ -323,9 +326,17 @@ export const CareOrbitConnectView: React.FC = () => {
       <div className="w-full lg:w-20 bg-pearl-50/90 dark:bg-charcoal-900 border-b lg:border-b-0 lg:border-r border-pearl-200 dark:border-charcoal-700 p-2 lg:p-2.5 flex lg:flex-col items-center justify-between lg:justify-start gap-3 shrink-0">
         <div className="flex lg:flex-col items-center gap-2 w-full">
           {/* Chat Rail Tab */}
-          <div className="w-full py-2 lg:py-3 px-2 rounded-xl flex flex-col items-center justify-center gap-1 bg-white dark:bg-charcoal-800 text-rose-600 dark:text-rose-400 shadow-xs border border-pearl-200/80 dark:border-charcoal-650 relative select-none">
+          <button
+            type="button"
+            onClick={() => setShowCalendar(false)}
+            className={`w-full py-2 lg:py-3 px-2 rounded-xl flex flex-col items-center justify-center gap-1 relative select-none cursor-pointer transition ${
+              !showCalendar
+                ? 'bg-white dark:bg-charcoal-800 text-rose-600 dark:text-rose-400 shadow-xs border border-pearl-200/80 dark:border-charcoal-650'
+                : 'text-slate-500 hover:bg-white/60 dark:text-slate-400 dark:hover:bg-charcoal-800/60'
+            }`}
+          >
             <div className="relative">
-              <MessageSquare size={20} className="text-rose-600" />
+              <MessageSquare size={20} className={!showCalendar ? 'text-rose-600' : ''} />
               {totalUnreadCount > 0 && (
                 <span className="absolute -top-1 -right-2 w-4 h-4 rounded-full bg-rose-600 text-white font-mono text-[9px] font-black flex items-center justify-center ring-2 ring-white dark:ring-charcoal-900">
                   {totalUnreadCount}
@@ -333,8 +344,27 @@ export const CareOrbitConnectView: React.FC = () => {
               )}
             </div>
             <span className="text-[10px] font-extrabold tracking-tight">Chat</span>
-            <span className="hidden lg:block absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-rose-600 rounded-r-full" />
-          </div>
+            {!showCalendar && (
+              <span className="hidden lg:block absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-rose-600 rounded-r-full" />
+            )}
+          </button>
+
+          {/* Calendar Rail Tab */}
+          <button
+            type="button"
+            onClick={() => setShowCalendar(true)}
+            className={`w-full py-2 lg:py-3 px-2 rounded-xl flex flex-col items-center justify-center gap-1 relative select-none cursor-pointer transition ${
+              showCalendar
+                ? 'bg-white dark:bg-charcoal-800 text-rose-600 dark:text-rose-400 shadow-xs border border-pearl-200/80 dark:border-charcoal-650'
+                : 'text-slate-500 hover:bg-white/60 dark:text-slate-400 dark:hover:bg-charcoal-800/60'
+            }`}
+          >
+            <Calendar size={20} className={showCalendar ? 'text-rose-600' : ''} />
+            <span className="text-[10px] font-extrabold tracking-tight">Calendar</span>
+            {showCalendar && (
+              <span className="hidden lg:block absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-rose-600 rounded-r-full" />
+            )}
+          </button>
         </div>
 
         {/* Security Badge at bottom of rail */}
@@ -345,6 +375,12 @@ export const CareOrbitConnectView: React.FC = () => {
       </div>
 
       {/* ================================================================= */}
+      {showCalendar ? (
+        <div className="flex-1 min-w-0 overflow-y-auto">
+          <ConnectCalendarView />
+        </div>
+      ) : (
+      <>
       {/* 2. CHAT TAB VIEW                                                  */}
       {/* ================================================================= */}
       <div className="flex-1 flex flex-col md:flex-row min-w-0 h-full overflow-hidden">
@@ -822,6 +858,9 @@ export const CareOrbitConnectView: React.FC = () => {
             )}
           </div>
         </div>
+
+      </>
+      )}
 
       {/* New Conversation / Group Modal */}
       <NewChatModal
