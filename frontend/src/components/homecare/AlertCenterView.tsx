@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
 import { api } from '../../services/api';
+import { TablePagination, usePagination } from './TablePagination';
 
 type AlertStatus = 'new' | 'viewed' | 'resolved';
 
@@ -234,6 +235,16 @@ export const AlertCenterView: React.FC = () => {
       return filterMode === 'all' ? checks.every(Boolean) : checks.some(Boolean);
     });
   }, [alerts, activeStatus, selectedBranch, selectedClient, selectedTag, startDate, endDate, filterMode]);
+
+  const {
+    page,
+    setPage,
+    pageSize,
+    setPageSize,
+    totalItems,
+    totalPages,
+    paginatedItems: paginatedAlerts,
+  } = usePagination(filteredAlerts, 10);
 
   const statusCounts = useMemo(() => {
     return {
@@ -471,7 +482,7 @@ export const AlertCenterView: React.FC = () => {
                   </td>
                 </tr>
               ) : (
-                filteredAlerts.map((alert) => (
+                paginatedAlerts.map((alert) => (
                   <tr key={alert.id} className="hover:bg-pearl-50/70 dark:hover:bg-charcoal-800/60 transition-colors">
                     <td className="py-3.5 px-4 align-top">
                       <div className="flex items-start gap-2.5">
@@ -536,6 +547,14 @@ export const AlertCenterView: React.FC = () => {
             </tbody>
           </table>
         </div>
+        <TablePagination
+          page={page}
+          totalPages={totalPages}
+          totalItems={totalItems}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          onPageSizeChange={setPageSize}
+        />
       </div>
     </div>
   );
