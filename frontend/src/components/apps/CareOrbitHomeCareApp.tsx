@@ -12,6 +12,7 @@ import { HOME_CARE_PAGE_TITLES } from '../homecare/homeCareNavigation';
 import { HomeHealthComingSoon } from '../homehealth/HomeHealthComingSoon';
 import { AlertCenterView } from '../homecare/AlertCenterView';
 import { HomeCareEditProfilePage } from '../homecare/HomeCareEditProfilePage';
+import { HomeCareResetSignaturePage } from '../homecare/HomeCareResetSignaturePage';
 import { HomeCareQACenterView } from '../homecare/HomeCareQACenterView';
 import { HomeCareMyScheduleView } from '../homecare/HomeCareMyScheduleView';
 import { HomeCareDashboard } from '../homecare/HomeCareDashboard';
@@ -197,6 +198,8 @@ export const CareOrbitHomeCareApp: React.FC = () => {
             <AlertCenterView />
           ) : homeCareTab === 'edit-profile' ? (
             <HomeCareEditProfilePage onClose={() => setHomeCareTab('dashboard')} />
+          ) : homeCareTab === 'reset-signature' ? (
+            <HomeCareResetSignaturePage onCancel={() => setHomeCareTab('dashboard')} />
           ) : homeCareTab === 'qa-center' ? (
             <HomeCareQACenterView />
           ) : homeCareTab === 'my-schedule' || homeCareTab === 'schedule-my-schedule' ? (
