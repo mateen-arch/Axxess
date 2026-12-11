@@ -205,7 +205,10 @@ export const CareOrbitHomeCareApp: React.FC = () => {
           ) : homeCareTab === 'my-schedule' || homeCareTab === 'schedule-my-schedule' ? (
             <HomeCareMyScheduleView />
           ) : homeCareTab === 'my-messages' ? (
-            <HomeCareMyMessagesView onClose={() => setHomeCareTab('dashboard')} />
+            <HomeCareMyMessagesView
+              onClose={() => setHomeCareTab('dashboard')}
+              onNewMessage={() => setHomeCareTab('create-message')}
+            />
           ) : homeCareTab === 'create-non-medical-client' || homeCareTab === 'admin-new-non-medical-client' ? (
             <HomeCareNewClientPage clientType="non-medical" onCancel={() => setHomeCareTab('dashboard')} />
           ) : homeCareTab === 'create-non-medical-client' || homeCareTab === 'admin-new-non-medical-client' ? (

@@ -42,11 +42,12 @@ interface HomeCareMessage {
 
 interface HomeCareMyMessagesViewProps {
   onClose?: () => void;
+  onNewMessage?: () => void;
 }
 
 const ITEMS_PER_PAGE = 10;
 
-export const HomeCareMyMessagesView: React.FC<HomeCareMyMessagesViewProps> = ({ onClose }) => {
+export const HomeCareMyMessagesView: React.FC<HomeCareMyMessagesViewProps> = ({ onClose, onNewMessage }) => {
   const { authUser, organization, clinicians } = useHealthcare();
 
   const [folder, setFolder] = useState<'inbox' | 'sent' | 'deleted'>('inbox');
@@ -299,7 +300,7 @@ export const HomeCareMyMessagesView: React.FC<HomeCareMyMessagesViewProps> = ({ 
               <div className="flex items-center justify-between gap-2">
                 <button
                   type="button"
-                  onClick={() => setShowCompose(true)}
+                  onClick={() => (onNewMessage ? onNewMessage() : setShowCompose(true))}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shadow-sm transition-colors"
                 >
                   <Plus className="w-3.5 h-3.5" />
