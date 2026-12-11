@@ -57,7 +57,7 @@ export const HomeCareQACenterView: React.FC = () => {
   const [endDate, setEndDate] = useState('');
   const [tagType, setTagType] = useState('Select...');
   const [selectedTag, setSelectedTag] = useState('All Tags');
-  const [groupBy, setGroupBy] = useState<GroupByOption>('Client');
+  const [groupBy, setGroupBy] = useState<GroupByOption | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
 
   // Selection & Grouping
@@ -247,6 +247,9 @@ export const HomeCareQACenterView: React.FC = () => {
   }, [rows, tagType]);
 
   const groupedRows = useMemo(() => {
+    if (!groupBy) {
+      return filteredRows.length > 0 ? ([['__ungrouped__', filteredRows]] as [string, QATaskRow[]][]) : [];
+    }
     const map = new Map<string, QATaskRow[]>();
     filteredRows.forEach((row) => {
       const key =
@@ -467,7 +470,7 @@ export const HomeCareQACenterView: React.FC = () => {
               <button
                 key={opt}
                 type="button"
-                onClick={() => setGroupBy(opt)}
+                onClick={() => setGroupBy((prev) => (prev === opt ? null : opt))}
                 className={`rounded-xl px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
                   groupBy === opt
                     ? 'bg-rose-600 text-white shadow-2xs'
@@ -552,7 +555,8 @@ export const HomeCareQACenterView: React.FC = () => {
                   const isOpen = !collapsedGroups.has(groupLabel);
                   return (
                     <React.Fragment key={groupLabel}>
-                      <tr className="border-b border-pearl-200 bg-pearl-50 dark:border-charcoal-700 dark:bg-charcoal-800/70">
+                      {groupBy !== null && (
+                        <tr className="border-b border-pearl-200 bg-pearl-50 dark:border-charcoal-700 dark:bg-charcoal-800/70">
                         <td colSpan={8} className="py-2 px-3">
                           <button
                             type="button"
@@ -574,6 +578,7 @@ export const HomeCareQACenterView: React.FC = () => {
                           </button>
                         </td>
                       </tr>
+                      )}
 
                       {isOpen &&
                         groupItems.map((row) => (
