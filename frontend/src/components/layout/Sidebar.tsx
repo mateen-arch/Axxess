@@ -420,7 +420,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       label: 'Route Planner',
       icon: CheckSquare,
       color: '#E11D48',
-      badge: '3',
+      badge: undefined,
       onAction: () => setConnectModule('planner'),
     },
   ];

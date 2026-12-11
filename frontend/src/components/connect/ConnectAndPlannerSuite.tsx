@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
 import { CareOrbitConnectView } from './CareOrbitConnectView';
+import { ConnectCalendarView } from './ConnectCalendarView';
 import { CareOrbitPlannerView } from '../planner/CareOrbitPlannerView';
 
 export const ConnectAndPlannerSuite: React.FC = () => {
@@ -20,6 +21,7 @@ export const ConnectAndPlannerSuite: React.FC = () => {
     plannerTasks
   } = useHealthcare();
 
+  const [showCalendar, setShowCalendar] = useState(false);
   const [showIntelligenceBanner, setShowIntelligenceBanner] = useState(true);
 
   // Compute unread messages count
@@ -77,7 +79,7 @@ export const ConnectAndPlannerSuite: React.FC = () => {
             {/* CareOrbit Connect Tab */}
             <button
               type="button"
-              onClick={() => setConnectModule('connect')}
+              onClick={() => { setShowCalendar(false); setConnectModule('connect'); }}
               className={`pb-2.5 text-xs font-bold flex items-center gap-2 relative transition-all cursor-pointer whitespace-nowrap ${
                 connectModule === 'connect'
                   ? 'text-rose-600 dark:text-rose-400 font-extrabold'
@@ -101,7 +103,7 @@ export const ConnectAndPlannerSuite: React.FC = () => {
             {/* CareOrbit Planner Tab */}
             <button
               type="button"
-              onClick={() => setConnectModule('planner')}
+              onClick={() => { setShowCalendar(false); setConnectModule('planner'); }}
               className={`pb-2.5 text-xs font-bold flex items-center gap-2 relative transition-all cursor-pointer whitespace-nowrap ${
                 connectModule === 'planner'
                   ? 'text-rose-600 dark:text-rose-400 font-extrabold'
@@ -117,7 +119,24 @@ export const ConnectAndPlannerSuite: React.FC = () => {
                   </span>
                 )}
               </div>
-              {connectModule === 'planner' && (
+              {connectModule === 'planner' && !showCalendar && (
+                <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-rose-600 rounded-full" />
+              )}
+            </button>
+
+            {/* Calendar Tab */}
+            <button
+              type="button"
+              onClick={() => setShowCalendar(true)}
+              className={`pb-2.5 text-xs font-bold flex items-center gap-2 relative transition-all cursor-pointer whitespace-nowrap ${
+                showCalendar
+                  ? 'text-rose-600 dark:text-rose-400 font-extrabold'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <Calendar size={14} />
+              <span>Calendar</span>
+              {showCalendar && (
                 <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-rose-600 rounded-full" />
               )}
             </button>
@@ -127,7 +146,7 @@ export const ConnectAndPlannerSuite: React.FC = () => {
           <div className="flex items-center gap-2.5 text-slate-500 pb-2">
             <button
               type="button"
-              onClick={() => setConnectModule('connect')}
+              onClick={() => { setShowCalendar(false); setConnectModule('connect'); }}
               className="p-1.5 rounded-lg hover:bg-pearl-100 dark:hover:bg-charcoal-750 text-slate-500 hover:text-rose-600 transition-colors relative cursor-pointer"
               title="CareOrbit Connect Messages"
             >
@@ -152,7 +171,7 @@ export const ConnectAndPlannerSuite: React.FC = () => {
       {/* ==================================================================== */}
       {/* 2. DYNAMIC WORKSPACE: Connect or Planner                             */}
       {/* ==================================================================== */}
-      {connectModule === 'connect' ? <CareOrbitConnectView /> : <CareOrbitPlannerView />}
+      {showCalendar ? <ConnectCalendarView /> : connectModule === 'connect' ? <CareOrbitConnectView /> : <CareOrbitPlannerView />}
 
       {/* ==================================================================== */}
       {/* 3. BOTTOM BANNER (Authentic dynamic banner from screenshots)         */}

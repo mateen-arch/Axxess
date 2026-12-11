@@ -19,16 +19,30 @@ import {
 import { useHealthcare } from '../../context/HealthcareContext';
 import { api } from '../../services/api';
 
-// Days of the active week matching Schedule Center
-const WEEK_DAYS = [
-  { label: 'Sun', date: '2026-11-01', display: 'Sun, 01 Nov , 2026' },
-  { label: 'Mon', date: '2026-11-02', display: 'Mon, 02 Nov , 2026' },
-  { label: 'Tue', date: '2026-11-03', display: 'Tue, 03 Nov , 2026' },
-  { label: 'Wed', date: '2026-11-04', display: 'Wed, 04 Nov , 2026' },
-  { label: 'Thu', date: '2026-11-05', display: 'Thu, 05 Nov , 2026' },
-  { label: 'Fri', date: '2026-11-06', display: 'Fri, 06 Nov , 2026' },
-  { label: 'Sat', date: '2026-11-07', display: 'Sat, 07 Nov , 2026' },
-];
+function getLocalIsoDate(d = new Date()): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function buildWeekDays(centerIso: string) {
+  const base = new Date(`${centerIso}T12:00:00`);
+  const sunday = new Date(base);
+  sunday.setDate(base.getDate() - base.getDay());
+  return Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(sunday);
+    d.setDate(sunday.getDate() + i);
+    const label = d.toLocaleDateString('en-US', { weekday: 'short' });
+    const dayNum = String(d.getDate()).padStart(2, '0');
+    const mon = d.toLocaleDateString('en-US', { month: 'short' });
+    return {
+      label,
+      date: getLocalIsoDate(d),
+      display: `${label}, ${dayNum} ${mon} , ${d.getFullYear()}`,
+    };
+  });
+}
 
 interface PlannerVisit {
   id: string;
@@ -91,7 +105,8 @@ export const CareOrbitPlannerView: React.FC = () => {
   } = useHealthcare();
 
   // Selected Date State
-  const [selectedDate, setSelectedDate] = useState('2026-11-06');
+  const [selectedDate, setSelectedDate] = useState(() => getLocalIsoDate());
+  const WEEK_DAYS = useMemo(() => buildWeekDays(selectedDate), [selectedDate]);
   const [visits, setVisits] = useState<PlannerVisit[]>([]);
   const [isLoadingVisits, setIsLoadingVisits] = useState(false);
   const [selectedVisitId, setSelectedVisitId] = useState<string | null>(null);
