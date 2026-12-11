@@ -26,17 +26,74 @@ interface UpcomingRecertItem {
   insurance: string;
 }
 
-const SAMPLE_UPCOMING_RECERTS: UpcomingRecertItem[] = [];
+function toDateKey(value?: string): string {
+  const raw = String(value || '').trim();
+  const iso = raw.match(/^(\d{4}-\d{2}-\d{2})/);
+  if (iso) return iso[1];
+  const us = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  return us ? `${us[3]}-${us[1].padStart(2, '0')}-${us[2].padStart(2, '0')}` : '';
+}
 
 export const UpcomingRecertsView: React.FC<UpcomingRecertsViewProps> = ({ onBack }) => {
-  const { organization } = useHealthcare();
+  const { organization, homeHealthEpisodes, patients, refreshDashboardData } = useHealthcare();
+  React.useEffect(() => { void refreshDashboardData(); }, [refreshDashboardData]);
 
   const [selectedBranch, setSelectedBranch] = useState('All');
-  const [selectedInsurance, setSelectedInsurance] = useState('NGS JK');
+  const [selectedInsurance, setSelectedInsurance] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortField, setSortField] = useState<keyof UpcomingRecertItem>('dueDate');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const upcomingRecerts = useMemo<UpcomingRecertItem[]>(() => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const toKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const todayKey = toKey(today);
+    const horizon = new Date(today);
+    horizon.setDate(horizon.getDate() + 60);
+    const horizonKey = toKey(horizon);
+    const items = new Map<string, UpcomingRecertItem>();
+
+    (homeHealthEpisodes || []).forEach((episode) => {
+      const dueDate = String(episode.episodeEndDate || '').slice(0, 10);
+      if (!dueDate || String(episode.status || 'active').toLowerCase() !== 'active' || dueDate < todayKey || dueDate > horizonKey) return;
+      const patient = patients.find((p) => String(p.id) === String(episode.patientId) || p.mrn === episode.patientId);
+      const id = `${episode.patientId}-${dueDate}`;
+      items.set(id, {
+        id,
+        patientName: episode.patientName || (patient ? `${patient.lastName}, ${patient.firstName}` : 'Patient'),
+        mrNumber: patient?.mrn || '',
+        employeeResponsible: episode.caseManager || patient?.assignedNurseName || 'Unassigned',
+        status: 'Upcoming',
+        dueDate,
+        branch: patient?.branch || organization?.name || 'Unassigned',
+        insurance: episode.primaryInsurance || patient?.insuranceName || 'Unspecified',
+      });
+    });
+
+    patients.forEach((patient) => {
+      if (String(patient.status).toLowerCase() !== 'active') return;
+      const hasActiveEpisode = homeHealthEpisodes.some((episode) => String(episode.patientId) === String(patient.id) && String(episode.status || 'active').toLowerCase() === 'active');
+      if (hasActiveEpisode) return;
+      const dueDate = toDateKey(patient.episodeEnd);
+      if (!dueDate || dueDate < todayKey || dueDate > horizonKey) return;
+      items.set(`${patient.id}-${dueDate}`, {
+        id: `${patient.id}-${dueDate}`,
+        patientName: `${patient.lastName}, ${patient.firstName}`,
+        mrNumber: patient.mrn || '',
+        employeeResponsible: patient.assignedNurseName || 'Unassigned',
+        status: 'Upcoming',
+        dueDate,
+        branch: patient.branch || organization?.name || 'Unassigned',
+        insurance: patient.insuranceName || 'Unspecified',
+      });
+    });
+    return Array.from(items.values());
+  }, [homeHealthEpisodes, patients, organization?.name]);
+
+  const insuranceOptions = useMemo(() => Array.from(new Set(upcomingRecerts.map((item) => item.insurance))).sort(), [upcomingRecerts]);
+  const branchOptions = useMemo(() => Array.from(new Set(upcomingRecerts.map((item) => item.branch))).sort(), [upcomingRecerts]);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -53,7 +110,7 @@ export const UpcomingRecertsView: React.FC<UpcomingRecertsViewProps> = ({ onBack
   };
 
   const filteredData = useMemo(() => {
-    return SAMPLE_UPCOMING_RECERTS.filter((item) => {
+    return upcomingRecerts.filter((item) => {
       if (selectedBranch !== 'All' && item.branch !== selectedBranch) return false;
       if (selectedInsurance !== 'All' && item.insurance !== selectedInsurance) return false;
       if (searchQuery.trim()) {
@@ -66,7 +123,7 @@ export const UpcomingRecertsView: React.FC<UpcomingRecertsViewProps> = ({ onBack
       }
       return true;
     });
-  }, [selectedBranch, selectedInsurance, searchQuery]);
+  }, [upcomingRecerts, selectedBranch, selectedInsurance, searchQuery]);
 
   const handleExportToExcel = () => {
     const headers = ['Patient Name', 'MR#', 'Employee Responsible', 'Status', 'Due Date'];
@@ -139,7 +196,10 @@ export const UpcomingRecertsView: React.FC<UpcomingRecertsViewProps> = ({ onBack
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
           <button
             type="button"
-            onClick={() => showToast('Upcoming recertifications list refreshed.')}
+            onClick={async () => {
+              try { await refreshDashboardData(); showToast('Upcoming recertifications refreshed.'); }
+              catch { showToast('Could not refresh upcoming recertifications.'); }
+            }}
             className="flex h-8 items-center gap-1.5 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-bold text-slate-700 shadow-2xs transition hover:border-pearl-300 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-200 cursor-pointer"
           >
             <RefreshCw size={13} />
@@ -172,6 +232,7 @@ export const UpcomingRecertsView: React.FC<UpcomingRecertsViewProps> = ({ onBack
                   className="bg-transparent text-xs font-semibold text-slate-700 focus:outline-none dark:text-slate-200 cursor-pointer"
                 >
                   <option value="All">All</option>
+                  {branchOptions.map((branch) => <option key={branch} value={branch}>{branch}</option>)}
                 </select>
               </div>
 
@@ -183,10 +244,8 @@ export const UpcomingRecertsView: React.FC<UpcomingRecertsViewProps> = ({ onBack
                   onChange={(e) => setSelectedInsurance(e.target.value)}
                   className="bg-transparent text-xs font-semibold text-slate-700 focus:outline-none dark:text-slate-200 cursor-pointer"
                 >
-                  <option value="NGS JK">NGS JK</option>
                   <option value="All">All Insurances</option>
-                  <option value="Medicare Part A">Medicare Part A</option>
-                  <option value="Medicaid">Medicaid</option>
+                  {insuranceOptions.map((insurance) => <option key={insurance} value={insurance}>{insurance}</option>)}
                 </select>
               </div>
 

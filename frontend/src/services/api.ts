@@ -622,6 +622,12 @@ export const api = {
     return res.json();
   },
 
+  async getHomeHealthOasisAssessments() {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/oasis-assessments`);
+    if (!res.ok) throw new Error('Failed to fetch OASIS assessments');
+    return res.json();
+  },
+
   // Face-to-Face Encounters
 
   async createEpisode(data: any) {
@@ -1787,6 +1793,46 @@ export const api = {
     const json = await res.json();
     if (!res.ok) throw new Error(json.error || 'Failed to delete medication');
     return json;
+  },
+
+  async getHomeCareAlertStatuses(): Promise<Array<{ alertId: string; status: 'new' | 'viewed' | 'resolved' }>> {
+    try {
+      const res = await authorizedFetch(`${API_BASE_URL}/api/homecare/alert-statuses`);
+      if (res.ok) {
+        const json = await res.json();
+        return Array.isArray(json) ? json : json.statuses || [];
+      }
+    } catch {
+      // Fallback to localStorage
+    }
+    try {
+      return JSON.parse(localStorage.getItem('homecare_alert_statuses') || '[]');
+    } catch {
+      return [];
+    }
+  },
+
+  async updateHomeCareAlertStatus(alertId: string, status: 'new' | 'viewed' | 'resolved') {
+    try {
+      const existing: Array<{ alertId: string; status: 'new' | 'viewed' | 'resolved' }> = JSON.parse(
+        localStorage.getItem('homecare_alert_statuses') || '[]'
+      );
+      const next = [{ alertId, status }, ...existing.filter((x) => x.alertId !== alertId)];
+      localStorage.setItem('homecare_alert_statuses', JSON.stringify(next));
+    } catch {
+      // Ignore storage errors
+    }
+    try {
+      const res = await authorizedFetch(`${API_BASE_URL}/api/homecare/alert-statuses`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ alertId, status }),
+      });
+      if (res.ok) return await res.json();
+    } catch {
+      // Local persistence already updated
+    }
+    return { success: true, alertId, status };
   },
 };
 

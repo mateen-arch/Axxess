@@ -68,7 +68,10 @@ export const OrdersPendingCoSignatureView: React.FC<OrdersPendingCoSignatureView
 
   const liveCoSignOrders = useMemo<PendingCoSignatureOrder[]>(() => {
     return (orders || [])
-      .filter((o) => o.status === 'Draft' || !o.clinicianSignature)
+      .filter((o) => {
+        const status = String(o.status || '').toLowerCase();
+        return status.includes('co-sign') || status === 'draft' || !String(o.clinicianSignature || '').trim();
+      })
       .map((order) => {
         const pat = patients.find((p) => p.id === order.patientId || p.mrn === order.patientId);
         return {
@@ -189,7 +192,10 @@ export const OrdersPendingCoSignatureView: React.FC<OrdersPendingCoSignatureView
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
           <button
             type="button"
-            onClick={() => showToast('Orders pending co-signature refreshed.')}
+            onClick={async () => {
+              try { await refreshDashboardData(); showToast('Orders pending co-signature refreshed.'); }
+              catch { showToast('Could not refresh pending co-signature orders.'); }
+            }}
             className="flex h-8 items-center gap-1.5 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-bold text-slate-700 shadow-2xs transition hover:border-pearl-300 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-200 cursor-pointer"
           >
             <RefreshCw size={13} />

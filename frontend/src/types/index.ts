@@ -227,6 +227,7 @@ export interface HomeHealthEpisode {
   primaryInsurance: string;
   secondaryInsurance: string;
   comments: string;
+  status?: string;
   createdAt: string;
 }
 

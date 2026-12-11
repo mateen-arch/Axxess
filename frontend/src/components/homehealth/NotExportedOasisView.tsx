@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   ArrowLeft,
   Search,
@@ -12,6 +12,7 @@ import {
   Activity,
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { api } from '../../services/api';
 
 interface NotExportedOasisViewProps {
   onBack: () => void;
@@ -28,24 +29,37 @@ interface OasisExportItem {
   branch: string;
 }
 
-const SAMPLE_OASIS_EXPORT_DATA: OasisExportItem[] = [];
-
 export const NotExportedOasisView: React.FC<NotExportedOasisViewProps> = ({ onBack }) => {
-  const { organization, visits, patients } = useHealthcare();
+  const { organization, employeeVisits, patients, refreshDashboardData } = useHealthcare();
 
   const [selectedBranch, setSelectedBranch] = useState('All');
   const [selectedStatus, setSelectedStatus] = useState('All');
-  const [startDate, setStartDate] = useState('2026-09-09');
-  const [endDate, setEndDate] = useState('2026-11-08');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortField, setSortField] = useState<keyof OasisExportItem>('patientName');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [oasisAssessments, setOasisAssessments] = useState<any[]>([]);
 
-  const showToast = (msg: string) => {
+  const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3000);
-  };
+  }, []);
+
+  const loadOasisAssessments = useCallback(async () => {
+    try {
+      const rows = await api.getHomeHealthOasisAssessments();
+      setOasisAssessments(Array.isArray(rows) ? rows : []);
+    } catch (err) {
+      console.error('Failed to load OASIS assessments:', err);
+      setOasisAssessments([]);
+      showToast('Could not load OASIS assessments. Showing scheduled OASIS visits when available.');
+    }
+  }, [showToast]);
+
+  useEffect(() => { void loadOasisAssessments(); }, [loadOasisAssessments]);
+
 
   const handleSort = (field: keyof OasisExportItem) => {
     if (sortField === field) {
@@ -57,41 +71,60 @@ export const NotExportedOasisView: React.FC<NotExportedOasisViewProps> = ({ onBa
   };
 
   const liveData = useMemo<OasisExportItem[]>(() => {
-    return (visits || [])
+    if (oasisAssessments.length) {
+      return oasisAssessments.map((assessment: any) => ({
+        id: String(assessment.id),
+        patientName: assessment.patientName || 'Patient',
+        assessmentType: assessment.assessmentType || 'OASIS Assessment',
+        assessmentDate: String(assessment.assessmentDate || '').slice(0, 10),
+        episode: assessment.startOfCareDate ? `${assessment.startOfCareDate} - Current` : 'Current Episode',
+        insurance: assessment.insurance || 'Unspecified',
+        branch: assessment.branch || organization?.name || 'Unassigned',
+        status: assessment.status || 'Pending',
+      }));
+    }
+
+    return (employeeVisits || [])
       .filter((v: any) => {
         const vt = String(v.visitType || '').toLowerCase();
         return vt.includes('oasis') || vt.includes('soc') || vt.includes('recert');
       })
       .map((v: any) => {
-        const pat: any = (patients || []).find((p: any) => String(p.id) === String(v.patientId));
+        const pat: any = (patients || []).find((p: any) => String(p.id) === String(v.patientId) || String(p.mrn) === String(v.patientMrn));
         return {
           id: String(v.id),
           patientName: pat ? `${pat.lastName}, ${pat.firstName}` : v.patientName || 'Patient',
           assessmentType: v.visitType || 'OASIS Assessment',
-          assessmentDate: String(v.scheduledDate || v.scheduledStart || '').slice(0, 10) || '—',
-          episode: pat?.startOfCare ? `${pat.startOfCare} - Current` : 'Current Episode',
-          insurance: pat?.primaryInsurance || 'Medicare',
+          assessmentDate: String(v.date || v.scheduledDate || v.scheduledStart || '').slice(0, 10) || '—',
+          episode: pat?.startOfCareDate ? `${pat.startOfCareDate} - Current` : 'Current Episode',
+          insurance: pat?.insuranceName || 'Unspecified',
           branch: pat?.branch || organization?.name || 'Main Branch',
           status: v.status || 'Completed',
         };
       });
-  }, [visits, patients, organization?.name]);
+  }, [oasisAssessments, employeeVisits, patients, organization?.name]);
+
+  const branchOptions = useMemo(() => Array.from(new Set(liveData.map((item) => item.branch))).sort(), [liveData]);
+  const statusOptions = useMemo(() => Array.from(new Set(liveData.map((item) => item.status))).sort(), [liveData]);
 
   const filteredData = useMemo(() => {
     return liveData.filter((item) => {
       if (selectedBranch !== 'All' && item.branch !== selectedBranch) return false;
       if (selectedStatus !== 'All' && item.status !== selectedStatus) return false;
+      if (startDate && item.assessmentDate && item.assessmentDate < startDate) return false;
+      if (endDate && item.assessmentDate && item.assessmentDate > endDate) return false;
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         return (
           item.patientName.toLowerCase().includes(q) ||
           item.assessmentType.toLowerCase().includes(q) ||
-          item.insurance.toLowerCase().includes(q)
+          item.insurance.toLowerCase().includes(q) ||
+          item.branch.toLowerCase().includes(q)
         );
       }
       return true;
     });
-  }, [selectedBranch, selectedStatus, searchQuery]);
+  }, [liveData, selectedBranch, selectedStatus, startDate, endDate, searchQuery]);
 
   const handleExportToExcel = () => {
     const headers = ['Patient', 'Assessment', 'Assessment Date', 'Episode', 'Insurance', 'Status'];
@@ -169,7 +202,10 @@ export const NotExportedOasisView: React.FC<NotExportedOasisViewProps> = ({ onBa
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
           <button
             type="button"
-            onClick={() => showToast('OASIS assessment queue refreshed.')}
+            onClick={async () => {
+              try { await refreshDashboardData(); await loadOasisAssessments(); }
+              catch { showToast('Could not refresh OASIS assessment data.'); }
+            }}
             className="flex h-8 items-center gap-1.5 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-bold text-slate-700 shadow-2xs transition hover:border-pearl-300 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-200 cursor-pointer"
           >
             <RefreshCw size={13} />
@@ -202,6 +238,7 @@ export const NotExportedOasisView: React.FC<NotExportedOasisViewProps> = ({ onBa
                   className="bg-transparent text-xs font-semibold text-slate-700 focus:outline-none dark:text-slate-200 cursor-pointer"
                 >
                   <option value="All">All</option>
+                  {branchOptions.map((branch) => <option key={branch} value={branch}>{branch}</option>)}
                 </select>
               </div>
 
@@ -214,9 +251,7 @@ export const NotExportedOasisView: React.FC<NotExportedOasisViewProps> = ({ onBa
                   className="bg-transparent text-xs font-semibold text-slate-700 focus:outline-none dark:text-slate-200 cursor-pointer"
                 >
                   <option value="All">All</option>
-                  <option value="Active">Active</option>
-                  <option value="Discharged">Discharged</option>
-                  <option value="Pending">Pending</option>
+                  {statusOptions.map((status) => <option key={status} value={status}>{status}</option>)}
                 </select>
               </div>
 

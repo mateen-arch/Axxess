@@ -1842,6 +1842,30 @@ app.get('/api/episodes', async (req: Request, res: Response) => {
   }
 });
 
+app.get('/api/oasis-assessments', async (req: Request, res: Response) => {
+  try {
+    const result = await pool.query(`
+      SELECT a.id, a.patient_id as "patientId",
+        p.first_name || ' ' || p.last_name as "patientName",
+        p.mrn, a.assessment_type as "assessmentType",
+        TO_CHAR(a.assessment_date, 'YYYY-MM-DD') as "assessmentDate",
+        COALESCE(a.status, 'pending') as status,
+        COALESCE(a.is_exported, false) as "isExported",
+        COALESCE(p.start_of_care_date, p.episode_start)::text as "startOfCareDate",
+        COALESCE(p.insurance_name, '') as insurance,
+        COALESCE(p.branch, '') as branch
+      FROM oasis_assessments a
+      JOIN patients p ON p.id = a.patient_id AND p.organization_id = a.organization_id
+      WHERE a.organization_id = $1 AND COALESCE(a.is_exported, false) = false
+      ORDER BY a.assessment_date DESC, a.created_at DESC
+    `, [req.auth!.organizationId]);
+    res.json(result.rows);
+  } catch (err: any) {
+    console.error('Error fetching OASIS assessments:', err);
+    res.status(500).json({ error: 'Failed to fetch OASIS assessments' });
+  }
+});
+
 // POST /api/episodes - Create new episode and update patient clinical record
 app.post('/api/episodes', async (req: Request, res: Response) => {
   try {
@@ -8463,6 +8487,21 @@ async function initCoreTables() {
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     );
     ALTER TABLE patient_tasks ADD COLUMN IF NOT EXISTS task_details JSONB NOT NULL DEFAULT '{}'::jsonb;
+  `);
+
+  await runStep('Ensure OASIS assessments table', `
+    CREATE TABLE IF NOT EXISTS oasis_assessments (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+      patient_id UUID NOT NULL REFERENCES patients(id) ON DELETE CASCADE,
+      assessment_type VARCHAR(100) NOT NULL,
+      assessment_date DATE NOT NULL DEFAULT CURRENT_DATE,
+      status VARCHAR(50) NOT NULL DEFAULT 'pending',
+      is_exported BOOLEAN NOT NULL DEFAULT false,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_oasis_assessments_org_export_date
+      ON oasis_assessments (organization_id, is_exported, assessment_date);
   `);
 
   await runStep('Ensure Home Care detail fields', `

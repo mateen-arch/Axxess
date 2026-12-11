@@ -12,11 +12,14 @@ const pool = new Pool({
 async function seedHomeHealthPages() {
   const client = await pool.connect();
   try {
-    const orgRes = await client.query(`SELECT id, name FROM organizations`);
+    const targetOrgId = process.env.SEED_ORG_ID;
+    if (!targetOrgId) throw new Error('SEED_ORG_ID is required; refusing to seed every agency.');
+    const orgRes = await client.query(`SELECT id, name FROM organizations WHERE id = $1`, [targetOrgId]);
+    if (!orgRes.rows.length) throw new Error('The requested SEED_ORG_ID does not match an agency.');
     for (const org of orgRes.rows) {
       const orgId = org.id;
       const patRes = await client.query(
-        `SELECT id, first_name, last_name, mrn FROM patients WHERE organization_id = $1 LIMIT 2`,
+        `SELECT id, first_name, last_name, mrn FROM patients WHERE organization_id = $1 AND status = 'active' AND service_line = 'home_health' ORDER BY created_at DESC LIMIT 2`,
         [orgId]
       );
       const pat1 = patRes.rows[0];
@@ -32,20 +35,34 @@ async function seedHomeHealthPages() {
       return r.rows.length > 0;
     };
 
-    const today = new Date().toISOString().slice(0, 10);
     const pastEnd = new Date(Date.now() - 12 * 86400000).toISOString().slice(0, 10);
     const pastStart = new Date(Date.now() - 72 * 86400000).toISOString().slice(0, 10);
     const upcomingEnd = new Date(Date.now() + 8 * 86400000).toISOString().slice(0, 10);
     const upcomingStart = new Date(Date.now() - 52 * 86400000).toISOString().slice(0, 10);
 
-    // 1. Not Exported OASIS (within 2026-09-09 to 2026-11-08)
+    // Ensure the OASIS queue table exists before seeding assessments.
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS oasis_assessments (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+        patient_id UUID NOT NULL REFERENCES patients(id) ON DELETE CASCADE,
+        assessment_type VARCHAR(100) NOT NULL,
+        assessment_date DATE NOT NULL DEFAULT CURRENT_DATE,
+        status VARCHAR(50) NOT NULL DEFAULT 'pending',
+        is_exported BOOLEAN NOT NULL DEFAULT false,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+
+    // 1. Not Exported OASIS
     if (await tableExists('oasis_assessments')) {
       await client.query(
         `INSERT INTO oasis_assessments (id, organization_id, patient_id, assessment_type, assessment_date, status, is_exported, created_at)
-         VALUES
-         (gen_random_uuid(), $1, $2, 'SOC', '2026-10-15', 'completed', false, NOW()),
-         (gen_random_uuid(), $1, $3, 'Recertification', '2026-10-22', 'completed', false, NOW())
-         ON CONFLICT DO NOTHING`,
+         SELECT gen_random_uuid(), $1::uuid, $2::uuid, 'SOC', CURRENT_DATE - 7, 'completed', false, NOW()
+         WHERE NOT EXISTS (SELECT 1 FROM oasis_assessments WHERE organization_id = $1::uuid AND patient_id = $2::uuid AND assessment_type = 'SOC' AND is_exported = false)
+         UNION ALL
+         SELECT gen_random_uuid(), $1::uuid, $3::uuid, 'Recertification', CURRENT_DATE - 2, 'completed', false, NOW()
+         WHERE NOT EXISTS (SELECT 1 FROM oasis_assessments WHERE organization_id = $1::uuid AND patient_id = $3::uuid AND assessment_type = 'Recertification' AND is_exported = false)`,
         [orgId, pat1.id, pat2.id]
       );
       console.log('Seeded oasis_assessments.');
@@ -55,12 +72,13 @@ async function seedHomeHealthPages() {
     if (await tableExists('episodes')) {
       try {
         await client.query(
-          `INSERT INTO episodes (id, organization_id, patient_id, episode_start, episode_end, status, created_at)
-           VALUES
-           (gen_random_uuid(), $1, $2, '2026-08-21', '2026-10-20', 'active', NOW()),
-           (gen_random_uuid(), $1, $3, $4, $5, 'active', NOW())
-           ON CONFLICT DO NOTHING`,
-          [orgId, pat1.id, pat2.id, upcomingStart, upcomingEnd]
+          `INSERT INTO episodes (id, organization_id, patient_id, start_of_care_date, episode_start_date, episode_end_date, status, created_at)
+           SELECT gen_random_uuid(), $1::uuid, $2::uuid, $4::date, $4::date, $5::date, 'active', NOW()
+           WHERE NOT EXISTS (SELECT 1 FROM episodes WHERE organization_id = $1::uuid AND patient_id = $2::uuid AND episode_end_date = $5::date)
+           UNION ALL
+           SELECT gen_random_uuid(), $1::uuid, $3::uuid, $6::date, $6::date, $7::date, 'active', NOW()
+           WHERE NOT EXISTS (SELECT 1 FROM episodes WHERE organization_id = $1::uuid AND patient_id = $3::uuid AND episode_end_date = $7::date)`,
+          [orgId, pat1.id, pat2.id, pastStart, pastEnd, upcomingStart, upcomingEnd]
         );
         console.log('Seeded episodes (past due + upcoming recerts).');
       } catch (e: any) {

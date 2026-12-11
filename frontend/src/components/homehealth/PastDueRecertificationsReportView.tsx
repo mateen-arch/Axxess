@@ -7,7 +7,6 @@ import {
   FileSpreadsheet,
   CheckCircle2,
   Calendar,
-  X,
   Info,
   ChevronLeft,
   ChevronRight,
@@ -25,29 +24,98 @@ interface PastDueRecertItem {
   patientName: string;
   mrn: string;
   userName: string;
+  payer: string;
   status: string;
   dueDate: string;
   daysPastDue: number;
 }
 
-const SAMPLE_PAST_DUE_DATA: PastDueRecertItem[] = [];
+function toDateKey(value?: string): string {
+  if (!value) return '';
+  const raw = String(value).trim();
+  const iso = raw.match(/^(\d{4}-\d{2}-\d{2})/);
+  if (iso) return iso[1];
+  const us = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  return us ? `${us[3]}-${us[1].padStart(2, '0')}-${us[2].padStart(2, '0')}` : '';
+}
+
+function formatDate(dateKey: string): string {
+  const [year, month, day] = dateKey.split('-');
+  return `${month}/${day}/${year}`;
+}
 
 export const PastDueRecertificationsReportView: React.FC<PastDueRecertificationsReportViewProps> = ({
   onBack,
   onSelectPatient,
 }) => {
-  const { organization } = useHealthcare();
+  const { organization, patients, homeHealthEpisodes, refreshDashboardData } = useHealthcare();
 
   const [selectedBranch, setSelectedBranch] = useState('All');
-  const [selectedPayer, setSelectedPayer] = useState('37 Items Selected');
-  const [startDate, setStartDate] = useState('2026-09-09');
-  const [endDate, setEndDate] = useState('2026-11-08');
+  const [selectedPayer, setSelectedPayer] = useState('All Payers');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [sortField, setSortField] = useState<keyof PastDueRecertItem>('dueDate');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const reportData = useMemo<PastDueRecertItem[]>(() => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    const todayUtc = Date.parse(`${todayKey}T00:00:00Z`);
+
+    const items = new Map<string, PastDueRecertItem>();
+    homeHealthEpisodes.forEach((episode) => {
+      const dueDate = toDateKey(episode.episodeEndDate);
+      if (!dueDate || String(episode.status || 'active').toLowerCase() !== 'active' || dueDate >= todayKey) return;
+      const patient = patients.find((p) => String(p.id) === String(episode.patientId) || p.mrn === episode.patientId);
+      if (patient && String(patient.status).toLowerCase() !== 'active') return;
+      const id = `${episode.patientId}-${dueDate}`;
+      items.set(id, {
+        id,
+        branch: patient?.branch || organization?.name || 'Unassigned',
+        patientName: episode.patientName || (patient ? `${patient.lastName}, ${patient.firstName}` : 'Patient'),
+        mrn: patient?.mrn || '',
+        userName: episode.caseManager || patient?.assignedNurseName || 'Unassigned',
+        payer: episode.primaryInsurance || patient?.insuranceName?.trim() || 'Unspecified',
+        status: 'Past Due',
+        dueDate,
+        daysPastDue: Math.floor((todayUtc - Date.parse(`${dueDate}T00:00:00Z`)) / 86_400_000),
+      });
+    });
+
+    patients.forEach((patient) => {
+      const dueDate = toDateKey(patient.episodeEnd);
+      if (!dueDate || String(patient.status).toLowerCase() !== 'active' || dueDate >= todayKey) return [];
+      const hasActiveEpisode = homeHealthEpisodes.some((episode) => String(episode.patientId) === String(patient.id) && String(episode.status || 'active').toLowerCase() === 'active');
+      if (hasActiveEpisode) return;
+      const daysPastDue = Math.floor((todayUtc - Date.parse(`${dueDate}T00:00:00Z`)) / 86_400_000);
+      items.set(`${patient.id}-${dueDate}`, {
+        id: `${patient.id}-${dueDate}`,
+        branch: patient.branch || 'Unassigned',
+        patientName: `${patient.lastName}, ${patient.firstName}`,
+        mrn: String(patient.mrn || ''),
+        userName: patient.assignedNurseName || 'Unassigned',
+        payer: patient.insuranceName?.trim() || 'Unspecified',
+        status: 'Past Due',
+        dueDate,
+        daysPastDue,
+      });
+    });
+    return Array.from(items.values());
+  }, [patients, homeHealthEpisodes, organization?.name]);
+
+  const payerOptions = useMemo(
+    () => Array.from(new Set(reportData.map((item) => item.payer))).sort((a, b) => a.localeCompare(b)),
+    [reportData],
+  );
+  const branchOptions = useMemo(
+    () => Array.from(new Set(reportData.map((item) => item.branch))).sort((a, b) => a.localeCompare(b)),
+    [reportData],
+  );
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -64,20 +132,25 @@ export const PastDueRecertificationsReportView: React.FC<PastDueRecertifications
   };
 
   const filteredData = useMemo(() => {
-    return SAMPLE_PAST_DUE_DATA.filter((item) => {
+    return reportData.filter((item) => {
       if (selectedBranch !== 'All' && item.branch !== selectedBranch) return false;
+      if (selectedPayer !== 'All Payers' && item.payer !== selectedPayer) return false;
+      if (startDate && item.dueDate < startDate) return false;
+      if (endDate && item.dueDate > endDate) return false;
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         return (
           item.patientName.toLowerCase().includes(q) ||
           item.mrn.toLowerCase().includes(q) ||
           item.userName.toLowerCase().includes(q) ||
-          item.status.toLowerCase().includes(q)
+          item.status.toLowerCase().includes(q) ||
+          item.payer.toLowerCase().includes(q) ||
+          item.branch.toLowerCase().includes(q)
         );
       }
       return true;
     });
-  }, [selectedBranch, searchQuery]);
+  }, [reportData, selectedBranch, selectedPayer, startDate, endDate, searchQuery]);
 
   const handleExportToExcel = () => {
     const headers = ['Branch', 'Patient', 'MRN', 'User Name', 'Status', 'Due Date', 'Days Past Due'];
@@ -152,7 +225,14 @@ export const PastDueRecertificationsReportView: React.FC<PastDueRecertifications
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
           <button
             type="button"
-            onClick={() => showToast('Recertification report refreshed.')}
+      onClick={async () => {
+        try {
+          await refreshDashboardData();
+          showToast('Recertification report refreshed.');
+        } catch {
+          showToast('Could not refresh recertification data.');
+        }
+      }}
             className="flex h-8 items-center gap-1.5 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-bold text-slate-700 shadow-2xs transition hover:border-pearl-300 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-200 cursor-pointer"
           >
             <RefreshCw size={13} />
@@ -195,6 +275,7 @@ export const PastDueRecertificationsReportView: React.FC<PastDueRecertifications
                   className="bg-transparent text-xs font-semibold text-slate-700 focus:outline-none dark:text-slate-200 cursor-pointer"
                 >
                   <option value="All">All Branches</option>
+                  {branchOptions.map((branch) => <option key={branch} value={branch}>{branch}</option>)}
                 </select>
               </div>
 
@@ -206,8 +287,8 @@ export const PastDueRecertificationsReportView: React.FC<PastDueRecertifications
                   onChange={(e) => setSelectedPayer(e.target.value)}
                   className="bg-transparent text-xs font-semibold text-slate-700 focus:outline-none dark:text-slate-200 cursor-pointer"
                 >
-                  <option value="37 Items Selected">37 Items Selected</option>
                   <option value="All Payers">All Payers</option>
+                  {payerOptions.map((payer) => <option key={payer} value={payer}>{payer}</option>)}
                 </select>
               </div>
 
@@ -333,7 +414,7 @@ export const PastDueRecertificationsReportView: React.FC<PastDueRecertifications
                           {item.status}
                         </span>
                       </td>
-                      <td className="py-3 px-4 text-slate-700 dark:text-slate-300">{item.dueDate}</td>
+                      <td className="py-3 px-4 text-slate-700 dark:text-slate-300">{formatDate(item.dueDate)}</td>
                       <td className="py-3 px-4 text-center font-bold text-rose-700 dark:text-rose-400">
                         {item.daysPastDue}
                       </td>

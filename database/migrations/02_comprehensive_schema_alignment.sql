@@ -542,4 +542,25 @@ ALTER TABLE intake_referrals ADD COLUMN IF NOT EXISTS details JSONB NOT NULL DEF
 ALTER TABLE patients ADD COLUMN IF NOT EXISTS non_admit_reason TEXT;
 ALTER TABLE patients ADD COLUMN IF NOT EXISTS non_admit_date DATE;
 
+CREATE TABLE IF NOT EXISTS homecare_alert_statuses (
+  organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  alert_id TEXT NOT NULL,
+  status VARCHAR(16) NOT NULL CHECK (status IN ('new', 'viewed', 'resolved')),
+  updated_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (organization_id, alert_id)
+);
+
+CREATE TABLE IF NOT EXISTS oasis_assessments (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  patient_id UUID NOT NULL REFERENCES patients(id) ON DELETE CASCADE,
+  assessment_type VARCHAR(100) NOT NULL,
+  assessment_date DATE NOT NULL DEFAULT CURRENT_DATE,
+  status VARCHAR(50) NOT NULL DEFAULT 'pending',
+  is_exported BOOLEAN NOT NULL DEFAULT false,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_oasis_assessments_org_export_date ON oasis_assessments(organization_id, is_exported, assessment_date);
+
 -- =====================================================================
