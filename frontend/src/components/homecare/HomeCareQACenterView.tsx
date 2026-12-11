@@ -5,6 +5,7 @@ import {
   ChevronRight,
   FileSpreadsheet,
   Home,
+  MapPin,
   RefreshCw,
   Search,
   ShieldCheck,
@@ -739,6 +740,48 @@ export const HomeCareQACenterView: React.FC = () => {
                   value={evvModalRow.evvEndLocation}
                   onChange={(e) => setEvvModalRow({ ...evvModalRow, evvEndLocation: e.target.value })}
                   className="h-9 w-full rounded-xl border border-pearl-200 bg-white px-3 text-xs dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-white"
+                />
+              </div>
+            </div>
+
+            {/* Color-coded Pin Legend & Map */}
+            <div className="space-y-3 rounded-xl border border-pearl-200 bg-pearl-50/50 p-3 dark:border-charcoal-700 dark:bg-charcoal-900/40">
+              <div className="divide-y divide-pearl-200 dark:divide-charcoal-700 text-xs">
+                <div className="flex items-center justify-between py-2">
+                  <span className="font-bold text-slate-700 dark:text-slate-300">Client Address</span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-slate-600 dark:text-slate-400">{evvModalRow.clientAddress || 'Not Collected'}</span>
+                    <MapPin size={16} className="text-red-600 fill-red-500/20 shrink-0" />
+                  </div>
+                </div>
+                <div className="flex items-center justify-between py-2">
+                  <span className="font-bold text-slate-700 dark:text-slate-300">EVV Start Location</span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-slate-600 dark:text-slate-400">{evvModalRow.evvStartLocation || 'Not Collected'}</span>
+                    <MapPin size={16} className="text-blue-600 fill-blue-500/20 shrink-0" />
+                  </div>
+                </div>
+                <div className="flex items-center justify-between py-2">
+                  <span className="font-bold text-slate-700 dark:text-slate-300">EVV End Location</span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-slate-600 dark:text-slate-400">{evvModalRow.evvEndLocation || 'Not Collected'}</span>
+                    <MapPin size={16} className="text-emerald-600 fill-emerald-500/20 shrink-0" />
+                  </div>
+                </div>
+              </div>
+
+              <div className="relative h-56 w-full overflow-hidden rounded-xl border border-pearl-200 dark:border-charcoal-700">
+                <iframe
+                  title="EVV Location Map"
+                  width="100%"
+                  height="100%"
+                  style={{ border: 0 }}
+                  loading="lazy"
+                  src={`https://maps.google.com/maps?q=${encodeURIComponent(
+                    evvModalRow.clientAddress && evvModalRow.clientAddress !== '—'
+                      ? evvModalRow.clientAddress
+                      : 'Dallas, TX'
+                  )}&t=&z=14&ie=UTF8&iwloc=&output=embed`}
                 />
               </div>
             </div>
