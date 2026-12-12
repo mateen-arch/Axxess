@@ -275,6 +275,7 @@ export const HomeCareNewClientPage: React.FC<HomeCareNewClientPageProps> = ({
   const [needsEmergencyAssistance, setNeedsEmergencyAssistance] = useState(false);
   const [contactedOfficials, setContactedOfficials] = useState(false);
   const [hasMedicalEquipment, setHasMedicalEquipment] = useState(false);
+  const [templateSearch, setTemplateSearch] = useState('');
   const [medicalEquipment, setMedicalEquipment] = useState('');
 
   // 7. Evacuation
@@ -1943,15 +1944,34 @@ export const HomeCareNewClientPage: React.FC<HomeCareNewClientPageProps> = ({
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xl w-full max-w-md overflow-hidden">
             <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 dark:border-slate-800">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">Select Template</h3>
-              <button type="button" onClick={() => setTemplateTarget(null)} className="text-slate-400 hover:text-slate-600">
+              <button type="button" onClick={() => { setTemplateTarget(null); setTemplateSearch(''); }} className="text-slate-400 hover:text-slate-600">
                 <X className="w-4 h-4" />
               </button>
             </div>
+            <div className="px-4 pt-3">
+              <input
+                type="text"
+                value={templateSearch}
+                onChange={(e) => setTemplateSearch(e.target.value)}
+                placeholder="Search templates..."
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 outline-none focus:border-rose-500"
+              />
+            </div>
             <div className="p-4 max-h-72 overflow-y-auto space-y-2">
-              {(templates || []).length === 0 ? (
-                <p className="text-xs text-slate-500 text-center py-6">No templates found in database.</p>
+              {(templates || []).filter((tpl: any) =>
+                `${tpl.title || tpl.name || ''} ${tpl.text || tpl.content || ''}`
+                  .toLowerCase()
+                  .includes(templateSearch.toLowerCase())
+              ).length === 0 ? (
+                <p className="text-xs text-slate-500 text-center py-6">No matching templates found.</p>
               ) : (
-                (templates || []).map((tpl: any) => (
+                (templates || [])
+                  .filter((tpl: any) =>
+                    `${tpl.title || tpl.name || ''} ${tpl.text || tpl.content || ''}`
+                      .toLowerCase()
+                      .includes(templateSearch.toLowerCase())
+                  )
+                  .map((tpl: any) => (
                   <button
                     key={tpl.id}
                     type="button"
