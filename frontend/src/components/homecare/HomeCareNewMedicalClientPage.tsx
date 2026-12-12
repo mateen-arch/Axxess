@@ -928,6 +928,61 @@ export const HomeCareNewMedicalClientPage: React.FC<HomeCareNewMedicalClientPage
                   {RELATIONSHIP_OPTIONS.map((r) => <option key={r} value={r}>{r}</option>)}
                 </select>
               </div>
+              {ps.relationship !== 'Self' && (
+                <>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      Insured&apos;s First Name <span className="text-rose-600">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={(ps as any).insuredFirstName || ''}
+                      onChange={(e) => setPaymentSources((p) => p.map((x) => (x.id === ps.id ? { ...x, insuredFirstName: e.target.value } : x)))}
+                      className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      Insured&apos;s Last Name <span className="text-rose-600">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={(ps as any).insuredLastName || ''}
+                      onChange={(e) => setPaymentSources((p) => p.map((x) => (x.id === ps.id ? { ...x, insuredLastName: e.target.value } : x)))}
+                      className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      Select Sex <span className="text-rose-600">*</span>
+                    </label>
+                    <select
+                      required
+                      value={(ps as any).insuredSex || ''}
+                      onChange={(e) => setPaymentSources((p) => p.map((x) => (x.id === ps.id ? { ...x, insuredSex: e.target.value } : x)))}
+                      className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
+                    >
+                      <option value="">Select Sex</option>
+                      <option value="Male">Male</option>
+                      <option value="Female">Female</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      Insured&apos;s DOB <span className="text-rose-600">*</span>
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={(ps as any).insuredDob || ''}
+                      onChange={(e) => setPaymentSources((p) => p.map((x) => (x.id === ps.id ? { ...x, insuredDob: e.target.value } : x)))}
+                      className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
+                    />
+                  </div>
+                </>
+              )}
             </div>
           ))}
         </section>
