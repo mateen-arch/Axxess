@@ -8,16 +8,7 @@ interface HomeCareNewInquiryPageProps {
 }
 
 const PHONE_TYPES = ['Home', 'Mobile', 'Work', 'Facility'];
-const COUNTRY_CODES = [
-  { name: 'United States', code: '+1' },
-  { name: 'Canada', code: '+1' },
-  { name: 'United Kingdom', code: '+44' },
-  { name: 'Australia', code: '+61' },
-  { name: 'India', code: '+91' },
-  { name: 'Pakistan', code: '+92' },
-  { name: 'Philippines', code: '+63' },
-  { name: 'Mexico', code: '+52' },
-];
+import { ALL_COUNTRIES as COUNTRY_CODES } from './countryData';
 
 export const HomeCareNewInquiryPage: React.FC<HomeCareNewInquiryPageProps> = ({
   onCancel,
