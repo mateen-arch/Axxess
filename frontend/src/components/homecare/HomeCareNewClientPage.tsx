@@ -744,13 +744,7 @@ export const HomeCareNewClientPage: React.FC<HomeCareNewClientPageProps> = ({
 
             <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
               <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={handleValidateAddress}
-                  className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold hover:bg-slate-50"
-                >
-                  Validate Address
-                </button>
+                
                 {addressValidated && (
                   <span className="text-xs text-emerald-600 font-medium">{addressValidated}</span>
                 )}
