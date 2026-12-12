@@ -76,6 +76,18 @@ export const HomeCareNewCarePeriodPage: React.FC<HomeCareNewCarePeriodPageProps>
     }
   }, [socOptions]);
 
+  useEffect(() => {
+    if (!selectedClient) return;
+    const sc = selectedClient as any;
+    const soc = String(sc.startOfCare || sc.socDate || '').slice(0, 10);
+    const cpStart = String(sc.carePeriodStartDate || sc.episodeStart || soc || new Date().toISOString().slice(0, 10)).slice(0, 10);
+    if (cpStart) setCarePeriodStartDate(cpStart);
+    if (sc.carePeriodLength) setCarePeriodLength(sc.carePeriodLength);
+    if (soc) setSocDate(soc);
+    if (sc.caseManager) setCaseManager(sc.caseManager);
+    if (sc.primaryPhysician) setPrimaryPhysician(sc.primaryPhysician);
+  }, [selectedClient]);
+
   const showToast = (type: 'success' | 'error', text: string) => {
     setToast({ type, text });
     setTimeout(() => setToast(null), 3500);
