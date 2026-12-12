@@ -268,6 +268,7 @@ export const HomeCareNewClientPage: React.FC<HomeCareNewClientPageProps> = ({
 
   // 5. Services Required
   const [servicesRequired, setServicesRequired] = useState<string[]>([]);
+  const [otherServiceSpecify, setOtherServiceSpecify] = useState('');
 
   // 6. Emergency Triage
   const [triageLevel, setTriageLevel] = useState('');
@@ -1376,6 +1377,20 @@ export const HomeCareNewClientPage: React.FC<HomeCareNewClientPageProps> = ({
               </div>
             ))}
           </div>
+          {servicesRequired.includes('Other') && (
+            <div className="max-w-md pt-1">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Specify Other Service
+              </label>
+              <input
+                type="text"
+                value={otherServiceSpecify}
+                onChange={(e) => setOtherServiceSpecify(e.target.value)}
+                placeholder="Specify required service..."
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 outline-none focus:border-rose-500"
+              />
+            </div>
+          )}
         </section>
 
         {/* 4. ACCIDENT INFORMATION */}
@@ -1480,6 +1495,20 @@ export const HomeCareNewClientPage: React.FC<HomeCareNewClientPageProps> = ({
               </label>
             ))}
           </div>
+          {servicesRequired.includes('Other') && (
+            <div className="max-w-md pt-1">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Specify Other Service
+              </label>
+              <input
+                type="text"
+                value={otherServiceSpecify}
+                onChange={(e) => setOtherServiceSpecify(e.target.value)}
+                placeholder="Specify required service..."
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 outline-none focus:border-rose-500"
+              />
+            </div>
+          )}
         </section>
 
         {/* 6. EMERGENCY TRIAGE */}
@@ -1708,6 +1737,20 @@ export const HomeCareNewClientPage: React.FC<HomeCareNewClientPageProps> = ({
               </div>
             ))}
           </div>
+          {servicesRequired.includes('Other') && (
+            <div className="max-w-md pt-1">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Specify Other Service
+              </label>
+              <input
+                type="text"
+                value={otherServiceSpecify}
+                onChange={(e) => setOtherServiceSpecify(e.target.value)}
+                placeholder="Specify required service..."
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 outline-none focus:border-rose-500"
+              />
+            </div>
+          )}
         </section>
 
         {/* 8. EMERGENCY PREPAREDNESS COMMENTS */}
