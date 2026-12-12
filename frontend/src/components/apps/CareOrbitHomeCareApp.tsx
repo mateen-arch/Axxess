@@ -7,7 +7,7 @@ import {
   Sun,
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
-import { HomeCareSidebar } from '../homecare/HomeCareSidebar';
+import { HomeCareTopNav } from '../homecare/HomeCareTopNav';
 import { HOME_CARE_PAGE_TITLES } from '../homecare/homeCareNavigation';
 import { HomeHealthComingSoon } from '../homehealth/HomeHealthComingSoon';
 import { AlertCenterView } from '../homecare/AlertCenterView';
@@ -102,10 +102,7 @@ export const CareOrbitHomeCareApp: React.FC = () => {
 
   return (
     <div className="homecare-app flex h-screen w-full overflow-hidden bg-pearl-100 font-sans text-slate-900 transition-colors dark:bg-charcoal-900 dark:text-slate-100">
-      {/* Left Navigation Sidebar */}
-      <HomeCareSidebar currentTab={homeCareTab} onSelectTab={handleSelectTab} />
-
-      {/* Main Content Shell */}
+      {/* Main Content Shell (No Sidebar — Horizontal Navbar) */}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         {/* Top Utility Header */}
         <header className="homecare-screen-chrome flex h-14 shrink-0 items-center justify-between gap-3 border-b border-pearl-200/90 bg-white/80 px-4 backdrop-blur-xl dark:border-charcoal-700/80 dark:bg-charcoal-900/80 sm:px-6">
@@ -170,6 +167,9 @@ export const CareOrbitHomeCareApp: React.FC = () => {
             </button>
           </div>
         </header>
+
+        {/* Horizontal Navigation Bar */}
+        <HomeCareTopNav currentTab={homeCareTab} onSelectTab={handleSelectTab} />
 
         {/* Dynamic Content Body */}
         <main className="min-h-0 flex-1 overflow-y-auto p-2 sm:p-4 lg:p-6">

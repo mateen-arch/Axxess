@@ -455,8 +455,8 @@ export const CareOrbitHomeHealthApp: React.FC = () => {
   ].includes(currentTab);
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-pearl-100 font-sans text-slate-900 transition-colors dark:bg-charcoal-900 dark:text-slate-100">
-      {/* 1. Unified Collapsible Modern Sidebar */}
+    <div className="flex flex-col h-screen w-screen overflow-hidden bg-pearl-100 font-sans text-slate-900 transition-colors dark:bg-charcoal-900 dark:text-slate-100">
+      {/* 1. Responsive Horizontal Navbar (replaces sidebar) */}
       <HomeHealthSidebar
         currentTab={currentTab}
         onTabChange={(tab) => {
