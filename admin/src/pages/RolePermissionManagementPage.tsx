@@ -13,6 +13,7 @@ import {
   Lock,
   UserMinus,
   Info,
+  Mail,
 } from 'lucide-react';
 import { adminApi } from '../services/adminApi';
 import { useAdmin } from '../context/AdminContext';
@@ -342,6 +343,18 @@ export const RolePermissionManagementPage: React.FC = () => {
       await loadData();
     } catch (err: any) {
       showToast(err?.message || 'Failed to unassign user', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleResendPlatformInvite = async (userId: string, fullName: string) => {
+    try {
+      setSaving(true);
+      await adminApi.resendPlatformUserInvitation(userId);
+      showToast(`Platform setup invitation resent to ${fullName}.`, 'success');
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to resend platform setup invitation', 'error');
     } finally {
       setSaving(false);
     }
@@ -834,6 +847,17 @@ export const RolePermissionManagementPage: React.FC = () => {
                       >
                         {u.status || (u.is_active ? 'active' : 'pending')}
                       </span>
+                      {!u.is_active && u.status === 'pending_approval' && (
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={() => void handleResendPlatformInvite(u.id, u.full_name)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-sky-200 px-2.5 py-1 text-[11px] font-semibold text-sky-700 hover:bg-sky-50 disabled:opacity-50 dark:border-sky-900/50 dark:text-sky-300 dark:hover:bg-sky-950/30"
+                        >
+                          <Mail className="h-3 w-3" />
+                          Resend setup
+                        </button>
+                      )}
                       <button
                         type="button"
                         disabled={saving}

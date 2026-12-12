@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AdminProvider, useAdmin } from './context/AdminContext';
+import { AdminProvider, canAccessAdminTab, useAdmin } from './context/AdminContext';
 import { AdminSidebar, SIDEBAR_SECTIONS } from './components/layout/AdminSidebar';
 import { AdminHeader } from './components/layout/AdminHeader';
 import { ToastContainer } from './components/common/ToastContainer';
@@ -20,7 +20,7 @@ import { GlobalSettingsPage } from './pages/GlobalSettingsPage';
 import { MyAccountPage } from './pages/MyAccountPage';
 
 const AdminShell: React.FC = () => {
-  const { activeTab } = useAdmin();
+  const { activeTab, adminUser } = useAdmin();
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
   const renderPage = () => {
@@ -104,7 +104,11 @@ const AdminShell: React.FC = () => {
       <div className="relative flex h-full min-w-0 flex-1 flex-col overflow-hidden">
         <AdminHeader onOpenMobileSidebar={() => setMobileSidebarOpen(true)} />
         <main className="flex-1 overflow-y-auto px-6 py-5">
-          {renderPage()}
+          {canAccessAdminTab(adminUser, activeTab) ? renderPage() : (
+            <div className="mx-auto mt-16 max-w-lg rounded-2xl border border-amber-200 bg-amber-50 p-6 text-center text-sm font-semibold text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+              Your platform role does not grant access to this module. Ask a Super Administrator to update your role permissions.
+            </div>
+          )}
         </main>
       </div>
       <ToastContainer />

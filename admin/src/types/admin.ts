@@ -4,6 +4,8 @@ export interface AdminAuthUser {
   fullName: string;
   role: string;
   title: string;
+  isSuperAdmin?: boolean;
+  platformPermissions?: PlatformRolePermissions;
 }
 
 export type DashboardDateRange = 'today' | 'week' | 'month' | 'custom';

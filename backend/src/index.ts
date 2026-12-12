@@ -157,7 +157,7 @@ app.post('/api/auth/login', async (req: Request, res: Response) => {
     }
 
     const result = await pool.query(
-      `SELECT u.id, u.organization_id, u.email, u.password_hash, u.full_name, u.role, u.title, u.department, u.status, u.is_active, u.is_super_admin, u.module_access, u.must_change_password,
+      `SELECT u.id, u.organization_id, u.email, u.password_hash, u.full_name, u.role, u.title, u.department, u.status, u.is_active, u.is_super_admin, u.module_access, u.must_change_password, u.platform_role_id,
               o.is_active AS organization_is_active
        FROM users u
        LEFT JOIN organizations o ON o.id = u.organization_id
@@ -176,7 +176,12 @@ app.post('/api/auth/login', async (req: Request, res: Response) => {
       return res.status(403).json({ success: false, error: 'Use the platform administrator sign-in.' });
     }
     if (!user.organization_id) {
-      return res.status(403).json({ success: false, error: 'This account is not assigned to an active agency.' });
+      return res.status(403).json({
+        success: false,
+        error: user.platform_role_id
+          ? 'This is a platform team account. Sign in through the CareOrbit Platform Admin Portal.'
+          : 'This account is not assigned to an active agency.',
+      });
     }
     if (user.organization_is_active !== true) {
       return res.status(403).json({ success: false, error: 'This agency is inactive. Contact CareOrbit support.' });
@@ -259,7 +264,9 @@ app.post('/api/auth/accept-invitation', async (req: Request, res: Response) => {
       WHERE i.token_hash = $1 AND i.accepted_at IS NULL AND i.revoked_at IS NULL
         AND i.expires_at > NOW() AND LOWER(i.email) = LOWER(u.email)
         AND u.status = 'pending_approval' AND u.is_active = false
-        AND ((i.invitation_type='platform_user' AND i.organization_id IS NULL AND u.platform_role_id IS NOT NULL AND o.id IS NULL) OR (i.invitation_type<>'platform_user' AND o.is_active = true))
+        AND ((i.invitation_type='platform_user' AND i.organization_id IS NULL AND u.platform_role_id IS NOT NULL AND o.id IS NULL
+              AND EXISTS (SELECT 1 FROM platform_roles pr WHERE pr.id = u.platform_role_id AND pr.is_enabled = true))
+             OR (i.invitation_type<>'platform_user' AND o.is_active = true))
       FOR UPDATE OF i, u
     `, [hashInvitationToken(token)]);
     if (!found.rows.length) {

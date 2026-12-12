@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
 import { adminApi } from '../services/adminApi';
-import { AdminAuthUser } from '../types/admin';
+import { AdminAuthUser, PlatformRolePermissions } from '../types/admin';
 
 export type { AdminAuthUser };
 
@@ -18,6 +18,39 @@ export type AdminTab =
   | 'notifications'
   | 'global-settings'
   | 'my-account';
+
+const ADMIN_TAB_PERMISSION: Partial<Record<AdminTab, string>> = {
+  dashboard: 'dashboard',
+  'agency-management': 'agencies',
+  'role-permission-management': 'roles',
+  'branch-overview': 'branches',
+  'panel-management': 'panels',
+  'sales-demo-management': 'sales_demos',
+  'subscription-plans': 'subscriptions',
+  'payments-invoices': 'payments',
+  'analytics-reports': 'analytics',
+  'support-tickets': 'support_tickets',
+  notifications: 'notifications',
+  'global-settings': 'settings',
+};
+
+export function canAccessAdminTab(user: AdminAuthUser | null, tab: AdminTab): boolean {
+  if (!user) return false;
+  if (user.isSuperAdmin || user.role === 'super_admin' || tab === 'my-account') return true;
+  const module = ADMIN_TAB_PERMISSION[tab];
+  if (!module) return false;
+  const permissions = user.platformPermissions as PlatformRolePermissions | undefined;
+  return Boolean(
+    permissions?.['*']?.view || permissions?.['*']?.manage ||
+    permissions?.[module]?.view || permissions?.[module]?.manage
+  );
+}
+
+const ADMIN_TAB_ORDER: AdminTab[] = [
+  'dashboard', 'agency-management', 'role-permission-management', 'branch-overview', 'panel-management',
+  'sales-demo-management', 'subscription-plans', 'payments-invoices', 'analytics-reports',
+  'support-tickets', 'notifications', 'global-settings',
+];
 
 export const ADMIN_TAB_ROUTES: Record<AdminTab, string> = {
   dashboard: '/dashboard',
@@ -147,6 +180,15 @@ export const AdminProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       })
       .finally(() => setIsAuthChecking(false));
   }, []);
+
+  useEffect(() => {
+    if (isAuthChecking || !adminUser || canAccessAdminTab(adminUser, activeTab)) return;
+    const firstAllowed = ADMIN_TAB_ORDER.find((tab) => canAccessAdminTab(adminUser, tab));
+    if (firstAllowed) {
+      setActiveTabState(firstAllowed);
+      if (typeof window !== 'undefined') window.history.replaceState({ tab: firstAllowed }, '', ADMIN_TAB_ROUTES[firstAllowed]);
+    }
+  }, [adminUser, isAuthChecking, activeTab]);
 
   useEffect(() => {
     if (isDarkMode) {

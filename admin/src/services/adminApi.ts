@@ -262,6 +262,10 @@ export const adminApi = {
     });
   },
 
+  async resendPlatformUserInvitation(userId: string): Promise<{ success: boolean; invitationSent: boolean }> {
+    return adminRequest(`/platform-users/${encodeURIComponent(userId)}/invitation/resend`, { method: 'POST' });
+  },
+
   // Panel Management
   async getPanelManagement(): Promise<{
     success: boolean;

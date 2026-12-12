@@ -6,7 +6,7 @@ import crypto from 'crypto';
 import * as XLSX from 'xlsx';
 import { hashPassword, verifyPassword, signToken, verifyToken } from './authUtils';
 import { requirePlatformAdmin, requirePlatformPermission } from './authMiddleware';
-import { createInvitationRecord, sendInvitationEmail } from './invitationService';
+import { createInvitationRecord, sendDemoScheduledEmail, sendInvitationEmail } from './invitationService';
 
 const ADMIN_STORAGE_DIR = path.join(process.cwd(), 'storage', 'reports');
 if (!fs.existsSync(ADMIN_STORAGE_DIR)) {
@@ -14,6 +14,10 @@ if (!fs.existsSync(ADMIN_STORAGE_DIR)) {
 }
 
 export const adminRouter = Router();
+
+const ALL_PLATFORM_PERMISSIONS = {
+  '*': { view: true, create: true, edit: true, delete: true, manage: true },
+};
 
 // =====================================================================
 // SUPER ADMIN AUTHENTICATION (Strict Single-Admin Role Gate)
@@ -44,16 +48,23 @@ adminRouter.post('/auth/login', async (req: Request, res: Response) => {
       return res.status(401).json({ success: false, error: 'Invalid administrator credentials.' });
     }
 
-    const assignedPlatformRole = user.platform_role_id ? await pool.query('SELECT id FROM platform_roles WHERE id=$1 AND is_enabled=true', [user.platform_role_id]) : { rows: [] };
+    const assignedPlatformRole = user.platform_role_id
+      ? await pool.query('SELECT id, permissions FROM platform_roles WHERE id=$1 AND is_enabled=true', [user.platform_role_id])
+      : { rows: [] };
     if ((!user.is_super_admin || user.role !== 'super_admin') && !assignedPlatformRole.rows.length) {
       return res.status(403).json({
         success: false,
-        error: 'Access denied. Only the designated Super Administrator is authorized to enter the Admin Panel.'
+        error: 'This account has no active platform role. Ask a Super Administrator to assign an enabled role.'
       });
     }
 
     if (user.status !== 'active' || user.is_active === false) {
-      return res.status(403).json({ success: false, error: 'Administrator account is not active.' });
+      return res.status(403).json({
+        success: false,
+        error: user.status === 'pending_approval'
+          ? 'Accept the platform setup invitation and create your password before signing in.'
+          : 'Administrator account is not active.',
+      });
     }
 
     const token = signToken({
@@ -62,7 +73,7 @@ adminRouter.post('/auth/login', async (req: Request, res: Response) => {
       role: user.role,
       isSuperAdmin: Boolean(user.is_super_admin && user.role === 'super_admin'),
       fullName: user.full_name,
-    }, 1);
+    }, 8);
 
     res.json({
       success: true,
@@ -73,6 +84,10 @@ adminRouter.post('/auth/login', async (req: Request, res: Response) => {
         fullName: user.full_name,
         role: user.is_super_admin ? user.role : 'platform_staff',
         title: user.title || 'Chief Medical & Compliance Officer',
+        isSuperAdmin: Boolean(user.is_super_admin && user.role === 'super_admin'),
+        platformPermissions: user.is_super_admin && user.role === 'super_admin'
+          ? ALL_PLATFORM_PERMISSIONS
+          : assignedPlatformRole.rows[0]?.permissions || {},
       }
     });
   } catch (err: any) {
@@ -103,7 +118,7 @@ adminRouter.get('/auth/me', async (req: Request, res: Response) => {
     }
 
     const admin = result.rows[0];
-    const assignedRole = admin.platform_role_id ? await pool.query('SELECT id FROM platform_roles WHERE id=$1 AND is_enabled=true',[admin.platform_role_id]) : { rows: [] };
+    const assignedRole = admin.platform_role_id ? await pool.query('SELECT id, permissions FROM platform_roles WHERE id=$1 AND is_enabled=true',[admin.platform_role_id]) : { rows: [] };
     if (!(admin.is_super_admin && admin.role === 'super_admin') && !assignedRole.rows.length) return res.status(403).json({ success:false,error:'Platform role is no longer active.' });
     res.json({
       success: true,
@@ -113,6 +128,10 @@ adminRouter.get('/auth/me', async (req: Request, res: Response) => {
         fullName: admin.full_name,
         role: admin.is_super_admin ? admin.role : 'platform_staff',
         title: admin.title || 'Chief Medical & Compliance Officer',
+        isSuperAdmin: Boolean(admin.is_super_admin && admin.role === 'super_admin'),
+        platformPermissions: admin.is_super_admin && admin.role === 'super_admin'
+          ? ALL_PLATFORM_PERMISSIONS
+          : assignedRole.rows[0]?.permissions || {},
       }
     });
   } catch {
@@ -437,8 +456,44 @@ adminRouter.post('/platform-users', async (req: Request,res: Response) => {
 });
 
 adminRouter.patch('/platform-users/:id/role', async (req: Request,res: Response) => {
-  try { const result=await pool.query(`UPDATE users SET platform_role_id=$1::uuid, role='platform_staff', updated_at=NOW() WHERE id::text=$2 AND organization_id IS NULL AND COALESCE(is_super_admin,false)=false RETURNING id,email,full_name,platform_role_id`,[req.body.roleId||null,req.params.id]); if(!result.rows[0])return res.status(404).json({success:false,error:'Platform user not found.'}); return res.json({success:true,user:result.rows[0]}); }
+  try {
+    const roleId = req.body.roleId ? String(req.body.roleId) : null;
+    if (roleId) {
+      const role = await pool.query('SELECT id FROM platform_roles WHERE id::text=$1 AND is_enabled=true', [roleId]);
+      if (!role.rows[0]) return res.status(404).json({ success: false, error: 'Enabled platform role not found.' });
+    }
+    const result = await pool.query(`UPDATE users SET platform_role_id=$1::uuid, role='platform_staff', updated_at=NOW() WHERE id::text=$2 AND organization_id IS NULL AND COALESCE(is_super_admin,false)=false RETURNING id,email,full_name,platform_role_id`,[roleId,req.params.id]);
+    if(!result.rows[0])return res.status(404).json({success:false,error:'Platform user not found.'});
+    return res.json({success:true,user:result.rows[0]});
+  }
   catch(error){console.error('Failed to change platform user role:',error);return res.status(500).json({success:false,error:'Failed to update platform user role.'});}
+});
+
+adminRouter.post('/platform-users/:id/invitation/resend', async (req: Request, res: Response) => {
+  try {
+    const found = await pool.query(`
+      SELECT u.id, u.email, u.full_name, r.name AS role_name
+      FROM users u JOIN platform_roles r ON r.id = u.platform_role_id AND r.is_enabled = true
+      WHERE u.id::text = $1 AND u.organization_id IS NULL AND COALESCE(u.is_super_admin, false) = false
+        AND u.status = 'pending_approval' AND u.is_active = false
+      LIMIT 1
+    `, [req.params.id]);
+    if (!found.rows[0]) return res.status(404).json({ success: false, error: 'Pending platform user with an enabled role was not found.' });
+    const user = found.rows[0];
+    const invitation = await createInvitationRecord(pool, {
+      organizationId: null,
+      userId: String(user.id),
+      email: user.email,
+      invitedById: req.auth!.id,
+      invitationType: 'platform_user',
+    });
+    await sendInvitationEmail({ email: user.email, name: user.full_name, agencyName: 'CareOrbit Platform', token: invitation.token });
+    await recordAuditLog(req.auth!.fullName, req.auth!.email, 'PLATFORM_USER_INVITATION_RESENT', 'roles', 'user', String(user.id), { role: user.role_name }, req);
+    return res.json({ success: true, invitationSent: true });
+  } catch (error) {
+    console.error('Failed to resend platform user invitation:', error);
+    return res.status(503).json({ success: false, invitationSent: false, error: error instanceof Error ? error.message : 'Could not resend platform user invitation.' });
+  }
 });
 
 adminRouter.get('/inquiries', async (req: Request, res: Response) => {
@@ -610,6 +665,26 @@ adminRouter.post('/inquiries/:id/demos', async (req: Request, res: Response) => 
       "INSERT INTO platform_notifications(type, title, body, entity_type, entity_id) VALUES('demo_scheduled', 'Demo scheduled', 'A website inquiry demo was scheduled.', 'inquiry', $1)",
       [req.params.id]
     );
+    const inquiry = await pool.query(
+      'SELECT email, first_name, last_name, company_name FROM platform_inquiries WHERE id = $1',
+      [result.rows[0].inquiry_id]
+    );
+    const recipient = inquiry.rows[0];
+    if (recipient?.email) {
+      try {
+        await sendDemoScheduledEmail({
+          email: recipient.email,
+          name: `${recipient.first_name} ${recipient.last_name}`.trim(),
+          companyName: recipient.company_name,
+          scheduledAt,
+          meetingLink: result.rows[0].meeting_link,
+          notes: result.rows[0].notes,
+        });
+      } catch (emailError) {
+        console.error('Demo was scheduled, but its confirmation email failed:', emailError);
+        return res.status(502).json({ success: false, error: 'Demo was scheduled, but the confirmation email could not be sent. Check email configuration and try again.' });
+      }
+    }
     return res.status(201).json({ success: true, demo: result.rows[0] });
   } catch (error) {
     console.error('Failed to schedule demo:', error);
@@ -708,28 +783,21 @@ adminRouter.post('/inquiries/:id/convert', async (req: Request, res: Response) =
       });
     }
 
-    const orgRes = await client.query(
-      `INSERT INTO organizations
-        (name, display_name, legal_name, code, owner_name, official_email, phone, country, state, city, address, agency_type, panel_access, status, agency_status, is_active)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb, 'active', 'active', true)
-       RETURNING id, name, code, status, is_active, panel_access`,
-      [
-        name,
-        displayName,
-        legalName,
-        code,
-        String(req.body.ownerName || adminName).trim(),
-        email,
-        req.body.phone ? String(req.body.phone).trim() : inqRes.rows[0].phone,
-        req.body.country ? String(req.body.country).trim() : inqRes.rows[0].country,
-        req.body.state ? String(req.body.state).trim() : inqRes.rows[0].state,
-        req.body.city ? String(req.body.city).trim() : null,
-        req.body.address ? String(req.body.address).trim() : null,
-        req.body.agencyType ? String(req.body.agencyType).trim() : 'Home Health Agency',
-        JSON.stringify(panelAccess),
-      ]
-    );
-    const agency = orgRes.rows[0];
+    const agency = await insertAgencyOrganization(client, {
+      name, displayName, legalName, code,
+      ownerName: String(req.body.ownerName || adminName).trim(),
+      officialEmail: email,
+      phone: req.body.phone ? String(req.body.phone).trim() : inqRes.rows[0].phone,
+      country: req.body.country ? String(req.body.country).trim() : inqRes.rows[0].country,
+      state: req.body.state ? String(req.body.state).trim() : inqRes.rows[0].state,
+      city: req.body.city ? String(req.body.city).trim() : null,
+      address: req.body.address ? String(req.body.address).trim() : null,
+      agencyType: req.body.agencyType ? String(req.body.agencyType).trim() : 'Home Health Agency',
+      panelAccess,
+      status: 'active',
+      agencyStatus: 'active',
+      isActive: true,
+    });
 
     const tempPassword = crypto.randomBytes(32).toString('base64url');
     const userRes = await client.query(
@@ -1884,6 +1952,95 @@ async function ensureAgencyColumns() {
   agencyColumnsEnsured = true;
 }
 
+async function insertAgencyOrganization(client: any, input: Record<string, any>) {
+  const result = await client.query(
+    `SELECT column_name, data_type, is_nullable, column_default
+     FROM information_schema.columns
+     WHERE table_schema = current_schema() AND table_name = 'organizations'`
+  );
+  const columns = new Map<string, any>(result.rows.map((row: any) => [String(row.column_name), row]));
+  if (!columns.has('name') || !columns.has('code')) throw new Error('The organizations table is missing required name or code columns.');
+  const values: Record<string, unknown> = {
+    name: input.name,
+    display_name: input.displayName ?? input.name,
+    legal_name: input.legalName ?? input.name,
+    code: input.code,
+    owner_name: input.ownerName ?? null,
+    official_email: input.officialEmail ?? null,
+    phone: input.phone ?? null,
+    country: input.country ?? null,
+    state: input.state ?? null,
+    city: input.city ?? null,
+    address: input.address ?? null,
+    zip_code: input.zipCode ?? null,
+    agency_type: input.agencyType ?? null,
+    healthcare_services: JSON.stringify(input.healthcareServices ?? []),
+    business_license_number: input.businessLicenseNumber ?? null,
+    license_expiry_date: input.licenseExpiryDate || null,
+    panel_access: JSON.stringify(input.panelAccess ?? ['central', 'home_health']),
+    status: input.status ?? 'active',
+    agency_status: input.agencyStatus ?? 'active',
+    is_active: input.isActive ?? true,
+  };
+  const insertColumns = Object.keys(values).filter((column) => columns.has(column));
+  const missingRequired = Array.from(columns.entries()).find(([column, metadata]: [string, any]) =>
+    metadata.is_nullable === 'NO' && !metadata.column_default && column !== 'id' && !insertColumns.includes(column)
+  );
+  if (missingRequired) throw new Error(`The organizations table requires unsupported column "${missingRequired[0]}".`);
+  const params: unknown[] = [];
+  const expressions = insertColumns.map((column) => {
+    const value = column === 'address' && columns.get(column).data_type === 'jsonb' && values[column] != null
+      ? JSON.stringify(values[column])
+      : values[column];
+    params.push(value);
+    const placeholder = `$${params.length}`;
+    if (columns.get(column).data_type === 'jsonb') return `${placeholder}::jsonb`;
+    if (column === 'license_expiry_date') return `${placeholder}::date`;
+    return placeholder;
+  });
+  const returning = ['id', 'name', 'code', 'is_active', 'status', 'agency_status', 'panel_access', 'display_name', 'legal_name']
+    .filter((column) => columns.has(column));
+  const inserted = await client.query(
+    `INSERT INTO organizations (${insertColumns.join(', ')}) VALUES (${expressions.join(', ')}) RETURNING ${returning.join(', ')}`,
+    params
+  );
+  const agency = inserted.rows[0];
+  return {
+    ...agency,
+    status: agency.status ?? agency.agency_status ?? input.status ?? input.agencyStatus ?? 'active',
+    panel_access: agency.panel_access ?? input.panelAccess ?? ['central', 'home_health'],
+  };
+}
+
+async function updateAgencyOrganization(client: any, agencyId: string, values: Record<string, unknown>) {
+  const result = await client.query(
+    `SELECT column_name, data_type
+     FROM information_schema.columns
+     WHERE table_schema = current_schema() AND table_name = 'organizations'`
+  );
+  const columns = new Map<string, string>(result.rows.map((row: any) => [String(row.column_name), String(row.data_type)]));
+  const updates = Object.entries(values).filter(([column, value]) => columns.has(column) && value !== undefined);
+  if (columns.has('updated_at')) updates.push(['updated_at', 'NOW()']);
+  if (!updates.length) throw new Error('No editable agency fields are available in the organizations table.');
+  const params: unknown[] = [];
+  const assignments = updates.map(([column, rawValue]) => {
+    if (column === 'updated_at') return 'updated_at = NOW()';
+    let value = rawValue;
+    if (['json', 'jsonb'].includes(columns.get(column)!) && value != null) value = JSON.stringify(value);
+    params.push(value);
+    const placeholder = `$${params.length}`;
+    if (['json', 'jsonb'].includes(columns.get(column)!)) return `${column} = ${placeholder}::${columns.get(column)}`;
+    if (column === 'license_expiry_date') return `${column} = ${placeholder}::date`;
+    return `${column} = ${placeholder}`;
+  });
+  params.push(agencyId);
+  const updated = await client.query(
+    `UPDATE organizations SET ${assignments.join(', ')} WHERE id::text = $${params.length} RETURNING *`,
+    params
+  );
+  return updated.rows[0] || null;
+}
+
 adminRouter.get('/agencies', async (_req: Request, res: Response) => {
   try {
     await ensureAgencyColumns();
@@ -1893,7 +2050,7 @@ adminRouter.get('/agencies', async (_req: Request, res: Response) => {
         `SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'organizations'`
       ),
       pool.query(
-        `SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_name IN ('agency_branches', 'platform_subscriptions', 'platform_subscription_plans', 'patients')`
+        `SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_name IN ('agency_branches', 'platform_subscriptions', 'platform_subscription_plans', 'patients', 'platform_settings')`
       ),
     ]);
 
@@ -1907,7 +2064,15 @@ adminRouter.get('/agencies', async (_req: Request, res: Response) => {
       ? `COALESCE(NULLIF(o.agency_status, ''), CASE WHEN o.is_active THEN 'active' ELSE 'inactive' END)`
       : orgCols.has('status')
       ? `COALESCE(NULLIF(o.status, ''), CASE WHEN o.is_active THEN 'active' ELSE 'inactive' END)`
+      : tables.has('platform_settings')
+      ? `COALESCE((SELECT ps.value #>> '{}' FROM platform_settings ps WHERE ps.key = 'agency_status:' || o.id::text), CASE WHEN o.is_active THEN 'active' ELSE 'inactive' END)`
       : `CASE WHEN o.is_active THEN 'active' ELSE 'inactive' END`;
+
+    const panelsExpr = orgCols.has('panel_access')
+      ? `o.panel_access AS panel_access`
+      : tables.has('platform_settings')
+      ? `COALESCE((SELECT ps.value FROM platform_settings ps WHERE ps.key = 'agency_panels:' || o.id::text), '["central","home_health"]'::jsonb) AS panel_access`
+      : `'["central","home_health"]'::jsonb AS panel_access`;
 
     const officialEmailExpr = orgCols.has('official_email')
       ? `COALESCE(o.official_email, first_admin.email)`
@@ -1956,7 +2121,7 @@ adminRouter.get('/agencies', async (_req: Request, res: Response) => {
              ${col('healthcare_services', `'[]'::jsonb`)},
              ${col('business_license_number', 'NULL::text')},
              ${col('license_expiry_date', 'NULL::date')},
-             ${col('panel_access', `'["central","home_health"]'::jsonb`)},
+             ${panelsExpr},
              o.created_at,
              COALESCE(uc.cnt, 0)::int AS user_count,
              COALESCE(bc.cnt, 0)::int AS branch_count,
@@ -2005,6 +2170,7 @@ adminRouter.post('/agencies', async (req: Request, res: Response) => {
 
   const client = await pool.connect();
   try {
+    await ensureAgencyColumns();
     await client.query('BEGIN');
     await client.query("SELECT pg_advisory_xact_lock(hashtext('careorbit_agency_provisioning'))");
     const existing = await client.query(
@@ -2022,22 +2188,27 @@ adminRouter.post('/agencies', async (req: Request, res: Response) => {
       : 'active';
     const isActiveFlag = initialStatus === 'active';
 
-    await client.query(`
-      ALTER TABLE organizations ADD COLUMN IF NOT EXISTS status VARCHAR(30) DEFAULT 'active';
-      ALTER TABLE organizations ADD COLUMN IF NOT EXISTS official_email TEXT;
-    `);
-
-    const organization = await client.query(`INSERT INTO organizations
-      (name, display_name, legal_name, code, logo_url, website, business_registration_number, tax_id, owner_name, official_email, phone, country, state, city, address, zip_code, agency_type, healthcare_services, business_license_number, license_expiry_date, panel_access, status, is_active)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18::jsonb,$19,$20::date,$21::jsonb,$22,$23)
-      RETURNING id, name, display_name, legal_name, code, status, is_active, panel_access`,
-      [name, req.body.displayName || name, req.body.legalName || name, code, req.body.logoUrl || null, req.body.website || null,
-       req.body.businessRegistrationNumber || null, req.body.taxId || null, req.body.ownerName || adminName, email,
-       req.body.phone || null, req.body.country || null, req.body.state || null, req.body.city || null, req.body.address || null,
-       req.body.zipCode || null, req.body.agencyType || null, JSON.stringify(Array.isArray(req.body.healthcareServices) ? req.body.healthcareServices : []),
-       req.body.businessLicenseNumber || null, req.body.licenseExpiryDate || null, JSON.stringify(panels), initialStatus, isActiveFlag]
-    );
-    const agency = organization.rows[0];
+    const agency = await insertAgencyOrganization(client, {
+      name,
+      displayName: req.body.displayName || name,
+      legalName: req.body.legalName || name,
+      code,
+      ownerName: req.body.ownerName || adminName,
+      officialEmail: email,
+      phone: req.body.phone || null,
+      country: req.body.country || null,
+      state: req.body.state || null,
+      city: req.body.city || null,
+      address: req.body.address || null,
+      zipCode: req.body.zipCode || null,
+      agencyType: req.body.agencyType || null,
+      healthcareServices: Array.isArray(req.body.healthcareServices) ? req.body.healthcareServices : [],
+      businessLicenseNumber: req.body.businessLicenseNumber || null,
+      licenseExpiryDate: req.body.licenseExpiryDate || null,
+      panelAccess: panels,
+      status: initialStatus,
+      isActive: isActiveFlag,
+    });
 
     if (req.body.subscriptionPlanId) {
       await client.query(`
@@ -2446,12 +2617,26 @@ adminRouter.patch('/agencies/:id/panels', async (req: Request, res: Response) =>
       }
     }
 
-    const result = await pool.query(
-      'UPDATE organizations SET panel_access=$1::jsonb, updated_at=NOW() WHERE id::text=$2 RETURNING id, name, panel_access',
-      [JSON.stringify(panels), req.params.id]
+    let updatedAgency: any;
+    const columnResult = await pool.query(
+      `SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'organizations' AND column_name = 'panel_access'`
     );
+    if (columnResult.rows.length) {
+      updatedAgency = await updateAgencyOrganization(pool, req.params.id, { panel_access: panels });
+    } else {
+      const found = await pool.query('SELECT id, name FROM organizations WHERE id::text = $1', [req.params.id]);
+      if (!found.rows[0]) return res.status(404).json({ success: false, error: 'Agency not found.' });
+      await pool.query(
+        `INSERT INTO platform_settings(key, value, updated_by, updated_at)
+         VALUES ($1, $2::jsonb, $3::uuid, NOW())
+         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
+        [`agency_panels:${req.params.id}`, JSON.stringify(panels), req.auth!.id]
+      );
+      updatedAgency = { ...found.rows[0], panel_access: panels };
+    }
+    if (!updatedAgency) return res.status(404).json({ success: false, error: 'Agency not found.' });
     await recordAuditLog(req.auth!.fullName, req.auth!.email, 'AGENCY_PANEL_ACCESS_UPDATED', 'panels', 'organization', req.params.id, { panels }, req);
-    return res.json({ success: true, agency: result.rows[0] });
+    return res.json({ success: true, agency: updatedAgency });
   } catch (error: any) {
     console.error('Failed to update agency panels:', error);
     return res.status(500).json({ success: false, error: 'Failed to update panel access.' });
@@ -2518,56 +2703,30 @@ adminRouter.post('/agencies/:id/admin-invitation/resend', async (req: Request, r
 
 adminRouter.put('/agencies/:id', async (req: Request, res: Response) => {
   try {
-    const result = await pool.query(`
-      UPDATE organizations
-      SET
-        name = COALESCE(NULLIF($1, ''), name),
-        display_name = COALESCE(NULLIF($2, ''), display_name),
-        legal_name = COALESCE(NULLIF($3, ''), legal_name),
-        logo_url = $4,
-        website = $5,
-        business_registration_number = $6,
-        tax_id = $7,
-        owner_name = COALESCE(NULLIF($8, ''), owner_name),
-        official_email = COALESCE(NULLIF($9, ''), official_email),
-        phone = $10,
-        country = $11,
-        state = $12,
-        city = $13,
-        address = $14,
-        zip_code = $15,
-        agency_type = $16,
-        healthcare_services = $17::jsonb,
-        business_license_number = $18,
-        license_expiry_date = $19::date,
-        updated_at = NOW()
-      WHERE id::text = $20
-      RETURNING *
-    `, [
-      req.body.displayName || req.body.name || '',
-      req.body.displayName || req.body.name || '',
-      req.body.legalName || '',
-      req.body.logoUrl ?? null,
-      req.body.website ?? null,
-      req.body.businessRegistrationNumber ?? null,
-      req.body.taxId ?? null,
-      req.body.ownerName || '',
-      req.body.officialEmail || '',
-      req.body.phone ?? null,
-      req.body.country ?? null,
-      req.body.state ?? null,
-      req.body.city ?? null,
-      req.body.address ?? null,
-      req.body.zipCode ?? null,
-      req.body.agencyType ?? null,
-      JSON.stringify(Array.isArray(req.body.healthcareServices) ? req.body.healthcareServices : []),
-      req.body.businessLicenseNumber ?? null,
-      req.body.licenseExpiryDate || null,
-      req.params.id,
-    ]);
-    if (!result.rows[0]) return res.status(404).json({ success: false, error: 'Agency not found.' });
-    await recordAuditLog(req.auth!.fullName, req.auth!.email, 'AGENCY_UPDATED', 'agencies', 'organization', req.params.id, { name: result.rows[0].name }, req);
-    return res.json({ success: true, agency: result.rows[0] });
+    const agency = await updateAgencyOrganization(pool, req.params.id, {
+      name: req.body.displayName || req.body.name || undefined,
+      display_name: req.body.displayName || req.body.name || undefined,
+      legal_name: req.body.legalName || undefined,
+      logo_url: req.body.logoUrl ?? null,
+      website: req.body.website ?? null,
+      business_registration_number: req.body.businessRegistrationNumber ?? null,
+      tax_id: req.body.taxId ?? null,
+      owner_name: req.body.ownerName || undefined,
+      official_email: req.body.officialEmail || undefined,
+      phone: req.body.phone ?? null,
+      country: req.body.country ?? null,
+      state: req.body.state ?? null,
+      city: req.body.city ?? null,
+      address: req.body.address ?? null,
+      zip_code: req.body.zipCode ?? null,
+      agency_type: req.body.agencyType ?? null,
+      healthcare_services: Array.isArray(req.body.healthcareServices) ? req.body.healthcareServices : [],
+      business_license_number: req.body.businessLicenseNumber ?? null,
+      license_expiry_date: req.body.licenseExpiryDate || null,
+    });
+    if (!agency) return res.status(404).json({ success: false, error: 'Agency not found.' });
+    await recordAuditLog(req.auth!.fullName, req.auth!.email, 'AGENCY_UPDATED', 'agencies', 'organization', req.params.id, { name: agency.name }, req);
+    return res.json({ success: true, agency });
   } catch (err: any) {
     console.error('Failed to update agency:', err);
     return res.status(500).json({ success: false, error: 'Failed to update agency details.' });
@@ -2600,13 +2759,26 @@ adminRouter.patch('/agencies/:id/status', async (req: Request, res: Response) =>
   }
   const isActive = nextStatus === 'active';
   try {
-    const result = await pool.query(
-      'UPDATE organizations SET status = $1, is_active = $2, updated_at = NOW() WHERE id::text = $3 RETURNING id, name, code, status AS agency_status, is_active',
-      [nextStatus, isActive, req.params.id]
+    const statusColumns = await pool.query(
+      `SELECT column_name FROM information_schema.columns
+       WHERE table_schema = current_schema() AND table_name = 'organizations' AND column_name IN ('status', 'agency_status')`
     );
-    if (!result.rows.length) return res.status(404).json({ success: false, error: 'Agency not found.' });
+    const agency = await updateAgencyOrganization(pool, req.params.id, {
+      status: nextStatus,
+      agency_status: nextStatus,
+      is_active: isActive,
+    });
+    if (!agency) return res.status(404).json({ success: false, error: 'Agency not found.' });
+    if (!statusColumns.rows.length) {
+      await pool.query(
+        `INSERT INTO platform_settings(key, value, updated_by, updated_at)
+         VALUES ($1, $2::jsonb, $3::uuid, NOW())
+         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
+        [`agency_status:${req.params.id}`, JSON.stringify(nextStatus), req.auth!.id]
+      );
+    }
     await recordAuditLog(req.auth!.fullName, req.auth!.email, `AGENCY_${nextStatus.toUpperCase()}`, 'agencies', 'organization', req.params.id, { status: nextStatus, isActive }, req);
-    return res.json({ success: true, agency: result.rows[0] });
+    return res.json({ success: true, agency: { ...agency, agency_status: nextStatus, is_active: isActive } });
   } catch (err: any) {
     console.error('Error changing agency status:', err);
     return res.status(500).json({ success: false, error: 'Failed to update agency status.' });

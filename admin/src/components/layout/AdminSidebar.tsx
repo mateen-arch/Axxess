@@ -19,7 +19,7 @@ import {
   LogOut,
   X,
 } from 'lucide-react';
-import { AdminTab, useAdmin } from '../../context/AdminContext';
+import { AdminTab, canAccessAdminTab, useAdmin } from '../../context/AdminContext';
 
 export interface SidebarNavItem {
   id: AdminTab;
@@ -128,7 +128,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                 CareOrbit
               </span>
               <span className="px-1.5 py-0.5 rounded-md bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-400 font-extrabold text-[9px] uppercase tracking-wider">
-                Super Admin
+                {adminUser?.isSuperAdmin || adminUser?.role === 'super_admin' ? 'Super Admin' : 'Platform Staff'}
               </span>
             </div>
             <div className="text-[10px] font-semibold text-slate-400">
@@ -152,8 +152,10 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
       {/* Collapsible Sections Navigation */}
       <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-3">
         {SIDEBAR_SECTIONS.map((section) => {
+          const visibleItems = section.items.filter((item) => canAccessAdminTab(adminUser, item.id));
+          if (!visibleItems.length) return null;
           const isExpanded = Boolean(expandedSections[section.key]);
-          const hasActiveChild = section.items.some(item => item.id === activeTab);
+          const hasActiveChild = visibleItems.some(item => item.id === activeTab);
 
           return (
             <div key={section.key} className="space-y-1">
@@ -176,7 +178,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
 
               {isExpanded && (
                 <div className="space-y-1 pl-1">
-                  {section.items.map((item) => {
+                  {visibleItems.map((item) => {
                     const Icon = item.icon;
                     const isActive = activeTab === item.id;
                     return (
@@ -219,7 +221,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                 {adminUser?.fullName || 'Super Admin'}
               </div>
               <div className="text-[10px] font-semibold text-rose-600 dark:text-rose-400 truncate">
-                {adminUser?.title || 'Super Administrator'}
+                {adminUser?.title || (adminUser?.isSuperAdmin ? 'Super Administrator' : 'Platform Team')}
               </div>
             </div>
           </div>

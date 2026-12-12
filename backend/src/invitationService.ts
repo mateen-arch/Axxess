@@ -178,3 +178,85 @@ export async function sendInvitationEmail(input: { email: string; name: string; 
   }
   return { providerMessageId: typeof responseBody.id === 'string' ? responseBody.id : null };
 }
+
+export async function sendDemoScheduledEmail(input: {
+  email: string;
+  name: string;
+  companyName: string;
+  scheduledAt: string;
+  meetingLink?: string | null;
+  notes?: string | null;
+}) {
+  const date = new Date(input.scheduledAt);
+  const dateText = date.toLocaleString('en-US', { dateStyle: 'full', timeStyle: 'short', timeZone: 'UTC' }) + ' UTC';
+  const safe = (value: string) => escapeHtml(value);
+  const subject = 'Your CareOrbit product demo is scheduled';
+  const link = input.meetingLink?.trim();
+  const noteText = input.notes?.trim();
+  const html = `<div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;color:#172033"><h1 style="font-size:22px">Your CareOrbit demo is scheduled</h1><p>Hello ${safe(input.name)},</p><p>We look forward to showing ${safe(input.companyName)} how CareOrbit can help.</p><p><strong>When:</strong> ${safe(dateText)}</p>${link ? `<p><strong>Join the demo:</strong> <a href="${safe(link)}">${safe(link)}</a></p>` : ''}${noteText ? `<p><strong>Notes:</strong> ${safe(noteText)}</p>` : ''}<p>If you have questions or need to make a change, reply to this email.</p></div>`;
+  const text = `Hello ${input.name},\n\nYour CareOrbit demo for ${input.companyName} is scheduled for ${dateText}.${link ? `\nJoin: ${link}` : ''}${noteText ? `\nNotes: ${noteText}` : ''}\n\nIf you have questions or need to make a change, reply to this email.`;
+
+  const webhookUrl = String(process.env.EMAIL_WEBHOOK_URL || '').trim();
+  if (webhookUrl) {
+    const response = await fetch(webhookUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ secret: String(process.env.EMAIL_WEBHOOK_SECRET || '').trim(), to: input.email, subject, html, text }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok || body?.ok === false) throw new Error(body?.error || 'Email webhook delivery failed.');
+    return { providerMessageId: typeof body?.id === 'string' ? body.id : 'webhook-sent' };
+  }
+
+  const brevoApiKey = String(process.env.BREVO_API_KEY || '').trim();
+  const fromEmail = String(process.env.EMAIL_FROM || process.env.SMTP_USER || '').trim();
+  if (brevoApiKey && fromEmail) {
+    const senderMatch = fromEmail.match(/^(.*)<([^>]+)>$/);
+    const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: { 'api-key': brevoApiKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sender: senderMatch ? { name: senderMatch[1].trim() || 'CareOrbit', email: senderMatch[2].trim() } : { name: 'CareOrbit', email: fromEmail },
+        to: [{ email: input.email, name: input.name }], subject, htmlContent: html, textContent: text,
+      }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(typeof body?.message === 'string' ? body.message : 'Brevo email delivery failed.');
+    return { providerMessageId: typeof body?.messageId === 'string' ? body.messageId : null };
+  }
+
+  const smtpUser = String(process.env.SMTP_USER || '').trim();
+  const smtpPass = String(process.env.SMTP_PASS || '').replace(/\s+/g, '').trim();
+  const resendKey = String(process.env.RESEND_API_KEY || '').trim();
+  const from = String(process.env.EMAIL_FROM || '').trim();
+  if (smtpUser && smtpPass) {
+    const smtpPort = Number(process.env.SMTP_PORT || 465);
+    try {
+      const transporter = nodemailer.createTransport({
+        host: String(process.env.SMTP_HOST || 'smtp.gmail.com').trim(), port: smtpPort, secure: smtpPort === 465,
+        connectionTimeout: 8_000, greetingTimeout: 8_000, socketTimeout: 10_000,
+        auth: { user: smtpUser, pass: smtpPass },
+      });
+      const info = await transporter.sendMail({
+        from: String(process.env.SMTP_FROM || process.env.EMAIL_FROM || `CareOrbit <${smtpUser}>`).trim(),
+        to: input.email, subject, html, text,
+      });
+      return { providerMessageId: info.messageId || null };
+    } catch (error) {
+      if (!resendKey || !from) throw error;
+      console.error('[Email] Demo SMTP delivery failed; falling back to Resend:', (error as Error)?.message);
+    }
+  }
+  if (!resendKey || !from) throw new Error('Email delivery is not configured.');
+  const response = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${resendKey}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ from, to: [input.email], subject, html, text }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(typeof body?.message === 'string' ? body.message : 'Resend email delivery failed.');
+  return { providerMessageId: typeof body?.id === 'string' ? body.id : null };
+}

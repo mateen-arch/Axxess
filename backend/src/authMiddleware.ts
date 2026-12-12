@@ -122,15 +122,28 @@ export async function requirePlatformPermission(req: Request, res: Response, nex
     const result = await pool.query('SELECT r.permissions FROM users u JOIN platform_roles r ON r.id=u.platform_role_id WHERE u.id=$1 AND r.is_enabled=true', [req.auth?.id]);
     const permissions = result.rows[0]?.permissions || {};
     const path = req.path.toLowerCase();
-    const domain = path.startsWith('/support-tickets') ? 'support'
-      : path.startsWith('/inquiries') || path.startsWith('/demos') ? 'sales'
-      : path.startsWith('/plans') || path.startsWith('/subscriptions') || path.startsWith('/payments') ? 'finance'
-      : path.startsWith('/roles') || path.startsWith('/users') ? 'roles'
-      : path.startsWith('/notifications') || path.startsWith('/settings') ? 'settings'
-      : path.startsWith('/agencies') || path.startsWith('/branches') ? 'operations'
-      : 'platform';
+    // These keys match the module names configured in Role & Permission Management.
+    const module = path.startsWith('/account/') ? null
+      : path.startsWith('/support-tickets') || path.startsWith('/support-access') || path.startsWith('/moderation') ? 'support_tickets'
+      : path.startsWith('/inquiries') || path.startsWith('/demos') ? 'sales_demos'
+      : path.startsWith('/agencies/') && path.includes('/subscriptions') || path.startsWith('/subscriptions') || path.startsWith('/plans') ? 'subscriptions'
+      : path.startsWith('/payments') || path.startsWith('/agencies/') && path.includes('/payments') ? 'payments'
+      : path.startsWith('/roles') || path.startsWith('/platform-users') ? 'roles'
+      : path.startsWith('/branches') ? 'branches'
+      : path.startsWith('/panels') || path.startsWith('/modules') ? 'panels'
+      : path.startsWith('/analytics') || path.startsWith('/reports') || path.startsWith('/audit-logs') ? 'analytics'
+      : path.startsWith('/notifications') ? 'notifications'
+      : path.startsWith('/settings') ? 'settings'
+      : path.startsWith('/agencies') || path.startsWith('/users') || path.startsWith('/patients') || path.startsWith('/clinicians') || path.startsWith('/visits') || path.startsWith('/episodes') || path.startsWith('/orders') || path.startsWith('/directory') || path.startsWith('/approvals') ? 'agencies'
+      : path.startsWith('/dashboard') ? 'dashboard'
+      : null;
+    // The signed-in user's own profile is account-level functionality, not a module.
+    if (!module) {
+      if (path.startsWith('/account/')) return next();
+      return res.status(403).json({ success: false, error: 'Your platform role does not grant access to this module.' });
+    }
     const action = req.method === 'GET' ? 'view' : req.method === 'POST' ? 'create' : req.method === 'DELETE' ? 'delete' : 'edit';
-    if (permissions?.['*']?.[action] || permissions?.[domain]?.[action] || permissions?.[domain]?.manage) return next();
-    return res.status(403).json({ success:false,error:`Your platform role does not allow ${action} access to ${domain}.` });
+    if (permissions?.['*']?.[action] || permissions?.['*']?.manage || permissions?.[module]?.[action] || permissions?.[module]?.manage) return next();
+    return res.status(403).json({ success:false,error:`Your platform role does not allow ${action} access to ${module.replace('_', ' ')}.` });
   } catch (error) { console.error('Failed to verify platform role permissions:',error); return res.status(500).json({success:false,error:'Could not verify platform permissions.'}); }
 }

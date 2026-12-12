@@ -47,11 +47,11 @@ export const AdminLoginPage: React.FC = () => {
               <div className="text-[10px] font-black uppercase tracking-widest text-rose-200">
                 CareOrbit Governance
               </div>
-              <h1 className="text-xl font-black tracking-tight">Super Admin Portal</h1>
+              <h1 className="text-xl font-black tracking-tight">Platform Admin Portal</h1>
             </div>
           </div>
           <p className="text-xs text-rose-100/90 leading-relaxed">
-            Restricted system governance console. Only the designated Super Administrator account is permitted access.
+            Secure access for the Super Administrator and platform team members with an active role assignment.
           </p>
         </div>
 
