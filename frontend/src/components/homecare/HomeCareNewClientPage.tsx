@@ -237,6 +237,8 @@ export const HomeCareNewClientPage: React.FC<HomeCareNewClientPageProps> = ({
   const [socDate, setSocDate] = useState('');
   const [admissionHour, setAdmissionHour] = useState('');
   const [caseManager, setCaseManager] = useState('');
+  const [caseManagerOpen, setCaseManagerOpen] = useState(false);
+  const [caseManagerSearch, setCaseManagerSearch] = useState('');
   const [createCarePeriod, setCreateCarePeriod] = useState(false);
   const [carePeriodStartDate, setCarePeriodStartDate] = useState('');
   const [carePeriodLength, setCarePeriodLength] = useState('60 Days');
@@ -1108,20 +1110,71 @@ export const HomeCareNewClientPage: React.FC<HomeCareNewClientPageProps> = ({
                 className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
               />
             </div>
-            <div>
+            <div className="relative">
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Case Manager
               </label>
-              <select
-                value={caseManager}
-                onChange={(e) => setCaseManager(e.target.value)}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+              <button
+                type="button"
+                onClick={() => setCaseManagerOpen((p) => !p)}
+                className="w-full flex items-center justify-between px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-left cursor-pointer"
               >
-                <option value="">Select Case Manager</option>
-                {(clinicians || []).map((c: any) => (
-                  <option key={c.id} value={c.name}>{c.name}</option>
-                ))}
-              </select>
+                <span className={caseManager ? 'text-slate-900 dark:text-white' : 'text-slate-400'}>
+                  {caseManager || 'Select Case Manager'}
+                </span>
+                <span className="text-[10px] text-slate-400">▼</span>
+              </button>
+
+              {caseManagerOpen && (
+                <>
+                  <div className="fixed inset-0 z-30" onClick={() => setCaseManagerOpen(false)} />
+                  <div className="absolute left-0 right-0 top-full mt-1 z-40 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl p-2 space-y-1.5">
+                    <input
+                      type="text"
+                      value={caseManagerSearch}
+                      onChange={(e) => setCaseManagerSearch(e.target.value)}
+                      placeholder="Search case manager..."
+                      autoFocus
+                      className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 outline-none focus:border-rose-500"
+                    />
+                    <div className="max-h-48 overflow-y-auto space-y-0.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCaseManager('');
+                          setCaseManagerOpen(false);
+                          setCaseManagerSearch('');
+                        }}
+                        className="w-full text-left px-2.5 py-1.5 text-xs rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                      >
+                        Select Case Manager
+                      </button>
+                      {(clinicians || [])
+                        .filter((c: any) =>
+                          String(c.name || '').toLowerCase().includes(caseManagerSearch.toLowerCase())
+                        )
+                        .map((c: any) => (
+                          <button
+                            key={c.id}
+                            type="button"
+                            onClick={() => {
+                              setCaseManager(c.name);
+                              setCaseManagerOpen(false);
+                              setCaseManagerSearch('');
+                            }}
+                            className={`w-full text-left px-2.5 py-1.5 text-xs rounded-lg cursor-pointer ${
+                              caseManager === c.name
+                                ? 'bg-rose-50 font-bold text-rose-700 dark:bg-rose-950/40 dark:text-rose-300'
+                                : 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800'
+                            }`}
+                          >
+                            {c.name}
+                          </button>
+                        ))}
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
           </div>
 
