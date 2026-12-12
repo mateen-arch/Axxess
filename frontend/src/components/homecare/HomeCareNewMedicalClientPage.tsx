@@ -280,6 +280,8 @@ export const HomeCareNewMedicalClientPage: React.FC<HomeCareNewMedicalClientPage
 
   // 14. Referral Source
   const [referralType, setReferralType] = useState('');
+  const [referralSourceName, setReferralSourceName] = useState('');
+  const [referralDetail, setReferralDetail] = useState('');
   const [referralDate, setReferralDate] = useState('');
   const [requestedSocDate, setRequestedSocDate] = useState('');
   const [admissionSource, setAdmissionSource] = useState('');
@@ -1273,6 +1275,24 @@ export const HomeCareNewMedicalClientPage: React.FC<HomeCareNewMedicalClientPage
               <option value="">--Select Referral Type--</option>
               {REFERRAL_TYPES.map((rt) => <option key={rt} value={rt}>{rt}</option>)}
             </select>
+            {referralType && referralType.toLowerCase() !== 'self' && (
+              <input
+                type="text"
+                placeholder="Referral Source"
+                value={referralSourceName}
+                onChange={(e) => setReferralSourceName(e.target.value)}
+                className="px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+              />
+            )}
+            {['physician', 'community program', 'facility', 'other'].includes(referralType.toLowerCase()) && (
+              <input
+                type="text"
+                placeholder="Referral Detail"
+                value={referralDetail}
+                onChange={(e) => setReferralDetail(e.target.value)}
+                className="px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+              />
+            )}
             <input type="date" value={referralDate} onChange={(e) => setReferralDate(e.target.value)} className="px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" />
             <input type="date" value={requestedSocDate} onChange={(e) => setRequestedSocDate(e.target.value)} className="px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" />
             <select value={admissionSource} onChange={(e) => setAdmissionSource(e.target.value)} className="px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
