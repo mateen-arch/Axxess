@@ -261,6 +261,7 @@ export const HomeCareNewClientPage: React.FC<HomeCareNewClientPageProps> = ({
 
   // 4. Accident Information
   const [hasAccident, setHasAccident] = useState(false);
+  const [accidentState, setAccidentState] = useState('');
   const [accidentDate, setAccidentDate] = useState('');
   const [accidentType, setAccidentType] = useState('');
   const [accidentNotes, setAccidentNotes] = useState('');
@@ -1395,8 +1396,8 @@ export const HomeCareNewClientPage: React.FC<HomeCareNewClientPageProps> = ({
             Client has been involved in an accident
           </label>
           {hasAccident && (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700">
-              <div>
+            <div className="space-y-4 p-4 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700">
+              <div className="max-w-xs">
                 <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
                   Accident Date
                 </label>
@@ -1407,32 +1408,56 @@ export const HomeCareNewClientPage: React.FC<HomeCareNewClientPageProps> = ({
                   className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
                 />
               </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                  Accident Type
+
+              <div className="space-y-2">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
+                  What kind of accident was it?
                 </label>
-                <select
-                  value={accidentType}
-                  onChange={(e) => setAccidentType(e.target.value)}
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
-                >
-                  <option value="">Select Type</option>
-                  <option value="Auto">Auto</option>
-                  <option value="Employment">Employment / Workers Comp</option>
-                  <option value="Other">Other</option>
-                </select>
+                <div className="flex flex-col gap-2 text-xs text-slate-700 dark:text-slate-300">
+                  {[
+                    'Did the accident involve a current or previous employer?',
+                    'Did the accident involve a vehicle?',
+                    'Other',
+                  ].map((opt) => (
+                    <label key={opt} className="inline-flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="radio"
+                        name="accidentKind"
+                        value={opt}
+                        checked={accidentType === opt}
+                        onChange={(e) => {
+                          setAccidentType(e.target.value);
+                          if (e.target.value !== 'Did the accident involve a vehicle?') {
+                            setAccidentState('');
+                          }
+                        }}
+                        className="text-rose-600 focus:ring-rose-500"
+                      />
+                      <span>{opt}</span>
+                    </label>
+                  ))}
+                </div>
               </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                  Accident Notes
-                </label>
-                <input
-                  type="text"
-                  value={accidentNotes}
-                  onChange={(e) => setAccidentNotes(e.target.value)}
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
-                />
-              </div>
+
+              {accidentType === 'Did the accident involve a vehicle?' && (
+                <div className="max-w-xs">
+                  <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                    Select State
+                  </label>
+                  <select
+                    value={accidentState}
+                    onChange={(e) => setAccidentState(e.target.value)}
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
+                  >
+                    <option value="">-- Select State --</option>
+                    {(COUNTRIES.find((c) => c.name === country)?.states || []).map((st) => (
+                      <option key={st} value={st}>
+                        {st}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
             </div>
           )}
         </section>
