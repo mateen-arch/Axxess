@@ -304,6 +304,8 @@ export const HomeCareNewClientPage: React.FC<HomeCareNewClientPageProps> = ({
   const [admissionSource, setAdmissionSource] = useState('');
   const [admissionType, setAdmissionType] = useState('');
   const [marketer, setMarketer] = useState('');
+  const [marketerOpen, setMarketerOpen] = useState(false);
+  const [marketerSearch, setMarketerSearch] = useState('');
 
   // 10. Comments
   const [generalComments, setGeneralComments] = useState('');
@@ -1904,20 +1906,71 @@ export const HomeCareNewClientPage: React.FC<HomeCareNewClientPageProps> = ({
                 {ADMISSION_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
               </select>
             </div>
-            <div>
+            <div className="relative">
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Marketer
               </label>
-              <select
-                value={marketer}
-                onChange={(e) => setMarketer(e.target.value)}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+              <button
+                type="button"
+                onClick={() => setMarketerOpen((p) => !p)}
+                className="w-full flex items-center justify-between px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-left cursor-pointer"
               >
-                <option value="">Select Marketer</option>
-                {(clinicians || []).map((c: any) => (
-                  <option key={c.id} value={c.name}>{c.name}</option>
-                ))}
-              </select>
+                <span className={marketer ? 'text-slate-900 dark:text-white' : 'text-slate-400'}>
+                  {marketer || 'Select Marketer'}
+                </span>
+                <span className="text-[10px] text-slate-400">▼</span>
+              </button>
+
+              {marketerOpen && (
+                <>
+                  <div className="fixed inset-0 z-30" onClick={() => setMarketerOpen(false)} />
+                  <div className="absolute left-0 right-0 top-full mt-1 z-40 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl p-2 space-y-1.5">
+                    <input
+                      type="text"
+                      value={marketerSearch}
+                      onChange={(e) => setMarketerSearch(e.target.value)}
+                      placeholder="Search marketer..."
+                      autoFocus
+                      className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 outline-none focus:border-rose-500"
+                    />
+                    <div className="max-h-48 overflow-y-auto space-y-0.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMarketer('');
+                          setMarketerOpen(false);
+                          setMarketerSearch('');
+                        }}
+                        className="w-full text-left px-2.5 py-1.5 text-xs rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                      >
+                        Select Marketer
+                      </button>
+                      {(clinicians || [])
+                        .filter((c: any) =>
+                          String(c.name || '').toLowerCase().includes(marketerSearch.toLowerCase())
+                        )
+                        .map((c: any) => (
+                          <button
+                            key={c.id}
+                            type="button"
+                            onClick={() => {
+                              setMarketer(c.name);
+                              setMarketerOpen(false);
+                              setMarketerSearch('');
+                            }}
+                            className={`w-full text-left px-2.5 py-1.5 text-xs rounded-lg cursor-pointer ${
+                              marketer === c.name
+                                ? 'bg-rose-50 font-bold text-rose-700 dark:bg-rose-950/40 dark:text-rose-300'
+                                : 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800'
+                            }`}
+                          >
+                            {c.name}
+                          </button>
+                        ))}
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
           </div>
         </section>
