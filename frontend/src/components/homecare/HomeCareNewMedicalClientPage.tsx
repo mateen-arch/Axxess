@@ -205,6 +205,11 @@ export const HomeCareNewMedicalClientPage: React.FC<HomeCareNewMedicalClientPage
 
   // 4. Pharmacy Information
   const [primaryPharmacy, setPrimaryPharmacy] = useState('');
+  const [isNewPharmacyOpen, setIsNewPharmacyOpen] = useState(false);
+  const [newPharmacyName, setNewPharmacyName] = useState('');
+  const [newPharmacyPhone, setNewPharmacyPhone] = useState('');
+  const [newPharmacyFax, setNewPharmacyFax] = useState('');
+  const [newPharmacyAddress, setNewPharmacyAddress] = useState('');
 
   // 5. Admission Diagnosis
   const [copyAdmissionToPrimary, setCopyAdmissionToPrimary] = useState(false);
@@ -808,7 +813,7 @@ export const HomeCareNewMedicalClientPage: React.FC<HomeCareNewMedicalClientPage
             <h2 className="text-sm font-bold uppercase tracking-wider text-rose-600 flex items-center gap-2">
               <Pill className="w-4 h-4" /> 4. Pharmacy Information
             </h2>
-            <button type="button" onClick={() => showToast('success', 'New Pharmacy modal/page opened.')} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold">
+            <button type="button" onClick={() => setIsNewPharmacyOpen(true)} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold">
               <Plus className="w-3.5 h-3.5" /> New Pharmacy
             </button>
           </div>
@@ -1213,6 +1218,88 @@ export const HomeCareNewMedicalClientPage: React.FC<HomeCareNewMedicalClientPage
                   </button>
                 ))
               )}
+            </div>
+          </div>
+        </div>
+      )}
+      {/* New Pharmacy Modal */}
+      {isNewPharmacyOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xl w-full max-w-md overflow-hidden">
+            <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 dark:border-slate-800">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">New Pharmacy</h3>
+              <button type="button" onClick={() => setIsNewPharmacyOpen(false)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 space-y-3 text-xs">
+              <div>
+                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Pharmacy Name *</label>
+                <input
+                  type="text"
+                  value={newPharmacyName}
+                  onChange={(e) => setNewPharmacyName(e.target.value)}
+                  placeholder="Enter pharmacy name..."
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 outline-none focus:border-rose-500"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Phone</label>
+                  <input
+                    type="text"
+                    value={newPharmacyPhone}
+                    onChange={(e) => setNewPharmacyPhone(e.target.value)}
+                    placeholder="(000) 000-0000"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 outline-none focus:border-rose-500"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Fax</label>
+                  <input
+                    type="text"
+                    value={newPharmacyFax}
+                    onChange={(e) => setNewPharmacyFax(e.target.value)}
+                    placeholder="(000) 000-0000"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 outline-none focus:border-rose-500"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Address</label>
+                <input
+                  type="text"
+                  value={newPharmacyAddress}
+                  onChange={(e) => setNewPharmacyAddress(e.target.value)}
+                  placeholder="Street, City, State, ZIP"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 outline-none focus:border-rose-500"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setIsNewPharmacyOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 font-semibold cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!newPharmacyName.trim()) return;
+                    setPrimaryPharmacy(newPharmacyName.trim());
+                    setNewPharmacyName('');
+                    setNewPharmacyPhone('');
+                    setNewPharmacyFax('');
+                    setNewPharmacyAddress('');
+                    setIsNewPharmacyOpen(false);
+                    showToast('success', 'Pharmacy added and selected.');
+                  }}
+                  className="px-4 py-2 rounded-xl bg-rose-600 text-white font-semibold hover:bg-rose-700 cursor-pointer"
+                >
+                  Save Pharmacy
+                </button>
+              </div>
             </div>
           </div>
         </div>
