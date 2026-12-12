@@ -67,6 +67,8 @@ export const HomeCareNewNonMedicalReferralPage: React.FC<HomeCareNewNonMedicalRe
 
   // 2. Referral Source
   const [referralType, setReferralType] = useState('');
+  const [referralSourceName, setReferralSourceName] = useState('');
+  const [referralDetail, setReferralDetail] = useState('');
   const [referralDate, setReferralDate] = useState('');
   const [requestedSocDate, setRequestedSocDate] = useState('');
   const [marketer, setMarketer] = useState('');
@@ -251,6 +253,34 @@ export const HomeCareNewNonMedicalReferralPage: React.FC<HomeCareNewNonMedicalRe
                 {REFERRAL_TYPES.map((rt) => <option key={rt} value={rt}>{rt}</option>)}
               </select>
             </div>
+            {referralType && referralType.toLowerCase() !== 'self' && (
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Referral Source
+                </label>
+                <input
+                  type="text"
+                  value={referralSourceName}
+                  onChange={(e) => setReferralSourceName(e.target.value)}
+                  placeholder="Enter referral source..."
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+                />
+              </div>
+            )}
+            {['physician', 'community program', 'facility', 'other'].includes(referralType.toLowerCase()) && (
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Referral Detail
+                </label>
+                <input
+                  type="text"
+                  value={referralDetail}
+                  onChange={(e) => setReferralDetail(e.target.value)}
+                  placeholder="Enter referral detail..."
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+                />
+              </div>
+            )}
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Referral Date <span className="text-rose-600">*</span>
