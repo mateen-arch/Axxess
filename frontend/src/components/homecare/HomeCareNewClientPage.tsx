@@ -1232,11 +1232,15 @@ export const HomeCareNewClientPage: React.FC<HomeCareNewClientPageProps> = ({
                     onChange={(e) => setCarePeriodLength(e.target.value)}
                     className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
                   >
-                    <option value="30 Days">30 Days</option>
-                    <option value="60 Days">60 Days</option>
-                    <option value="90 Days">90 Days</option>
-                    <option value="180 Days">180 Days</option>
-                    <option value="365 Days">365 Days</option>
+                    <option value="14 days">14 days</option>
+                    <option value="30 days">30 days</option>
+                    <option value="60 days">60 days</option>
+                    <option value="90 days">90 days</option>
+                    <option value="120 days">120 days</option>
+                    <option value="180 days">180 days</option>
+                    <option value="365 days">365 days</option>
+                    <option value="Specify End Date">Specify End Date</option>
+                    <option value="Open">Open</option>
                   </select>
                 </div>
                 <div>

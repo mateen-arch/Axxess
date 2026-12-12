@@ -256,7 +256,17 @@ export const HomeCareNewCarePeriodPage: React.FC<HomeCareNewCarePeriodPageProps>
                 onChange={(e) => setCarePeriodLength(e.target.value)}
                 className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
               >
-                {CARE_PERIOD_LENGTHS.map((len) => (
+                {[
+                  '14 days',
+                  '30 days',
+                  '60 days',
+                  '90 days',
+                  '120 days',
+                  '180 days',
+                  '365 days',
+                  'Specify End Date',
+                  'Open',
+                ].map((len) => (
                   <option key={len} value={len}>{len}</option>
                 ))}
               </select>
