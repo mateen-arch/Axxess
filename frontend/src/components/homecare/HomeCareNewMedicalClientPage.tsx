@@ -237,6 +237,18 @@ export const HomeCareNewMedicalClientPage: React.FC<HomeCareNewMedicalClientPage
   ]);
 
   // 8. Accident Information
+  const [dbPaymentSources, setDbPaymentSources] = useState<string[]>([]);
+
+  useEffect(() => {
+    api.getInsurancePayers()
+      .then((res: any) => {
+        const list = Array.isArray(res) ? res : res?.payers || res?.data || [];
+        const names = list.map((p: any) => p.name || p.payerName || p.title).filter(Boolean);
+        if (names.length > 0) setDbPaymentSources(names);
+      })
+      .catch(() => {});
+  }, []);
+
   const [hasAccident, setHasAccident] = useState(false);
   const [accidentState, setAccidentState] = useState('');
   const [accidentDate, setAccidentDate] = useState('');
@@ -919,7 +931,7 @@ export const HomeCareNewMedicalClientPage: React.FC<HomeCareNewMedicalClientPage
                 <select value={ps.paymentSource} onChange={(e) => setPaymentSources((p) => p.map((x) => (x.id === ps.id ? { ...x, paymentSource: e.target.value } : x)))} className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
                   <option value="">-- Select Payment Source --</option>
                   <optgroup label="Self Pay"><option value="Private (Self) Pay">Private (Self) Pay</option></optgroup>
-                  <optgroup label="Other Payment Sources">{PAYMENT_SOURCES_OTHER.map((s) => <option key={s} value={s}>{s}</option>)}</optgroup>
+                  <optgroup label="Other Payment Sources">{(dbPaymentSources.length > 0 ? dbPaymentSources : PAYMENT_SOURCES_OTHER).map((s) => <option key={s} value={s}>{s}</option>)}</optgroup>
                 </select>
               </div>
               <div>

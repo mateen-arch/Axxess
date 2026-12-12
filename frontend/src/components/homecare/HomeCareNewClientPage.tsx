@@ -245,6 +245,18 @@ export const HomeCareNewClientPage: React.FC<HomeCareNewClientPageProps> = ({
   const [createFaceToFace, setCreateFaceToFace] = useState(false);
 
   // 3. Payment Sources
+  const [dbPaymentSources, setDbPaymentSources] = useState<string[]>([]);
+
+  useEffect(() => {
+    api.getInsurancePayers()
+      .then((res: any) => {
+        const list = Array.isArray(res) ? res : res?.payers || res?.data || [];
+        const names = list.map((p: any) => p.name || p.payerName || p.title).filter(Boolean);
+        if (names.length > 0) setDbPaymentSources(names);
+      })
+      .catch(() => {});
+  }, []);
+
   const [paymentSources, setPaymentSources] = useState<PaymentSourceRow[]>([
     {
       id: 'ps-1',
@@ -1293,7 +1305,7 @@ export const HomeCareNewClientPage: React.FC<HomeCareNewClientPageProps> = ({
                         <option value="Private (Self) Pay">Private (Self) Pay</option>
                       </optgroup>
                       <optgroup label="Other Payment Sources">
-                        {PAYMENT_SOURCES_OTHER.map((src) => (
+                        {(dbPaymentSources.length > 0 ? dbPaymentSources : PAYMENT_SOURCES_OTHER).map((src) => (
                           <option key={src} value={src}>{src}</option>
                         ))}
                       </optgroup>
