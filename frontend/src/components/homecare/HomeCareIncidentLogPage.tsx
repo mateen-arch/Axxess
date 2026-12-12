@@ -40,7 +40,7 @@ export const HomeCareIncidentLogPage: React.FC<HomeCareIncidentLogPageProps> = (
   onExit,
   onNavigate,
 }) => {
-  const { authUser } = useHealthcare();
+  const { patients, clinicians, authUser } = useHealthcare();
   const [physicians, setPhysicians] = useState<any[]>([]);
   const [templates, setTemplates] = useState<any[]>([]);
 
@@ -58,7 +58,12 @@ export const HomeCareIncidentLogPage: React.FC<HomeCareIncidentLogPageProps> = (
   // 2. Information
   const [involvesClient, setInvolvesClient] = useState(false);
   const [involvesEmployee, setInvolvesEmployee] = useState(false);
+  const [incidentClientId, setIncidentClientId] = useState('');
+  const [incidentCarePeriod, setIncidentCarePeriod] = useState('');
+  const [incidentEmployee, setIncidentEmployee] = useState('');
+  const [incidentBranch, setIncidentBranch] = useState('Standard Home Care');
   const [incidentType, setIncidentType] = useState('');
+  const [otherIncidentTypeText, setOtherIncidentTypeText] = useState('');
   const [incidentDate, setIncidentDate] = useState(new Date().toISOString().slice(0, 10));
   const [physician, setPhysician] = useState('');
   const [mdNotified, setMdNotified] = useState<'N/A' | 'Yes' | 'No'>('N/A');
@@ -218,6 +223,76 @@ export const HomeCareIncidentLogPage: React.FC<HomeCareIncidentLogPageProps> = (
               Employee
             </label>
           </div>
+          {(involvesClient || involvesEmployee) && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3">
+              {involvesClient && (
+                <>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Client <span className="text-rose-600">*</span>
+                    </label>
+                    <select
+                      value={incidentClientId}
+                      onChange={(e) => {
+                        setIncidentClientId(e.target.value);
+                        const c = (patients || []).find((p: any) => String(p.id) === e.target.value) as any;
+                        setIncidentCarePeriod(c?.startOfCare ? `${c.startOfCare} - Open` : 'Current Care Period');
+                      }}
+                      className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+                    >
+                      <option value="">Select Client</option>
+                      {(patients || []).map((p: any) => (
+                        <option key={p.id} value={p.id}>{p.lastName}, {p.firstName}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Care Period <span className="text-rose-600">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={incidentCarePeriod}
+                      onChange={(e) => setIncidentCarePeriod(e.target.value)}
+                      placeholder="Select Care Period"
+                      className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+                    />
+                  </div>
+                </>
+              )}
+              {involvesEmployee && (
+                <>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Employee <span className="text-rose-600">*</span>
+                    </label>
+                    <select
+                      value={incidentEmployee}
+                      onChange={(e) => setIncidentEmployee(e.target.value)}
+                      className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+                    >
+                      <option value="">Select Employee</option>
+                      {(clinicians || []).map((c: any) => (
+                        <option key={c.id} value={c.name}>{c.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Branch
+                    </label>
+                    <select
+                      value={incidentBranch}
+                      onChange={(e) => setIncidentBranch(e.target.value)}
+                      className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+                    >
+                      <option value="Standard Home Care">Standard Home Care</option>
+                    </select>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
         </div>
 
         <div>
@@ -239,6 +314,24 @@ export const HomeCareIncidentLogPage: React.FC<HomeCareIncidentLogPageProps> = (
               </label>
             ))}
           </div>
+          {incidentType === 'Other' && (
+            <div className="mt-3 space-y-1">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                Specify Other Type of Incident
+              </label>
+              <textarea
+                rows={3}
+                maxLength={500}
+                value={otherIncidentTypeText}
+                onChange={(e) => setOtherIncidentTypeText(e.target.value)}
+                placeholder="Describe other type of incident (max 500 characters)..."
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+              />
+              <div className="text-right text-[11px] text-slate-400">
+                {500 - otherIncidentTypeText.length} characters remaining
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">

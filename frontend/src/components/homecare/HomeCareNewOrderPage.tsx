@@ -281,15 +281,17 @@ export const HomeCareNewOrderPage: React.FC<HomeCareNewOrderPageProps> = ({ onEx
               />
               Do not send
             </label>
-            <label className="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={noSignatureRequired}
-                onChange={(e) => setNoSignatureRequired(e.target.checked)}
-                className="rounded border-slate-300 text-rose-600"
-              />
-              No physician signature required
-            </label>
+            {!doNotSend && (
+              <label className="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={noSignatureRequired}
+                  onChange={(e) => setNoSignatureRequired(e.target.checked)}
+                  className="rounded border-slate-300 text-rose-600"
+                />
+                No physician signature required
+              </label>
+            )}
           </div>
         </div>
       </section>

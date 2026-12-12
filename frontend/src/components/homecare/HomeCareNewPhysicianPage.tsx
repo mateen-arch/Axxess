@@ -29,9 +29,50 @@ const US_STATES = [
 ];
 
 const SPECIALTIES = [
-  'Internal Medicine', 'Family Medicine', 'Cardiology', 'Pulmonology',
-  'Neurology', 'Orthopedics', 'Geriatrics', 'Pediatrics',
-  'Physical Medicine & Rehabilitation', 'Oncology', 'Psychiatry', 'Other',
+  "Allergy & Immunology",
+  "Anesthesiology",
+  "Cardiology",
+  "Colon & Rectal Surgery",
+  "Dentistry",
+  "Dermatology",
+  "Emergency Medicine",
+  "Endocrinology",
+  "ENT",
+  "Family Medicine",
+  "Family Practice",
+  "Gastroenterology",
+  "Geriatrics",
+  "Head and Neck Surgeon",
+  "Hematology",
+  "Infectious Disease",
+  "Internal Medicine",
+  "Internal Medicine-Pediatrics",
+  "Medical Genetics",
+  "Nephrology",
+  "Neurological Surgery",
+  "Neurology",
+  "Obstetrics & Gynecology",
+  "Oncology",
+  "Ophthalmology",
+  "Orthopaedic Surgery",
+  "Otolaryngology",
+  "Pain Medicine",
+  "Pathology-Anatomic & Clinical",
+  "Pediatrics",
+  "Physical Medicine & Rehabilitation",
+  "Plastic Surgery",
+  "Podiatric Medicine",
+  "Preventive Medicine",
+  "Psychiatry",
+  "Pulmonology",
+  "Radiation Oncology",
+  "Radiology-Diagnostic",
+  "Rheumatology",
+  "Sleep Medicine",
+  "Sports Medicine",
+  "Surgery-General",
+  "Thoracic Surgery",
+  "Urology"
 ];
 
 const DELIVERY_METHODS = [
@@ -232,7 +273,7 @@ export const HomeCareNewPhysicianPage: React.FC<HomeCareNewPhysicianPageProps> =
               <input
                 type="text"
                 value={npiLookup}
-                onChange={(e) => setNpiLookup(e.target.value)}
+                onChange={(e) => setNpiLookup(e.target.value.replace(/\D/g, '').slice(0, 10))}
                 placeholder="Enter 10-digit NPI Number..."
                 className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
               />
@@ -284,7 +325,7 @@ export const HomeCareNewPhysicianPage: React.FC<HomeCareNewPhysicianPageProps> =
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 NPI Number <span className="text-rose-600">*</span>
               </label>
-              <input type="text" required value={npiNumber} onChange={(e) => setNpiNumber(e.target.value)} className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" />
+              <input type="text" required value={npiNumber} onChange={(e) => setNpiNumber(e.target.value.replace(/\D/g, '').slice(0, 10))} className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" />
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Other Provider ID</label>

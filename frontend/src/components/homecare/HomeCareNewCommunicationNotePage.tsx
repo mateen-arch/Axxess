@@ -19,7 +19,7 @@ const MAX_SUBJECT_CHARS = 100;
 export const HomeCareNewCommunicationNotePage: React.FC<HomeCareNewCommunicationNotePageProps> = ({
   onExit,
 }) => {
-  const { patients, authUser } = useHealthcare();
+  const { clinicians, patients, authUser } = useHealthcare();
   const [physicians, setPhysicians] = useState<any[]>([]);
   const [templates, setTemplates] = useState<any[]>([]);
 
@@ -50,6 +50,9 @@ export const HomeCareNewCommunicationNotePage: React.FC<HomeCareNewCommunication
 
   // 5. Messaging
   const [sendAsMessage, setSendAsMessage] = useState(false);
+  const [recipientType, setRecipientType] = useState<'Recipient' | 'Employee Tags'>('Recipient');
+  const [selectedRecipients, setSelectedRecipients] = useState<string[]>([]);
+  const [recipientSearch, setRecipientSearch] = useState('');
 
   // 6. Electronic Signature
   const [signature, setSignature] = useState('');
@@ -339,13 +342,78 @@ export const HomeCareNewCommunicationNotePage: React.FC<HomeCareNewCommunication
         </h2>
         <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer pt-1">
           <input
-            type="checkbox"
+            type="radio"
             checked={sendAsMessage}
-            onChange={(e) => setSendAsMessage(e.target.checked)}
-            className="rounded border-slate-300 text-rose-600 focus:ring-rose-500"
+            onClick={() => setSendAsMessage((p) => !p)}
+            onChange={() => {}}
+            className="text-rose-600 focus:ring-rose-500"
           />
-          Send as Message (send this communication note as a message when completed)
+          Send note as a message when completed
         </label>
+
+        {sendAsMessage && (
+          <div className="space-y-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+            <div className="flex flex-wrap items-center gap-6 text-xs text-slate-700 dark:text-slate-300">
+              {(['Recipient', 'Employee Tags'] as const).map((rt) => (
+                <label key={rt} className="inline-flex items-center gap-2 cursor-pointer font-semibold">
+                  <input
+                    type="radio"
+                    name="commRecipientType"
+                    checked={recipientType === rt}
+                    onChange={() => setRecipientType(rt)}
+                    className="text-rose-600 focus:ring-rose-500"
+                  />
+                  <span>{rt}</span>
+                </label>
+              ))}
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                Recipients <span className="text-rose-600">*</span>
+              </label>
+              {selectedRecipients.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {selectedRecipients.map((r) => (
+                    <span key={r} className="inline-flex items-center gap-1 rounded-lg bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-rose-700">
+                      {r}
+                      <button type="button" onClick={() => setSelectedRecipients((p) => p.filter((x) => x !== r))} className="hover:text-rose-900">×</button>
+                    </span>
+                  ))}
+                </div>
+              )}
+              <input
+                type="text"
+                value={recipientSearch}
+                onChange={(e) => setRecipientSearch(e.target.value)}
+                placeholder="Select Recipient(s)"
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 outline-none focus:border-rose-500"
+              />
+              {recipientSearch.trim().length >= 3 && (
+                <div className="max-h-36 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-1 space-y-0.5">
+                  {(clinicians || [])
+                    .filter((c: any) => String(c.name || '').toLowerCase().includes(recipientSearch.toLowerCase()))
+                    .map((c: any) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => {
+                          if (!selectedRecipients.includes(c.name)) {
+                            setSelectedRecipients((p) => [...p, c.name]);
+                          }
+                          setRecipientSearch('');
+                        }}
+                        className="w-full text-left px-2.5 py-1.5 text-xs rounded-lg hover:bg-rose-50 dark:hover:bg-slate-800 cursor-pointer"
+                      >
+                        {c.name}
+                      </button>
+                    ))}
+                </div>
+              )}
+              <p className="text-[11px] italic text-slate-400">Please enter at least 3 characters to search</p>
+            </div>
+          </div>
+        )}
       </section>
 
       {/* 6. ELECTRONIC SIGNATURE */}
