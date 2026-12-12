@@ -89,10 +89,10 @@ const SERVICES_REQUIRED = [
 ];
 
 const TRIAGE_LEVELS = [
-  { level: '1', label: 'Level 1', desc: 'Life threatening, requires ongoing medical treatment' },
-  { level: '2', label: 'Level 2', desc: 'Not life threatening but would suffer severe adverse effects from interruption' },
-  { level: '3', label: 'Level 3', desc: 'Visits could be postponed 24–48 hours' },
-  { level: '4', label: 'Level 4', desc: 'Visits could be postponed 72–96 hours' },
+  { level: '1', label: '1', desc: 'Life threatening (or potential) and requires ongoing medical treatment. When necessary, appropriate arrangements for evacuation to an acute care facility will be made.' },
+  { level: '2', label: '2', desc: 'Not life threatening but would suffer severe adverse effects from interruption of services (i.e., daily insulin, IV medications, sterile wound care of a wound with a large amount of drainage.)' },
+  { level: '3', label: '3', desc: 'Visits could be postponed 24–48 hours without adverse effects (i.e., new insulin dependent diabetic able to self inject, sterile wound care with a minimal amount to no drainage)' },
+  { level: '4', label: '4', desc: 'Visits could be postponed 72–96 hours without adverse effects (i.e., post op with no open wound, anticipated discharge within the next 10–14 days, routine catheter changes)' },
 ];
 
 const EVACUATION_ZONES = [
@@ -274,6 +274,7 @@ export const HomeCareNewClientPage: React.FC<HomeCareNewClientPageProps> = ({
   const [triageLevel, setTriageLevel] = useState('');
   const [needsEmergencyAssistance, setNeedsEmergencyAssistance] = useState(false);
   const [contactedOfficials, setContactedOfficials] = useState(false);
+  const [hasMedicalEquipment, setHasMedicalEquipment] = useState(false);
   const [medicalEquipment, setMedicalEquipment] = useState('');
 
   // 7. Evacuation
@@ -1564,18 +1565,33 @@ export const HomeCareNewClientPage: React.FC<HomeCareNewClientPageProps> = ({
               />
               Contact made with local/state emergency preparedness officials
             </label>
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                Medical needs/equipment (e.g., bedbound, oxygen, vent, IV, DME)
-              </label>
+            <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
               <input
-                type="text"
-                value={medicalEquipment}
-                onChange={(e) => setMedicalEquipment(e.target.value)}
-                placeholder="Specify equipment or medical needs..."
-                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+                type="checkbox"
+                checked={hasMedicalEquipment}
+                onChange={(e) => setHasMedicalEquipment(e.target.checked)}
+                className="rounded border-slate-300 text-rose-600 focus:ring-rose-500"
               />
-            </div>
+              Medical Needs/Equipment (i.e bedbound, oxygen, vent, IV cardiac meds other DME).
+            </label>
+            {hasMedicalEquipment && (
+              <div className="space-y-1 pt-1">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                  Medical Needs/Equipment
+                </label>
+                <textarea
+                  rows={4}
+                  maxLength={2000}
+                  value={medicalEquipment}
+                  onChange={(e) => setMedicalEquipment(e.target.value)}
+                  placeholder="Specify equipment or medical needs..."
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 outline-none focus:border-rose-500"
+                />
+                <div className="text-center text-[11px] italic text-slate-500">
+                  You have {2000 - medicalEquipment.length} characters remaining
+                </div>
+              </div>
+            )}
           </div>
         </section>
 
