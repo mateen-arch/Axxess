@@ -50,7 +50,12 @@ export const HomeCareNewMessagePage: React.FC<HomeCareNewMessagePageProps> = ({
 
   const addRecipient = (val: string) => {
     const trimmed = val.trim().replace(/,$/, '');
-    if (trimmed && !recipients.includes(trimmed)) {
+    if (!trimmed) return;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+      showToast('error', 'Please enter a valid email address in the To field.');
+      return;
+    }
+    if (!recipients.includes(trimmed)) {
       setRecipients((prev) => [...prev, trimmed]);
     }
     setRecipientInput('');

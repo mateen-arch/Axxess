@@ -576,7 +576,12 @@ export const HomeCareMyMessagesView: React.FC<HomeCareMyMessagesViewProps> = ({ 
                   <div className="flex gap-2">
                     <span className="w-16 font-semibold text-slate-500">To:</span>
                     <span className="text-slate-800 dark:text-slate-100">
-                      {activeMessage.toName || activeMessage.recipientName || activeMessage.to || userName}
+                      {(activeMessage as any).recipientNames?.join(', ') ||
+                        activeMessage.toName ||
+                        activeMessage.recipientName ||
+                        activeMessage.to ||
+                        (activeMessage as any).recipientEmail ||
+                        'Recipient'}
                     </span>
                   </div>
                   <div className="flex gap-2">
