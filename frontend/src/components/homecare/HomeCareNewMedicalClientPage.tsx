@@ -247,6 +247,8 @@ export const HomeCareNewMedicalClientPage: React.FC<HomeCareNewMedicalClientPage
   const [servicesRequired, setServicesRequired] = useState<string[]>([]);
 
   // 10. DME Needed
+  const [dmeOpen, setDmeOpen] = useState(false);
+  const [dmeSearch, setDmeSearch] = useState('');
   const [dmeName, setDmeName] = useState('');
   const [dmeProvider, setDmeProvider] = useState('');
   const [dmeModel, setDmeModel] = useState('');
@@ -1090,7 +1092,72 @@ export const HomeCareNewMedicalClientPage: React.FC<HomeCareNewMedicalClientPage
             <Wrench className="w-4 h-4" /> 10. DME Needed
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-5 gap-3 items-end">
-            <input type="text" placeholder="Equipment Name" value={dmeName} onChange={(e) => setDmeName(e.target.value)} className="px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" />
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setDmeOpen((p) => !p)}
+                className="w-full flex items-center justify-between px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-left cursor-pointer"
+              >
+                <span className={dmeName ? 'text-slate-900 dark:text-white truncate' : 'text-slate-400 truncate'}>
+                  {dmeName || 'Equipment Name'}
+                </span>
+                <span className="text-[10px] text-slate-400 ml-1">▼</span>
+              </button>
+              {dmeOpen && (
+                <>
+                  <div className="fixed inset-0 z-30" onClick={() => setDmeOpen(false)} />
+                  <div className="absolute left-0 right-0 top-full mt-1 z-40 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl p-2 space-y-1.5 min-w-[220px]">
+                    <input
+                      type="text"
+                      value={dmeSearch}
+                      onChange={(e) => setDmeSearch(e.target.value)}
+                      placeholder="Search equipment..."
+                      autoFocus
+                      className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 outline-none focus:border-rose-500"
+                    />
+                    <div className="max-h-48 overflow-y-auto space-y-0.5">
+                      {[
+                        'Hospital Bed',
+                        'Wheelchair',
+                        'Walker',
+                        'Rollator',
+                        'Oxygen Concentrator',
+                        'Portable Oxygen Tank',
+                        'Nebulizer',
+                        'CPAP / BiPAP',
+                        'Commode',
+                        'Shower Chair',
+                        'Hoyer Lift',
+                        'IV Pole',
+                        'Suction Machine',
+                        'Glucometer',
+                        'Pressure Relief Mattress',
+                        'Wound Vac',
+                      ]
+                        .filter((eq) => eq.toLowerCase().includes(dmeSearch.toLowerCase()))
+                        .map((eq) => (
+                          <button
+                            key={eq}
+                            type="button"
+                            onClick={() => {
+                              setDmeName(eq);
+                              setDmeOpen(false);
+                              setDmeSearch('');
+                            }}
+                            className={`w-full text-left px-2.5 py-1.5 text-xs rounded-lg cursor-pointer ${
+                              dmeName === eq
+                                ? 'bg-rose-50 font-bold text-rose-700 dark:bg-rose-950/40 dark:text-rose-300'
+                                : 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800'
+                            }`}
+                          >
+                            {eq}
+                          </button>
+                        ))}
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
             <input type="text" placeholder="Provider Name" value={dmeProvider} onChange={(e) => setDmeProvider(e.target.value)} className="px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" />
             <input type="text" placeholder="Model No." value={dmeModel} onChange={(e) => setDmeModel(e.target.value)} className="px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" />
             <input type="text" placeholder="Serial No." value={dmeSerial} onChange={(e) => setDmeSerial(e.target.value)} className="px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" />
