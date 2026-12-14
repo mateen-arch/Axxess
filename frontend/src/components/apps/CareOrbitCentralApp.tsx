@@ -13,18 +13,19 @@ import { SupportTicketsView } from '../central/SupportTicketsView';
 import { BookDemoModal } from '../portal/DemoRequestPage';
 
 export const CareOrbitCentralApp: React.FC = () => {
-  const { activeNavTab, setActiveNavTab, organization, setCurrentWebsite, setHomeHealthTab } = useHealthcare();
+  const { activeNavTab, setActiveNavTab, organization, authUser, inquiries, referrals, census, setCurrentWebsite, setHomeHealthTab } = useHealthcare();
   const [demoModalOpen, setDemoModalOpen] = useState(false);
 
   const navGroups: ModuleNavItem[] = [
-    { id: 'home', label: 'Home', children: [{ id: 'dashboard', label: 'My Dashboard' }] },
-    { id: 'create', label: 'Create', children: [{ id: 'intake', label: 'Central Intake' }] },
-    { id: 'view', label: 'View', children: [{ id: 'patients', label: 'Patient Charts' }, { id: 'messages', label: 'Messages' }, { id: 'connect', label: 'Care Team Chat' }, { id: 'planner', label: 'Route Planner' }, { id: 'reports', label: 'Reports & Census' }, { id: 'support-tickets', label: 'Support Tickets' }] },
-    { id: 'clients', label: 'Clients', children: [{ id: 'patients', label: 'Patient Charts' }, { id: 'intake', label: 'Referrals & Inquiries' }] },
-    { id: 'schedule', label: 'Schedule', children: [{ id: 'schedule', label: 'Schedule Center' }] },
-    { id: 'admin', label: 'Admin', children: [{ id: 'agency-admin', label: 'Agency Administration' }, { id: 'support-tickets', label: 'Support Tickets' }] },
-    { id: 'reports', label: 'Reports', children: [{ id: 'reports', label: 'Report Center' }] },
-    { id: 'my-account', label: 'My Account', children: [{ id: 'dashboard', label: 'My Dashboard' }] },
+    { id: 'dashboard', label: 'My Dashboard' },
+    { id: 'intake', label: 'Central Intake', badge: (inquiries.length + referrals.length) > 0 ? `${inquiries.length + referrals.length}` : undefined },
+    { id: 'schedule', label: 'Schedule Center' },
+    { id: 'patients', label: 'Patient Charts', badge: `${census.total}` },
+    { id: 'reports', label: 'Reports & Census' },
+    { id: 'support-tickets', label: 'Support Tickets' },
+    ...(['admin', 'agency_admin', 'administrator'].includes((authUser?.role || '').toLowerCase())
+      ? [{ id: 'agency-admin', label: 'Agency Administration' }]
+      : []),
   ];
 
   const renderActiveView = () => {

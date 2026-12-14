@@ -17,6 +17,7 @@ export const CareOrbitConnectApp: React.FC = () => {
   const {
     connectModule,
     setConnectModule,
+    conversations,
     theme,
     toggleTheme,
     unreadCount,
@@ -25,15 +26,10 @@ export const CareOrbitConnectApp: React.FC = () => {
   } = useHealthcare();
 
   const [isAppSwitcherOpen, setIsAppSwitcherOpen] = useState(false);
+  const unreadMessagesCount = conversations.reduce((total, conversation) => total + conversation.unreadCount, 0);
   const navGroups: ModuleNavItem[] = [
-    { id: 'home', label: 'Home', children: [{ id: 'connect', label: 'Care Team Chat' }] },
-    { id: 'create', label: 'Create', children: [{ id: 'connect', label: 'Care Team Chat' }] },
-    { id: 'view', label: 'View', children: [{ id: 'connect', label: 'Messages and Teams' }] },
-    { id: 'clients', label: 'Clients', children: [{ id: 'connect', label: 'Care Team Chat' }] },
-    { id: 'schedule', label: 'Schedule', children: [{ id: 'planner', label: 'Route Planner' }] },
-    { id: 'admin', label: 'Admin', children: [{ id: 'planner', label: 'Route Planner' }] },
-    { id: 'reports', label: 'Reports', children: [{ id: 'planner', label: 'Route Planner' }] },
-    { id: 'my-account', label: 'My Account', children: [{ id: 'connect', label: 'Care Team Chat' }] },
+    { id: 'connect', label: 'Care Team Chat', badge: unreadMessagesCount > 0 ? `${unreadMessagesCount}` : undefined },
+    { id: 'planner', label: 'Route Planner' },
   ];
 
   return (
