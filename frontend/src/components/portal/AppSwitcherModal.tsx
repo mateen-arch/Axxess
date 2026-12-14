@@ -134,19 +134,23 @@ export const AppSwitcherModal: React.FC<AppSwitcherModalProps> = ({ isOpen, onCl
           })}
         </div>
 
-        {/* Footer: Return to Portal Hub */}
-        <div className="p-4 bg-pearl-50/60 dark:bg-charcoal-800/40 border-t border-pearl-200 dark:border-charcoal-700 flex items-center justify-between">
-          <span className="text-xs text-slate-400 font-medium">Standards Home Care Suite</span>
+        <div className="px-4 pb-4">
           <button
             type="button"
             onClick={() => {
               setCurrentWebsite('hub');
               onClose();
             }}
-            className="px-3.5 py-1.5 rounded-xl border border-pearl-300 dark:border-charcoal-600 bg-white dark:bg-charcoal-700 hover:bg-pearl-100 text-slate-700 dark:text-slate-200 text-xs font-bold transition-colors cursor-pointer shadow-2xs"
+            className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-rose-600 to-rose-700 px-5 text-sm font-extrabold text-white shadow-md transition-all hover:-translate-y-0.5 hover:from-rose-500 hover:to-rose-600 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-charcoal-850"
           >
-            ← Return to Portal Hub
+            <ArrowRight size={16} className="rotate-180" />
+            Return to Portal Hub
           </button>
+        </div>
+
+        {/* Footer */}
+        <div className="px-5 py-3 bg-pearl-50/60 dark:bg-charcoal-800/40 border-t border-pearl-200 dark:border-charcoal-700">
+          <span className="text-xs text-slate-400 font-medium">Standards Home Care Suite</span>
         </div>
       </div>
     </div>
