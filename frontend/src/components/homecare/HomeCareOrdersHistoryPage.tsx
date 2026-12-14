@@ -1,5 +1,5 @@
 import { TablePagination, usePagination } from './TablePagination';
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   History,
   Download,
@@ -7,6 +7,8 @@ import {
   StickyNote,
   Paperclip,
   Pencil,
+  FilePlus2,
+  X,
 } from 'lucide-react';
 import { api } from '../../services/api';
 import { HomeCareEditRecordModal } from './HomeCareEditRecordModal';
@@ -43,6 +45,9 @@ export const HomeCareOrdersHistoryPage: React.FC<HomeCareOrdersHistoryPageProps>
   const [editingOrder, setEditingOrder] = useState<any | null>(null);
   const [notesOrder, setNotesOrder] = useState<any | null>(null);
   const [attachmentOrder, setAttachmentOrder] = useState<any | null>(null);
+  const [uploadingAttachment, setUploadingAttachment] = useState(false);
+  const [attachmentError, setAttachmentError] = useState('');
+  const attachmentInputRef = useRef<HTMLInputElement>(null);
 
   const [deliveryMethod, setDeliveryMethod] = useState('All Delivery Methods');
   const [branch, setBranch] = useState('All Branches');
@@ -73,6 +78,41 @@ export const HomeCareOrdersHistoryPage: React.FC<HomeCareOrdersHistoryPageProps>
   useEffect(() => {
     fetchOrders();
   }, [fetchOrders]);
+
+  const addOrderAttachment = async (file?: File) => {
+    if (!file || !attachmentOrder) return;
+    if (file.size > 10 * 1024 * 1024) {
+      setAttachmentError('Choose a file smaller than 10 MB.');
+      return;
+    }
+    setUploadingAttachment(true);
+    setAttachmentError('');
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Could not read this file.'));
+        reader.onerror = () => reject(new Error('Could not read this file.'));
+        reader.readAsDataURL(file);
+      });
+      const attachment = {
+        id: typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
+        name: file.name,
+        type: file.type || 'application/octet-stream',
+        size: file.size,
+        dataUrl,
+        uploadedAt: new Date().toISOString(),
+      };
+      const attachments = [...(Array.isArray(attachmentOrder.attachments) ? attachmentOrder.attachments : []), attachment];
+      await api.updateOrder(String(attachmentOrder.id), { attachments });
+      setAttachmentOrder({ ...attachmentOrder, attachments });
+      await fetchOrders();
+    } catch (error) {
+      setAttachmentError(error instanceof Error ? error.message : 'Could not save attachment.');
+    } finally {
+      setUploadingAttachment(false);
+      if (attachmentInputRef.current) attachmentInputRef.current.value = '';
+    }
+  };
 
   const filteredOrders = useMemo(() => {
     return orders
@@ -367,14 +407,24 @@ export const HomeCareOrdersHistoryPage: React.FC<HomeCareOrdersHistoryPageProps>
       )}
       {attachmentOrder && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/50 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) setAttachmentOrder(null); }}>
-          <div role="dialog" aria-modal="true" aria-labelledby="order-attachment-title" className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl dark:bg-charcoal-850">
-            <div className="mb-4 flex items-center justify-between"><h2 id="order-attachment-title" className="text-lg font-bold text-slate-900 dark:text-white">Order attachment</h2><button type="button" onClick={() => setAttachmentOrder(null)} className="rounded-lg px-3 py-1.5 text-sm hover:bg-slate-100 dark:hover:bg-charcoal-700">Close</button></div>
-            <p className="mb-4 text-sm text-slate-600 dark:text-slate-300">{attachmentOrder.title || attachmentOrder.summary || 'Physician Order'} · {attachmentOrder.patientName || 'Client'}</p>
+          <div role="dialog" aria-modal="true" aria-labelledby="order-attachment-title" className="w-full max-w-xl overflow-hidden rounded-2xl bg-white shadow-2xl dark:bg-charcoal-850">
+            <div className="flex items-start justify-between border-b border-slate-100 bg-slate-50 px-6 py-5 dark:border-charcoal-700 dark:bg-charcoal-900">
+              <div><p className="text-[10px] font-black uppercase tracking-wider text-rose-600">Physician order</p><h2 id="order-attachment-title" className="mt-1 text-lg font-bold text-slate-900 dark:text-white">Attachments</h2><p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{attachmentOrder.summaryTitle || attachmentOrder.title || attachmentOrder.summary || 'Physician Order'} · {attachmentOrder.patientName || 'Client'}</p></div>
+              <button type="button" onClick={() => { setAttachmentOrder(null); setAttachmentError(''); }} aria-label="Close" className="rounded-lg p-2 text-slate-400 hover:bg-slate-200 hover:text-slate-700 dark:hover:bg-charcoal-700 dark:hover:text-white"><X size={18} /></button>
+            </div>
+            <div className="space-y-4 p-6">
             {Array.isArray(attachmentOrder.attachments) && attachmentOrder.attachments.length ? (
-              <ul className="space-y-2">{attachmentOrder.attachments.map((file: any, i: number) => <li key={file.id || i}><a className="font-semibold text-rose-600 underline" href={file.url || file.dataUrl} target="_blank" rel="noreferrer" download={file.name || undefined}>{file.name || ('Attachment ' + (i + 1))}</a></li>)}</ul>
+              <ul className="max-h-56 space-y-2 overflow-y-auto">{attachmentOrder.attachments.map((file: any, i: number) => <li key={file.id || i} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 dark:border-charcoal-700 dark:bg-charcoal-800"><div className="min-w-0"><p className="truncate text-sm font-semibold text-slate-800 dark:text-slate-100">{file.name || ('Attachment ' + (i + 1))}</p><p className="text-[11px] text-slate-500">{file.size ? `${(file.size / 1024 / 1024).toFixed(2)} MB` : 'Order attachment'}</p></div>{(file.url || file.dataUrl) && <a className="shrink-0 rounded-lg px-3 py-1.5 text-xs font-bold text-rose-600 hover:bg-rose-50" href={file.url || file.dataUrl} target="_blank" rel="noreferrer" download={file.name || undefined}>Open file</a>}</li>)}</ul>
             ) : attachmentOrder.attachmentUrl || attachmentOrder.attachmentData ? (
               <a className="font-semibold text-rose-600 underline" href={attachmentOrder.attachmentUrl || attachmentOrder.attachmentData} target="_blank" rel="noreferrer" download={attachmentOrder.attachmentName || undefined}>{attachmentOrder.attachmentName || 'Open attachment'}</a>
-            ) : <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-500 dark:bg-charcoal-900">There is no file attached to this order.</p>}
+            ) : <p className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-5 text-center text-sm text-slate-500 dark:border-charcoal-700 dark:bg-charcoal-900">No attachments have been added to this order yet.</p>}
+            {attachmentError && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-xs font-semibold text-rose-700">{attachmentError}</p>}
+            <input ref={attachmentInputRef} type="file" className="hidden" onChange={(event) => { void addOrderAttachment(event.currentTarget.files?.[0]); }} />
+            <button type="button" disabled={uploadingAttachment} onClick={() => attachmentInputRef.current?.click()} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 py-3 text-sm font-bold text-white transition hover:bg-rose-700 disabled:cursor-wait disabled:opacity-60">
+              <FilePlus2 size={17} /> {uploadingAttachment ? 'Saving attachment…' : 'Add Attachment'}
+            </button>
+            <p className="text-center text-[11px] text-slate-400">Maximum file size: 10 MB</p>
+            </div>
           </div>
         </div>
       )}

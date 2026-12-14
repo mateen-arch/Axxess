@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { X, Calendar, Clock, MapPin, User, Stethoscope, CheckCircle2, AlertCircle } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
 import { ServiceLine, EmployeeVisit } from '../../types';
+import { api } from '../../services/api';
 
 interface ScheduleNewVisitModalProps {
   isOpen: boolean;
@@ -12,6 +13,7 @@ interface ScheduleNewVisitModalProps {
   defaultPatientName?: string;
   defaultDay?: number;
   defaultDate?: string;
+  editingVisit?: any;
   onSuccess?: (msg: string) => void;
 }
 
@@ -23,9 +25,10 @@ export const ScheduleNewVisitModal: React.FC<ScheduleNewVisitModalProps> = ({
   defaultPatientName = '',
   defaultDay,
   defaultDate,
+  editingVisit,
   onSuccess
 }) => {
-  const { clinicians, patients, addEmployeeVisit, employeeVisits } = useHealthcare();
+  const { clinicians, patients, addEmployeeVisit, employeeVisits, refreshDashboardData } = useHealthcare();
 
   // All fields start without pre-filled default values per user instruction
   const [selectedClinicianId, setSelectedClinicianId] = useState<string>('');
@@ -43,11 +46,14 @@ export const ScheduleNewVisitModal: React.FC<ScheduleNewVisitModalProps> = ({
   // Sync / reset form when modal opens
   useEffect(() => {
     if (isOpen) {
-      setSelectedClinicianId(defaultClinicianId || '');
-      setSelectedPatientId(defaultPatientId || '');
-      const defaultPatient = defaultPatientId ? patients.find((patient) => patient.id === defaultPatientId) : undefined;
-      setPatientName(defaultPatient ? `${defaultPatient.firstName || ''} ${defaultPatient.lastName || ''}`.trim() : defaultPatientName || '');
+      const patientId = editingVisit?.patientId || defaultPatientId || '';
+      const clinicianId = editingVisit?.employeeId || editingVisit?.clinicianId || defaultClinicianId || '';
+      setSelectedClinicianId(clinicianId);
+      setSelectedPatientId(patientId);
+      const defaultPatient = patientId ? patients.find((patient) => patient.id === patientId) : undefined;
+      setPatientName(editingVisit?.patientName || (defaultPatient ? `${defaultPatient.firstName || ''} ${defaultPatient.lastName || ''}`.trim() : defaultPatientName || ''));
       if (defaultPatient?.serviceLine) setServiceLine(defaultPatient.serviceLine);
+      else if (editingVisit?.serviceLine) setServiceLine(editingVisit.serviceLine);
       setAddress('');
       const defaultAddress = defaultPatient?.street
         ? `${defaultPatient.street}, ${defaultPatient.city || ''} ${defaultPatient.state || ''}`.trim()
@@ -55,18 +61,19 @@ export const ScheduleNewVisitModal: React.FC<ScheduleNewVisitModalProps> = ({
         ? `${defaultPatient.address.street}, ${defaultPatient.address.city || ''} ${defaultPatient.address.state || ''}`.trim()
         : '';
       setAddress(defaultAddress);
-      setScheduledDate(defaultDate || '');
-      setTimeSlot('');
-      setNotes('');
+      setScheduledDate(editingVisit?.date || editingVisit?.scheduledDate || defaultDate || '');
+      setTimeSlot(editingVisit?.timeSlot || '');
+      setVisitType(editingVisit?.visitType || 'Skilled Nurse Visit');
+      setNotes(editingVisit?.notes || '');
       setError('');
     }
-  }, [isOpen, defaultClinicianId, defaultPatientId, defaultPatientName, defaultDate, patients]);
+  }, [isOpen, defaultClinicianId, defaultPatientId, defaultPatientName, defaultDate, editingVisit, patients]);
 
   if (!isOpen) return null;
 
   // Detect booked slots for the selected clinician on the chosen date
   const clinicianBookedSlots = employeeVisits
-    .filter(v => selectedClinicianId && v.employeeId === selectedClinicianId && v.date === scheduledDate && v.status !== 'cancelled')
+    .filter(v => selectedClinicianId && v.employeeId === selectedClinicianId && v.date === scheduledDate && v.status !== 'cancelled' && String(v.id) !== String(editingVisit?.id || ''))
     .map(v => v.timeSlot);
 
   const handlePatientSelect = (patId: string) => {
@@ -126,7 +133,8 @@ export const ScheduleNewVisitModal: React.FC<ScheduleNewVisitModalProps> = ({
       v.date === scheduledDate &&
       v.timeSlot &&
       v.timeSlot.trim().toLowerCase() === timeSlot.trim().toLowerCase() &&
-      v.status !== 'cancelled'
+      v.status !== 'cancelled' &&
+      String(v.id) !== String(editingVisit?.id || '')
     );
 
     if (isConflict) {
@@ -159,8 +167,28 @@ export const ScheduleNewVisitModal: React.FC<ScheduleNewVisitModalProps> = ({
     try {
       setIsSubmitting(true);
       setError('');
-      await addEmployeeVisit(newVisit);
-      onSuccess?.(`Scheduled visit for ${newVisit.patientName} with ${clinician.name}`);
+      if (editingVisit) {
+        await api.updateScheduleVisit(String(editingVisit.id), {
+          employeeId: clinician.id,
+          employeeName: clinician.name,
+          patientId: selectedPatientId,
+          patientName: newVisit.patientName,
+          visitType,
+          serviceLine,
+          date: scheduledDate,
+          dayOfWeek,
+          timeSlot: timeSlot.trim(),
+          status: editingVisit.status || 'scheduled',
+          evvStatus: editingVisit.evvStatus || 'pending',
+          address: address.trim(),
+          notes: notes.trim(),
+        });
+        await refreshDashboardData();
+        onSuccess?.(`Updated task for ${newVisit.patientName}`);
+      } else {
+        await addEmployeeVisit(newVisit);
+        onSuccess?.(`Scheduled visit for ${newVisit.patientName} with ${clinician.name}`);
+      }
       onClose();
     } catch (err: any) {
       console.error('Visit dispatch error:', err);
@@ -189,7 +217,7 @@ export const ScheduleNewVisitModal: React.FC<ScheduleNewVisitModalProps> = ({
             </div>
             <div>
               <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
-                Schedule New Visit
+                {editingVisit ? 'Edit Scheduled Task' : 'Schedule New Visit'}
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 Dispatch field encounter & configure EVV
@@ -406,7 +434,7 @@ export const ScheduleNewVisitModal: React.FC<ScheduleNewVisitModalProps> = ({
               ) : (
                 <>
                   <CheckCircle2 size={15} />
-                  <span>Confirm & Dispatch</span>
+                  <span>{editingVisit ? 'Save Task Changes' : 'Confirm & Dispatch'}</span>
                 </>
               )}
             </button>

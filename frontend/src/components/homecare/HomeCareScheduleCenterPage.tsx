@@ -11,7 +11,7 @@ import {
   Calendar as CalendarIcon,
   ArrowUpDown,
   AlertTriangle,
-  MoreVertical,
+  Pencil,
   CheckCircle2,
   Plus,
 } from 'lucide-react';
@@ -68,6 +68,7 @@ export const HomeCareScheduleCenterPage: React.FC<HomeCareScheduleCenterPageProp
   const [toast, setToast] = useState<string | null>(null);
   const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
   const [scheduleModalDate, setScheduleModalDate] = useState('');
+  const [editingVisit, setEditingVisit] = useState<any | null>(null);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -119,8 +120,9 @@ export const HomeCareScheduleCenterPage: React.FC<HomeCareScheduleCenterPageProp
       });
   }, [employeeVisits, selectedPerson, selectorMode, taskSortAsc]);
 
-  const openScheduleModal = (date = '') => {
+  const openScheduleModal = (date = '', visit: any | null = null) => {
     setScheduleModalDate(date);
+    setEditingVisit(visit);
     setScheduleModalOpen(true);
   };
 
@@ -438,16 +440,19 @@ export const HomeCareScheduleCenterPage: React.FC<HomeCareScheduleCenterPageProp
                       </div>
                       <div className="space-y-1">
                         {dayTasks.map((t: any) => (
-                          <div
+                          <button
+                            type="button"
+                            title="View or edit task details"
+                            onClick={() => openScheduleModal(cell.iso, t)}
                             key={t.id}
-                            className={`p-1.5 rounded-lg border text-[10px] leading-tight ${
+                            className={`block w-full p-1.5 text-left rounded-lg border text-[10px] leading-tight transition hover:shadow-sm ${
                               STATUS_COLORS[t.status || 'Scheduled'] || STATUS_COLORS.Scheduled
                             }`}
                           >
                             <div className="font-bold truncate">{t.visitType || 'Visit'}</div>
                             <div className="truncate">{t.timeSlot || '09:00 AM'}</div>
                             <div className="truncate opacity-80">{t.employeeName || t.clinicianName || 'Unassigned'}</div>
-                          </div>
+                          </button>
                         ))}
                       </div>
                     </div>
@@ -515,8 +520,8 @@ export const HomeCareScheduleCenterPage: React.FC<HomeCareScheduleCenterPageProp
                             </button>
                           </td>
                           <td className="py-3 px-3 text-right">
-                            <button type="button" className="text-slate-500 hover:text-rose-600">
-                              <MoreVertical className="w-4 h-4 inline" />
+                            <button type="button" title="View or edit task details" onClick={() => openScheduleModal(toCalendarDate(v.date || v.scheduledDate), v)} className="text-slate-500 hover:text-rose-600">
+                              <Pencil className="w-4 h-4 inline" />
                             </button>
                           </td>
                         </tr>
@@ -559,8 +564,9 @@ export const HomeCareScheduleCenterPage: React.FC<HomeCareScheduleCenterPageProp
       </section>
       <ScheduleNewVisitModal
         isOpen={scheduleModalOpen}
-        onClose={() => setScheduleModalOpen(false)}
+        onClose={() => { setScheduleModalOpen(false); setEditingVisit(null); }}
         defaultDate={scheduleModalDate}
+        editingVisit={editingVisit}
         defaultPatientId={selectorMode === 'Client' ? String(selectedPerson?.id || '') : undefined}
         defaultPatientName={selectorMode === 'Client' && selectedPerson ? `${selectedPerson.firstName || ''} ${selectedPerson.lastName || ''}`.trim() : ''}
         defaultClinicianId={selectorMode === 'Employee' ? String(selectedPerson?.id || '') : undefined}

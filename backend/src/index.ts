@@ -2238,6 +2238,7 @@ app.get('/api/orders', async (req: Request, res: Response) => {
         o.summary_title as "summaryTitle",
         o.order_type as "orderType",
         COALESCE(o.order_content, '') as "orderContent",
+        COALESCE(o.attachments, '[]'::jsonb) as attachments,
         o.order_read_back_and_verified as "orderReadBackAndVerified",
         o.clinician_signature as "clinicianSignature",
         TO_CHAR(o.signature_date, 'YYYY-MM-DD') as "signatureDate",
@@ -2428,14 +2429,16 @@ app.put('/api/orders/:id', async (req: Request, res: Response) => {
       order_is_for_next_episode=COALESCE($8, order_is_for_next_episode), summary_title=COALESCE($9, summary_title),
       order_type=COALESCE($10, order_type), order_content=COALESCE($11, order_content),
       order_read_back_and_verified=COALESCE($12, order_read_back_and_verified), clinician_signature=COALESCE($13, clinician_signature),
-      signature_date=COALESCE($14::date, signature_date), signature_time=COALESCE($15, signature_time), status=COALESCE($16, status)
-      WHERE id::text=$17 AND organization_id=$18 RETURNING id`, [
+      signature_date=COALESCE($14::date, signature_date), signature_time=COALESCE($15, signature_time), status=COALESCE($16, status),
+      attachments=COALESCE($17::jsonb, attachments)
+      WHERE id::text=$18 AND organization_id=$19 RETURNING id`, [
       b.episodeAssociated || null, b.attendingPhysician || null, b.sendTo || null, b.copyTo || null,
       b.date || null, b.time || null, b.effectiveDate || null,
       typeof b.orderIsForNextEpisode === 'boolean' ? b.orderIsForNextEpisode : null,
       b.summaryTitle || null, b.orderType || null, b.orderContent ?? null,
       typeof b.orderReadBackAndVerified === 'boolean' ? b.orderReadBackAndVerified : null,
       b.clinicianSignature || null, b.signatureDate || null, b.signatureTime || null, b.status || null,
+      Array.isArray(b.attachments) ? JSON.stringify(b.attachments) : null,
       req.params.id, req.auth!.organizationId,
     ]);
     if (!result.rows[0]) return res.status(404).json({ error: 'Order not found.' });
@@ -3243,6 +3246,7 @@ app.get('/api/orders', async (req: Request, res: Response) => {
         o.summary_title as "summaryTitle",
         o.order_type as "orderType",
         COALESCE(o.order_content, '') as "orderContent",
+        COALESCE(o.attachments, '[]'::jsonb) as attachments,
         o.order_read_back_and_verified as "orderReadBackAndVerified",
         o.clinician_signature as "clinicianSignature",
         TO_CHAR(o.signature_date, 'YYYY-MM-DD') as "signatureDate",
@@ -5477,8 +5481,10 @@ app.put('/api/schedule/visits/:id', async (req: Request, res: Response) => {
         status = COALESCE($9, status),
         evv_status = COALESCE($10, evv_status),
         address = COALESCE($11, address),
-        clinical_notes = COALESCE($12, clinical_notes)
-      WHERE id = $1 AND organization_id = $13
+        clinical_notes = COALESCE($12, clinical_notes),
+        patient_id = COALESCE((SELECT p.id FROM patients p WHERE (p.id::text = $13 OR p.mrn = $13) AND p.organization_id = $15 LIMIT 1), patient_id),
+        day_of_week = COALESCE($14, day_of_week)
+      WHERE id = $1 AND organization_id = $15
       RETURNING *;
     `, [
       id,
@@ -5493,6 +5499,8 @@ app.put('/api/schedule/visits/:id', async (req: Request, res: Response) => {
       data.evvStatus,
       data.address,
       data.notes,
+      data.patientId || null,
+      Number.isInteger(data.dayOfWeek) ? data.dayOfWeek : null,
       req.auth!.organizationId
     ]);
 
@@ -8812,6 +8820,7 @@ async function initCoreTables() {
     ALTER TABLE orders ADD COLUMN IF NOT EXISTS print_status VARCHAR(30) NOT NULL DEFAULT 'Queued';
     ALTER TABLE orders ADD COLUMN IF NOT EXISTS physician_signature_received BOOLEAN NOT NULL DEFAULT false;
     ALTER TABLE orders ADD COLUMN IF NOT EXISTS physician_signature_received_at TIMESTAMPTZ;
+    ALTER TABLE orders ADD COLUMN IF NOT EXISTS attachments JSONB NOT NULL DEFAULT '[]'::jsonb;
   `);
 
   await runStep('Ensure agency branch directory', `
