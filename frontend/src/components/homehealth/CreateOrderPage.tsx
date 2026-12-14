@@ -59,16 +59,21 @@ interface SupplyRow {
 }
 
 export const CreateOrderPage: React.FC<CreateOrderPageProps> = ({ onBack, onOrderCreated, onNewPhysician }) => {
-  const { patients, clinicians, homeHealthEpisodes, addHomeHealthOrder, organization } = useHealthcare();
+  const { patients, clinicians, homeHealthEpisodes, addHomeHealthOrder, organization, refreshDashboardData } = useHealthcare();
   const { isVisible, isRequired } = useAgencyCreationFields('order', ['patient','summaryTitle']);
   const [agencyPhysicians, setAgencyPhysicians] = useState<Array<{ id: string; fullName: string; npi?: string }>>([]);
+  useEffect(() => { void refreshDashboardData(); }, [refreshDashboardData]);
   useEffect(() => { let active = true; api.getPhysicians().then((rows: any[]) => { if (active) setAgencyPhysicians(rows.map(row => ({ id: String(row.id), fullName: row.fullName || `${row.firstName} ${row.lastName}${row.credentials ? `, ${row.credentials}` : ''}`, npi: row.npi }))); }).catch(error => console.error('Failed to load agency physicians for order creation:', error)); return () => { active = false; }; }, []);
 
   // Active home health patients
   const homeHealthPatients = useMemo(() => {
-    return patients.filter(
-      (p) => p.serviceLine === 'home_health' && (p.status === 'active' || p.status === 'pending_admission')
-    );
+    return patients.filter((patient) => {
+      const serviceLine = String(patient.serviceLine || '').toLowerCase().replace(/[^a-z]/g, '');
+      const status = String(patient.status || '').toLowerCase().replace(/[^a-z]/g, '');
+      const isHomeHealth = serviceLine === 'homehealth' || serviceLine === 'homehealthcare';
+      const isOrderEligible = status === 'active' || status === 'pendingadmission' || status === 'pending';
+      return isHomeHealth && isOrderEligible;
+    });
   }, [patients]);
 
   // Dynamic physician directory

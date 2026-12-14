@@ -53,6 +53,15 @@ export const InquiriesTableView: React.FC = () => {
     setIsModalOpen(true);
   };
 
+  const handleConvertToReferral = async (inquiry: Inquiry) => {
+    try {
+      await convertInquiryToReferral(inquiry.id);
+      showToast(`Inquiry for ${inquiry.clientFirstName} converted to referral.`);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Could not convert inquiry to referral.');
+    }
+  };
+
   // Capitalize Service Line helper (e.g. "home_health" -> "Home Health")
   const formatServiceLine = (line: string) => {
     if (line === 'home_health') return 'Home Health';
@@ -389,8 +398,7 @@ export const InquiriesTableView: React.FC = () => {
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                convertInquiryToReferral(item.id);
-                                showToast(`Inquiry for ${item.clientFirstName} converted to referral!`);
+                                void handleConvertToReferral(item);
                               }}
                               className="p-1.5 rounded-xl text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition-colors cursor-pointer"
                               title="Convert to Referral"

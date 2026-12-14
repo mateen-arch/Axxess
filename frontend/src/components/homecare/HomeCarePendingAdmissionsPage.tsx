@@ -12,7 +12,7 @@ import {
 import { useHealthcare } from '../../context/HealthcareContext';
 
 interface HomeCarePendingAdmissionsPageProps {
-  onNavigate?: (tabId: string) => void;
+  onNavigate?: (tabId: string, recordId?: string) => void;
 }
 
 export const HomeCarePendingAdmissionsPage: React.FC<
@@ -32,9 +32,7 @@ export const HomeCarePendingAdmissionsPage: React.FC<
 
   const filtered = useMemo(() => {
     const q = searchText.trim().toLowerCase();
-    const { page, setPage, pageSize, setPageSize, totalItems, totalPages, paginatedItems: paginatedPending } = usePagination(filtered, 10);
-
-  return (patients || []).filter((p: any) => {
+    return (patients || []).filter((p: any) => {
       if (!['pending', 'pending admission', 'pending_admission'].includes(String(p.status || '').toLowerCase())) return false;
       if (branch !== 'All Branches' && (p.branch || 'Standard Home Care') !== branch) {
         return false;
@@ -225,7 +223,7 @@ export const HomeCarePendingAdmissionsPage: React.FC<
                     <td className="py-3 px-4">{p.requestedSocDate || p.startOfCare || '—'}</td>
                     <td className="py-3 px-4">{p.zipCode || p.address?.zipCode || '—'}</td>
                     <td className="py-3 px-4 text-right space-x-3">
-                      <button type="button" onClick={() => onNavigate && onNavigate('client-center')} className="text-slate-600 hover:underline font-medium">Edit</button>
+                      <button type="button" onClick={() => onNavigate && onNavigate('edit-client', String(p.id || p.mrn))} className="text-slate-600 hover:underline font-medium">Edit</button>
                       <button type="button" onClick={() => showToast('Client admitted.')} className="text-emerald-600 hover:underline font-semibold">Admit</button>
                       <button type="button" onClick={() => showToast('Marked as Non-Admit.')} className="text-rose-600 hover:underline font-semibold">Non-Admit</button>
                     </td>

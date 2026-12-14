@@ -16,6 +16,7 @@ import {
 import { TablePagination, usePagination } from './TablePagination';
 import { useHealthcare } from '../../context/HealthcareContext';
 import { api } from '../../services/api';
+import { HomeCareEditRecordModal } from './HomeCareEditRecordModal';
 
 interface HomeCareReferralListPageProps {
   onNavigate?: (tabId: string) => void;
@@ -35,7 +36,8 @@ type SortKey =
 export const HomeCareReferralListPage: React.FC<HomeCareReferralListPageProps> = ({
   onNavigate,
 }) => {
-  const { referrals } = useHealthcare();
+  const { referrals, updateReferral } = useHealthcare();
+  const [editingReferral, setEditingReferral] = useState<any | null>(null);
   const [branch, setBranch] = useState('All Branches');
   const [clientType, setClientType] = useState('All');
   const [selectedTag, setSelectedTag] = useState('');
@@ -337,7 +339,7 @@ export const HomeCareReferralListPage: React.FC<HomeCareReferralListPageProps> =
                         <button type="button" title="Attachment" className="text-slate-500 hover:text-slate-900">
                           <Paperclip className="w-3.5 h-3.5" />
                         </button>
-                        <button type="button" title="Edit" className="text-slate-500 hover:text-rose-600">
+                        <button type="button" onClick={() => setEditingReferral(r)} title="Edit" className="text-slate-500 hover:text-rose-600">
                           <Pencil className="w-3.5 h-3.5" />
                         </button>
                         <button type="button" onClick={() => window.print()} title="Print" className="text-slate-500 hover:text-slate-900">
@@ -361,6 +363,13 @@ export const HomeCareReferralListPage: React.FC<HomeCareReferralListPageProps> =
           Total Count: {filtered.length}
         </div>
       </div>
+      {editingReferral && <HomeCareEditRecordModal title="Edit Referral" record={editingReferral} onClose={() => setEditingReferral(null)} fields={[
+        { key: 'firstName', label: 'First name' }, { key: 'lastName', label: 'Last name' },
+        { key: 'patientPhone', label: 'Phone' }, { key: 'dob', label: 'Date of birth', type: 'date' },
+        { key: 'sex', label: 'Sex' }, { key: 'branch', label: 'Branch' }, { key: 'lineOfService', label: 'Service line' },
+        { key: 'referralType', label: 'Referral source' }, { key: 'requestedSoc', label: 'Requested start of care', type: 'date' },
+        { key: 'tags', label: 'Services / tags' }, { key: 'status', label: 'Status' }, { key: 'notes', label: 'Notes', type: 'textarea' },
+      ]} onSave={async (updated) => { await updateReferral(String(editingReferral.id), updated); }} />}
     </div>
   );
 };

@@ -13,7 +13,7 @@ import { initSuperAdminDatabase } from './seedSuperAdmin';
 import { adminRouter } from './adminRoutes';
 import { hashPassword, verifyPassword, signToken, verifyToken } from './authUtils';
 import { requireAgencyAdmin, requireAgencyUser, requireModuleAccess } from './authMiddleware';
-import { createInvitationRecord, hashInvitationToken, sendInvitationEmail } from './invitationService';
+import { createInvitationRecord, hashInvitationToken, sendInvitationEmail, sendCareMessageEmail } from './invitationService';
 
 dotenv.config();
 
@@ -1640,6 +1640,8 @@ app.post('/api/messages', async (req: Request, res: Response) => {
       body,
       recipients,
       toRecipients,
+      recipientEmails = [],
+      plainText = '',
       priority = 'routine',
       serviceLine = 'home_health',
       patientId = null,
@@ -1662,7 +1664,29 @@ app.post('/api/messages', async (req: Request, res: Response) => {
       if (patientCheck.rows.length === 0) return res.status(404).json({ error: 'Patient not found' });
     }
 
-    const recipientList = recipients || toRecipients || ['Alexandria Nelson, RN'];
+    const normalizedEmailRecipients = Array.isArray(recipientEmails)
+      ? recipientEmails.map((value: unknown) => String(value).trim().toLowerCase())
+      : [];
+    const emailRecipients = [...new Set(normalizedEmailRecipients)];
+    if (normalizedEmailRecipients.some((value: string) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))) {
+      return res.status(400).json({ error: 'One or more recipient email addresses are invalid.' });
+    }
+    const recipientList = emailRecipients.length ? emailRecipients : recipients || toRecipients || [];
+    if (!recipientList.length) return res.status(400).json({ error: 'At least one message recipient is required.' });
+
+    // Messages composed from the care team composer are delivered to the supplied
+    // email addresses. Internal inbox copies remain available for non-email messages.
+    let emailDelivery: { providerMessageId: string | null } | null = null;
+    if (emailRecipients.length) {
+      const safeText = String(plainText || body || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+      emailDelivery = await sendCareMessageEmail({
+        to: emailRecipients,
+        subject: String(subject || '').trim(),
+        html: String(body || ''),
+        text: safeText,
+        attachments: finalAttachments,
+      });
+    }
 
     const senderRes = await pool.query('SELECT full_name, role, email FROM users WHERE id = $1 LIMIT 1', [req.auth!.id]);
     const senderRow = senderRes.rows[0];
@@ -1700,7 +1724,7 @@ app.post('/api/messages', async (req: Request, res: Response) => {
     ]);
 
     // Also deliver an inbox copy for agency recipients when sending a new message
-    if (folder === 'sent') {
+    if (folder === 'sent' && !emailRecipients.length) {
       try {
         await pool.query(`
           INSERT INTO messages (
@@ -1727,6 +1751,7 @@ app.post('/api/messages', async (req: Request, res: Response) => {
     res.json({
       success: true,
       message: 'Message sent successfully',
+      emailDelivery,
       data: {
         id: m.id,
         senderName: resolvedSenderName,
@@ -2169,6 +2194,29 @@ app.post('/api/communication-notes', async (req: Request, res: Response) => {
   }
 });
 
+app.put('/api/communication-notes/:id', async (req: Request, res: Response) => {
+  try {
+    const b = req.body || {};
+    const result = await pool.query(`UPDATE communication_notes SET
+      episode_associated=COALESCE($1, episode_associated), physician=COALESCE($2, physician),
+      note_date=COALESCE($3::date, note_date), communication_text=COALESCE($4, communication_text),
+      send_as_message=COALESCE($5, send_as_message), staff_signature=COALESCE($6, staff_signature),
+      signature_date=COALESCE($7::date, signature_date), signature_time=COALESCE($8, signature_time),
+      status=COALESCE($9, status), subject=COALESCE($10, subject), details=COALESCE($11::jsonb, details)
+      WHERE id::text=$12 AND organization_id=$13 RETURNING *`, [
+      b.episodeAssociated || null, b.physician || null, b.noteDate || null, b.communicationText ?? null,
+      typeof b.sendAsMessage === 'boolean' ? b.sendAsMessage : null, b.staffSignature || null,
+      b.signatureDate || null, b.signatureTime || null, b.status || null, b.subject ?? null,
+      b.details ? JSON.stringify(b.details) : null, req.params.id, req.auth!.organizationId,
+    ]);
+    if (!result.rows[0]) return res.status(404).json({ error: 'Communication note not found.' });
+    return res.json({ id: result.rows[0].id, patientId: result.rows[0].patient_id, patientName: result.rows[0].patient_name, mrn: result.rows[0].mrn, episodeAssociated: result.rows[0].episode_associated, physician: result.rows[0].physician, noteDate: result.rows[0].note_date, communicationText: result.rows[0].communication_text, sendAsMessage: result.rows[0].send_as_message, staffSignature: result.rows[0].staff_signature, signatureDate: result.rows[0].signature_date, signatureTime: result.rows[0].signature_time, status: result.rows[0].status, subject: result.rows[0].subject, details: result.rows[0].details || {} });
+  } catch (error) {
+    console.error('Failed to update communication note:', error);
+    return res.status(500).json({ error: 'Failed to update communication note.' });
+  }
+});
+
 // GET /api/orders - Fetch all physician orders
 app.get('/api/orders', async (req: Request, res: Response) => {
   try {
@@ -2367,6 +2415,34 @@ app.post('/api/orders', async (req: Request, res: Response) => {
   } catch (err: any) {
     console.error('Error creating order:', err);
     res.status(500).json({ error: 'Failed to create order' });
+  }
+});
+
+app.put('/api/orders/:id', async (req: Request, res: Response) => {
+  try {
+    const b = req.body || {};
+    const result = await pool.query(`UPDATE orders SET
+      episode_associated=COALESCE($1, episode_associated), attending_physician=COALESCE($2, attending_physician),
+      send_to=COALESCE($3, send_to), copy_to=COALESCE($4, copy_to), order_date=COALESCE($5::date, order_date),
+      order_time=COALESCE($6, order_time), effective_date=COALESCE($7::date, effective_date),
+      order_is_for_next_episode=COALESCE($8, order_is_for_next_episode), summary_title=COALESCE($9, summary_title),
+      order_type=COALESCE($10, order_type), order_content=COALESCE($11, order_content),
+      order_read_back_and_verified=COALESCE($12, order_read_back_and_verified), clinician_signature=COALESCE($13, clinician_signature),
+      signature_date=COALESCE($14::date, signature_date), signature_time=COALESCE($15, signature_time), status=COALESCE($16, status)
+      WHERE id::text=$17 AND organization_id=$18 RETURNING id`, [
+      b.episodeAssociated || null, b.attendingPhysician || null, b.sendTo || null, b.copyTo || null,
+      b.date || null, b.time || null, b.effectiveDate || null,
+      typeof b.orderIsForNextEpisode === 'boolean' ? b.orderIsForNextEpisode : null,
+      b.summaryTitle || null, b.orderType || null, b.orderContent ?? null,
+      typeof b.orderReadBackAndVerified === 'boolean' ? b.orderReadBackAndVerified : null,
+      b.clinicianSignature || null, b.signatureDate || null, b.signatureTime || null, b.status || null,
+      req.params.id, req.auth!.organizationId,
+    ]);
+    if (!result.rows[0]) return res.status(404).json({ error: 'Order not found.' });
+    return res.json({ success: true, id: result.rows[0].id });
+  } catch (error) {
+    console.error('Failed to update order:', error);
+    return res.status(500).json({ error: 'Failed to update order.' });
   }
 });
 
@@ -2699,7 +2775,7 @@ app.put('/api/physicians/:id', async (req: Request, res: Response) => {
   const b = req.body || {};
   if (!String(b.firstName || '').trim() || !String(b.lastName || '').trim() || !/^\d{10}$/.test(String(b.npi || '')) || !String(b.addressLine1 || '').trim() || !String(b.city || '').trim() || !String(b.zip || '').trim() || !String(b.phone || '').trim()) return res.status(400).json({ error: 'First name, last name, valid NPI, address, city, zip, and phone are required.' });
   try {
-    const result = await pool.query(`UPDATE physicians SET first_name=$1, last_name=$2, credentials=$3, npi=$4, taxonomy_code=$5, medicaid_provider_id=$6, pecos_status=$7, address_line1=$8, address_line2=$9, city=$10, state=$11, zip=$12, phone=$13, fax=$14, email=$15, order_delivery_method=$16, comments=$17, status=COALESCE($18,status) WHERE id::text=$19 AND organization_id=$20 RETURNING id, first_name as "firstName", last_name as "lastName", credentials, npi, taxonomy_code as "taxonomyCode", medicaid_provider_id as "medicaidProviderId", pecos_status as "pecosStatus", address_line1 as "addressLine1", address_line2 as "addressLine2", city, state, zip, phone, fax, email, order_delivery_method as "orderDeliveryMethod", comments, status, created_at as "createdAt"`, [String(b.firstName).trim(), String(b.lastName).trim(), b.credentials || 'MD', String(b.npi), b.taxonomyCode || '', b.medicaidProviderId || '', b.pecosStatus || 'Not Checked', String(b.addressLine1).trim(), b.addressLine2 || '', String(b.city).trim(), String(b.state || ''), String(b.zip).trim(), String(b.phone).trim(), b.fax || '', b.email || '', b.orderDeliveryMethod || 'Fax Transmission', b.comments || '', b.status || null, req.params.id, req.auth!.organizationId]);
+    const result = await pool.query(`UPDATE physicians SET first_name=$1, last_name=$2, credentials=$3, npi=$4, taxonomy_code=$5, medicaid_provider_id=$6, pecos_status=$7, address_line1=$8, address_line2=$9, city=$10, state=$11, zip=$12, phone=$13, fax=$14, email=$15, order_delivery_method=$16, comments=$17, status=COALESCE($18,status), middle_initial=COALESCE($19,middle_initial), zip4=COALESCE($20,zip4), profile_details=COALESCE($21::jsonb,profile_details) WHERE id::text=$22 AND organization_id=$23 RETURNING id, first_name as "firstName", last_name as "lastName", credentials, npi, taxonomy_code as "taxonomyCode", medicaid_provider_id as "medicaidProviderId", pecos_status as "pecosStatus", address_line1 as "addressLine1", address_line2 as "addressLine2", city, state, zip, middle_initial as "middleInitial", zip4, phone, fax, email, order_delivery_method as "orderDeliveryMethod", comments, status, profile_details as "profileDetails", created_at as "createdAt"`, [String(b.firstName).trim(), String(b.lastName).trim(), b.credentials || 'MD', String(b.npi), b.taxonomyCode || '', b.medicaidProviderId || '', b.pecosStatus || 'Not Checked', String(b.addressLine1).trim(), b.addressLine2 || '', String(b.city).trim(), String(b.state || ''), String(b.zip).trim(), String(b.phone).trim(), b.fax || '', b.email || '', b.orderDeliveryMethod || 'Fax Transmission', b.comments || '', b.status || null, b.middleInitial || null, b.zip4 || null, b.profileDetails ? JSON.stringify(b.profileDetails) : null, req.params.id, req.auth!.organizationId]);
     if (!result.rows[0]) return res.status(404).json({ error: 'Physician not found in this agency.' });
     return res.json(result.rows[0]);
   } catch (err) { console.error('Error updating physician:', err); return res.status(500).json({ error: 'Failed to update physician.' }); }
@@ -2988,6 +3064,18 @@ app.post('/api/infection-logs', async (req: Request, res: Response) => {
   }
 });
 
+app.put('/api/infection-logs/:id', async (req: Request, res: Response) => {
+  try {
+    const b = req.body || {};
+    const result = await pool.query(`UPDATE infection_logs SET date_of_infection=COALESCE($1::date,date_of_infection), episode_period=COALESCE($2,episode_period), infection_site=COALESCE($3,infection_site), infection_type=COALESCE($4,infection_type), pathogen=COALESCE($5,pathogen), treatment=COALESCE($6,treatment), precautions=COALESCE($7,precautions), physician_notified=COALESCE($8,physician_notified), physician_name=COALESCE($9,physician_name), resolved=COALESCE($10,resolved), resolution_date=COALESCE($11::date,resolution_date), surveillance_notes=COALESCE($12,surveillance_notes), created_by=COALESCE($13,created_by), details=COALESCE($14::jsonb,details) WHERE id::text=$15 AND organization_id=$16 RETURNING id`, [b.dateOfInfection || null, b.episodePeriod || null, b.infectionSite || null, b.infectionType || null, b.pathogen ?? null, b.treatment ?? null, b.precautions ?? null, typeof b.physicianNotified === 'boolean' ? b.physicianNotified : null, b.physicianName ?? null, typeof b.resolved === 'boolean' ? b.resolved : null, b.resolutionDate || null, b.surveillanceNotes ?? null, b.createdBy || null, b.details ? JSON.stringify(b.details) : null, req.params.id, req.auth!.organizationId]);
+    if (!result.rows[0]) return res.status(404).json({ error: 'Infection log not found.' });
+    return res.json({ success: true, id: result.rows[0].id });
+  } catch (error) {
+    console.error('Failed to update infection log:', error);
+    return res.status(500).json({ error: 'Failed to update infection log.' });
+  }
+});
+
 // --- Incident Logs ---
 app.get('/api/incident-logs', async (req: Request, res: Response) => {
   try {
@@ -3103,6 +3191,34 @@ app.post('/api/incident-logs', async (req: Request, res: Response) => {
   } catch (err: any) {
     console.error('Error creating incident log:', err);
     res.status(500).json({ error: 'Failed to create incident log' });
+  }
+});
+
+app.put('/api/incident-logs/:id', async (req: Request, res: Response) => {
+  try {
+    const b = req.body || {};
+    const result = await pool.query(`UPDATE incident_logs SET
+      incident_date=COALESCE($1::date, incident_date), incident_time=COALESCE($2, incident_time),
+      incident_type=COALESCE($3, incident_type), location=COALESCE($4, location),
+      injury_sustained=COALESCE($5, injury_sustained), injury_description=COALESCE($6, injury_description),
+      narrative=COALESCE($7, narrative), action_taken=COALESCE($8, action_taken),
+      physician_notified=COALESCE($9, physician_notified), supervisor_notified=COALESCE($10, supervisor_notified),
+      reporter_name=COALESCE($11, reporter_name), reporter_role=COALESCE($12, reporter_role),
+      status=COALESCE($13, status), details=COALESCE($14::jsonb, details)
+      WHERE id::text=$15 AND organization_id=$16 RETURNING *`, [
+      b.incidentDate || null, b.incidentTime || null, b.incidentType || null, b.location || null,
+      typeof b.injurySustained === 'boolean' ? b.injurySustained : null, b.injuryDescription ?? null,
+      b.narrative ?? null, b.actionTaken ?? null,
+      typeof b.physicianNotified === 'boolean' ? b.physicianNotified : null,
+      typeof b.supervisorNotified === 'boolean' ? b.supervisorNotified : null,
+      b.reporterName || null, b.reporterRole || null, b.status || null,
+      b.details ? JSON.stringify(b.details) : null, req.params.id, req.auth!.organizationId,
+    ]);
+    if (!result.rows[0]) return res.status(404).json({ error: 'Incident log not found.' });
+    return res.json(result.rows[0]);
+  } catch (error) {
+    console.error('Failed to update incident log:', error);
+    return res.status(500).json({ error: 'Failed to update incident log.' });
   }
 });
 
@@ -4435,6 +4551,8 @@ app.get('/api/intake/inquiries', async (req: Request, res: Response) => {
         COALESCE(contact_phone, phone, '(214) 555-0100') as "contactPhone",
         COALESCE(contact_phone_type, 'Mobile') as "contactPhoneType",
         COALESCE(contact_relationship, 'Family') as "contactRelationship",
+        COALESCE(TO_CHAR(dob, 'YYYY-MM-DD'), '') as dob,
+        COALESCE(gender, '') as gender,
         COALESCE(branch, 'Standards Home Care') as branch,
         'Standards Home Care' as organization,
         COALESCE(service_requested, referral_source, 'Skilled Nursing Assessment') as "serviceRequested",
@@ -4484,6 +4602,7 @@ app.get('/api/intake/referrals', async (req: Request, res: Response) => {
         COALESCE(liaison, 'Not Available') as liaison,
         COALESCE(tags, 'Direct Intake') as tags,
         COALESCE(status, 'pending') as status,
+        COALESCE(assigned_team_member, 'Unassigned') as "assignedTeamMember",
         COALESCE(notes, clinical_summary, '') as notes,
         COALESCE(details, '{}'::jsonb) as details
       FROM intake_referrals
@@ -4516,10 +4635,10 @@ app.post('/api/intake/inquiries', async (req: Request, res: Response) => {
         phone, phone_type, contact_first_name, contact_last_name, contact_phone,
         contact_phone_type, contact_relationship, branch, service_requested,
         service_line, referral_source, assigned_team_member, follow_up_date,
-        clinical_summary, stage, status, urgency, received_at, details
+        clinical_summary, stage, status, urgency, received_at, details, dob, gender
       ) VALUES (
         $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
-        COALESCE($17::date, CURRENT_DATE + INTERVAL '2 days'), $18, 'inquiry', $19, $20, CURRENT_TIMESTAMP, $21::jsonb
+        COALESCE($17::date, CURRENT_DATE + INTERVAL '2 days'), $18, 'inquiry', $19, $20, CURRENT_TIMESTAMP, $21::jsonb, $22::date, $23
       ) RETURNING *;
     `, [
       orgId,
@@ -4537,11 +4656,11 @@ app.post('/api/intake/inquiries', async (req: Request, res: Response) => {
       data.serviceRequested || 'General Clinical Assessment',
       sLine,
       data.referralSource || data.serviceRequested || 'Direct Intake',
-      data.assignedTeamMember || 'Sarah Jenkins, RN',
+      data.assignedTeamMember || 'Unassigned',
       data.followUpDate || null,
       data.comments || data.notes || '',
       data.status || 'new',
-      data.urgency || 'routine', JSON.stringify(data.details || data)
+      data.urgency || 'routine', JSON.stringify(data.details || data), data.dob || null, data.gender || null
     ]);
 
     const row = insertRes.rows[0];
@@ -4557,6 +4676,8 @@ app.post('/api/intake/inquiries', async (req: Request, res: Response) => {
       contactPhone: row.contact_phone,
       contactPhoneType: row.contact_phone_type,
       contactRelationship: row.contact_relationship,
+      dob: row.dob ? new Date(row.dob).toISOString().slice(0, 10) : '',
+      gender: row.gender || '',
       branch: row.branch,
       organization: 'Standards Home Care',
       serviceRequested: row.service_requested,
@@ -4602,7 +4723,9 @@ app.put('/api/intake/inquiries/:id', async (req: Request, res: Response) => {
         follow_up_date = COALESCE($14::date, follow_up_date),
         clinical_summary = COALESCE($15, clinical_summary),
         status = COALESCE($16, status),
-        urgency = COALESCE($17, urgency)
+        urgency = COALESCE($17, urgency),
+        dob = COALESCE($18::date, dob),
+        gender = COALESCE($19, gender)
       WHERE id = $1
       RETURNING *;
     `, [
@@ -4622,7 +4745,9 @@ app.put('/api/intake/inquiries/:id', async (req: Request, res: Response) => {
       data.followUpDate || null,
       data.comments || data.notes,
       data.status,
-      data.urgency
+      data.urgency,
+      data.dob || null,
+      data.gender || null
     ]);
 
     if (updateRes.rows.length === 0) {
@@ -4642,6 +4767,8 @@ app.put('/api/intake/inquiries/:id', async (req: Request, res: Response) => {
       contactPhone: row.contact_phone,
       contactPhoneType: row.contact_phone_type,
       contactRelationship: row.contact_relationship,
+      dob: row.dob ? new Date(row.dob).toISOString().slice(0, 10) : '',
+      gender: row.gender || '',
       branch: row.branch,
       organization: 'Standards Home Care',
       serviceRequested: row.service_requested,
@@ -4660,36 +4787,47 @@ app.put('/api/intake/inquiries/:id', async (req: Request, res: Response) => {
 
 // POST /api/intake/inquiries/:id/convert - Convert Inquiry into Referral
 app.post('/api/intake/inquiries/:id/convert', async (req: Request, res: Response) => {
+  const client = await pool.connect();
+  let transactionOpen = false;
   try {
     const { id } = req.params;
-
-    // 1. Fetch current inquiry
-    const inqRes = await pool.query('SELECT * FROM intake_referrals WHERE id = $1', [id]);
-    if (inqRes.rows.length === 0) {
+    await client.query('BEGIN');
+    transactionOpen = true;
+    const inqRes = await client.query(
+      `SELECT * FROM intake_referrals WHERE id = $1 AND organization_id = $2 AND stage = 'inquiry' FOR UPDATE`,
+      [id, req.auth!.organizationId]
+    );
+    if (!inqRes.rows.length) {
+      await client.query('ROLLBACK');
+      transactionOpen = false;
       return res.status(404).json({ error: 'Inquiry not found' });
     }
     const inq = inqRes.rows[0];
-
-    // 2. Mark inquiry as converted
-    await pool.query("UPDATE intake_referrals SET status = 'converted' WHERE id = $1", [id]);
-
-    // 3. Create a corresponding referral row in stage 'referral'
+    if (inq.status === 'converted') {
+      await client.query('ROLLBACK');
+      transactionOpen = false;
+      return res.status(409).json({ error: 'This inquiry has already been converted.' });
+    }
     const formattedPatientName = inq.client_first_name && inq.client_last_name
       ? `${inq.client_last_name}, ${inq.client_first_name}`
       : (inq.patient_name || `${inq.client_first_name || ''} ${inq.client_last_name || ''}`.trim());
 
-    const newRefRes = await pool.query(`
+    const newRefRes = await client.query(`
       INSERT INTO intake_referrals (
         organization_id, patient_name, client_first_name, client_last_name,
-        phone, branch, service_line, referral_source, stage, status, urgency,
-        requested_soc, dob, gender, mrn, created_by, notes, received_at,
-        tags, service_requested
+        phone, phone_type, contact_first_name, contact_last_name, contact_phone,
+        contact_phone_type, contact_relationship, branch, service_line, referral_source,
+        assigned_team_member, follow_up_date, service_requested, clinical_summary,
+        stage, status, urgency, requested_soc, dob, gender, mrn, created_by, notes,
+        received_at, tags, details
       ) VALUES (
-        $1, $2, $3, $4, $5, $6, $7, $8, 'referral', 'pending', $9,
-        CURRENT_DATE + INTERVAL '2 days', COALESCE($10::date, '1952-04-15'::date),
-        'Female', 'MRN-' || FLOOR(RANDOM() * 90000 + 10000)::text, 'Central Intake Transition',
-        'Converted from Inquiry (' || $11 || '). Ready for Start of Care intake review.',
-        CURRENT_TIMESTAMP, $12, $13
+        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
+        $17, 'referral', 'pending', $18, COALESCE($19::date, CURRENT_DATE + INTERVAL '2 days'),
+        COALESCE($20::date, '1952-04-15'::date), COALESCE($21, 'Female'),
+        'MRN-' || FLOOR(RANDOM() * 90000 + 10000)::text, 'Central Intake Transition',
+        'Converted from Inquiry (' || $22 || '). ' || COALESCE($23, 'Ready for Start of Care intake review.'),
+        CURRENT_TIMESTAMP, COALESCE($24, $13, 'Skilled Nursing'),
+        COALESCE($25, '{}'::jsonb) || jsonb_build_object('convertedFromInquiryId', $22::text)
       ) RETURNING *;
     `, [
       inq.organization_id,
@@ -4697,15 +4835,31 @@ app.post('/api/intake/inquiries/:id/convert', async (req: Request, res: Response
       inq.client_first_name,
       inq.client_last_name,
       inq.phone,
+      inq.phone_type,
+      inq.contact_first_name,
+      inq.contact_last_name,
+      inq.contact_phone,
+      inq.contact_phone_type,
+      inq.contact_relationship,
       inq.branch || 'Standards Home Care',
       inq.service_line,
       inq.referral_source || inq.service_requested || 'Inquiry Conversion',
+      inq.assigned_team_member || 'Unassigned',
+      inq.follow_up_date,
+      inq.service_requested || 'Skilled Nursing',
       inq.urgency || 'routine',
+      inq.follow_up_date,
       inq.dob || null,
+      inq.gender || 'Female',
       inq.id,
+      inq.clinical_summary || '',
       inq.tags || inq.service_requested || 'Skilled Nursing',
-      inq.service_requested || inq.tags || 'Skilled Nursing'
+      JSON.stringify(inq.details || {})
     ]);
+
+    await client.query("UPDATE intake_referrals SET status = 'converted' WHERE id = $1 AND organization_id = $2", [id, req.auth!.organizationId]);
+    await client.query('COMMIT');
+    transactionOpen = false;
 
     const refRow = newRefRes.rows[0];
     res.json({
@@ -4716,6 +4870,8 @@ app.post('/api/intake/inquiries/:id/convert', async (req: Request, res: Response
         referralDate: new Date(refRow.received_at).toLocaleDateString('en-US'),
         requestedSoc: refRow.requested_soc ? new Date(refRow.requested_soc).toISOString().slice(0, 10) : '',
         patientName: refRow.patient_name,
+        firstName: refRow.client_first_name,
+        lastName: refRow.client_last_name,
         patientPhone: refRow.phone,
         patientMrn: refRow.mrn,
         branch: refRow.branch,
@@ -4726,14 +4882,18 @@ app.post('/api/intake/inquiries/:id/convert', async (req: Request, res: Response
         sex: refRow.gender || 'Female',
         createdBy: refRow.created_by,
         liaison: refRow.liaison || 'Direct Intake',
-        tags: 'Inquiry Conversion, Priority Lead',
+        tags: refRow.tags,
+        assignedTeamMember: refRow.assigned_team_member || 'Unassigned',
         status: refRow.status,
         notes: refRow.notes
       }
     });
   } catch (err: any) {
+    if (transactionOpen) await client.query('ROLLBACK').catch(() => undefined);
     console.error('Error converting inquiry to referral:', err);
     res.status(500).json({ error: 'Failed to convert inquiry to referral' });
+  } finally {
+    client.release();
   }
 });
 
@@ -9050,6 +9210,25 @@ app.delete('/api/inpatient-holds/:id', async (req: Request, res: Response) => {
   }
 });
 
+app.patch('/api/patients/:id/photo', async (req: Request, res: Response) => {
+  try {
+    const { photo, fileName } = req.body || {};
+    if (typeof photo !== 'string' || !/^data:image\/(png|jpe?g|gif|webp);base64,/i.test(photo)) {
+      return res.status(400).json({ error: 'A valid image file is required.' });
+    }
+    if (photo.length > 7_000_000) return res.status(413).json({ error: 'Photo must be 5 MB or smaller.' });
+    const result = await pool.query(
+      'UPDATE patients SET admission_details = COALESCE(admission_details, \'{}\'::jsonb) || jsonb_build_object(\'clientPhoto\', $1::text, \'clientPhotoName\', $2::text) WHERE (id::text = $3 OR mrn = $3) AND organization_id = $4 RETURNING id, admission_details as "admissionDetails"',
+      [photo, typeof fileName === 'string' ? fileName.slice(0, 255) : '', req.params.id, req.auth!.organizationId]
+    );
+    if (!result.rows[0]) return res.status(404).json({ error: 'Patient not found in this agency.' });
+    return res.json(result.rows[0]);
+  } catch (error) {
+    console.error('Failed to save client photo:', error);
+    return res.status(500).json({ error: 'Failed to save client photo.' });
+  }
+});
+
 app.put('/api/patients/:id', async (req: Request, res: Response) => {
   const b = req.body || {};
   if (!String(b.firstName || '').trim() || !String(b.lastName || '').trim()) return res.status(400).json({ error: 'Patient first and last name are required.' });
@@ -9059,7 +9238,7 @@ app.put('/api/patients/:id', async (req: Request, res: Response) => {
       const branch = await pool.query('SELECT name FROM agency_branches WHERE organization_id=$1 AND is_active=true AND LOWER(name)=LOWER($2) LIMIT 1', [req.auth!.organizationId, branchName]);
       if (!branch.rows[0]) return res.status(400).json({ error: 'Select an active branch belonging to this agency.' });
     }
-    const result = await pool.query(`UPDATE patients SET first_name=$1, last_name=$2, gender=$3, dob=$4::date, phone=$5, secondary_phone=$6, address_street=$7, address_city=$8, address_state=$9, address_zip=$10, insurance_name=$11, policy_number=$12, attending_physician=$13, primary_contact=$14, secondary_contact=$15, clinical_manager=$16, case_manager=$17, fall_risk=$18, hospitalization_risk=$19, infection_risk=$20, full_code=$21, admission_details=COALESCE($22::jsonb, admission_details), branch=COALESCE($23, branch) WHERE (id::text=$24 OR mrn=$24) AND organization_id=$25 RETURNING id, mrn, first_name as "firstName", last_name as "lastName", dob, gender, phone, secondary_phone as "secondaryPhone", address_street as street, address_city as city, address_state as state, address_zip as "zipCode", insurance_name as "insuranceName", policy_number as "policyNumber", attending_physician as "attendingPhysician", primary_contact as "primaryContact", secondary_contact as "secondaryContact", clinical_manager as "clinicalManager", case_manager as "caseManager", branch, fall_risk as "fallRisk", hospitalization_risk as "hospitalizationRisk", infection_risk as "infectionRisk", full_code as "fullCode", admission_details as "admissionDetails"`, [String(b.firstName).trim(), String(b.lastName).trim(), b.gender || 'other', b.dob || null, b.phone || '', b.secondaryPhone || null, b.street || b.addressLine1 || '', b.city || '', b.state || '', b.zipCode || '', b.insuranceName || b.insurance || '', b.policyNumber || '', b.attendingPhysician || '', b.primaryContact || '', b.secondaryContact || '', b.clinicalManager || null, b.caseManager || null, Boolean(b.fallRisk), Boolean(b.hospitalizationRisk), Boolean(b.infectionRisk), b.fullCode !== false, b.admissionDetails ? JSON.stringify(b.admissionDetails) : null, branchName || null, req.params.id, req.auth!.organizationId]);
+    const result = await pool.query(`UPDATE patients SET first_name=$1, last_name=$2, gender=$3, dob=$4::date, phone=$5, secondary_phone=$6, address_street=$7, address_city=$8, address_state=$9, address_zip=$10, insurance_name=$11, policy_number=$12, attending_physician=$13, primary_contact=$14, secondary_contact=$15, clinical_manager=$16, case_manager=$17, fall_risk=COALESCE($18, fall_risk), hospitalization_risk=COALESCE($19, hospitalization_risk), infection_risk=COALESCE($20, infection_risk), full_code=COALESCE($21, full_code), admission_details=COALESCE($22::jsonb, admission_details), branch=COALESCE($23, branch), email=COALESCE($24, email), start_of_care_date=COALESCE($25::date, start_of_care_date), assigned_clinician_id=COALESCE((SELECT c.id FROM clinicians c WHERE c.organization_id=$27 AND c.status='active' AND (c.name=$26 OR LOWER(c.name)=LOWER($26) OR (c.name || CASE WHEN COALESCE(c.credentials, '')='' THEN '' ELSE ' · ' || c.credentials END)=$26) LIMIT 1), assigned_clinician_id) WHERE (id::text=$28 OR mrn=$28) AND organization_id=$27 RETURNING id, mrn, first_name as "firstName", last_name as "lastName", dob, gender, phone, secondary_phone as "secondaryPhone", email, address_street as street, address_city as city, address_state as state, address_zip as "zipCode", insurance_name as "insuranceName", policy_number as "policyNumber", attending_physician as "attendingPhysician", primary_contact as "primaryContact", secondary_contact as "secondaryContact", clinical_manager as "clinicalManager", case_manager as "caseManager", branch, fall_risk as "fallRisk", hospitalization_risk as "hospitalizationRisk", infection_risk as "infectionRisk", full_code as "fullCode", admission_details as "admissionDetails"`, [String(b.firstName).trim(), String(b.lastName).trim(), b.gender || 'other', b.dob || null, b.phone || '', b.secondaryPhone || null, b.street || b.addressLine1 || '', b.city || '', b.state || '', b.zipCode || '', b.insuranceName || b.insurance || '', b.policyNumber || '', b.attendingPhysician || '', b.primaryContact || '', b.secondaryContact || '', b.clinicalManager || null, b.caseManager || null, b.fallRisk ?? null, b.hospitalizationRisk ?? null, b.infectionRisk ?? null, b.fullCode ?? null, b.admissionDetails ? JSON.stringify(b.admissionDetails) : null, branchName || null, b.email || null, b.startOfCareDate || null, b.assignedClinician || null, req.auth!.organizationId, req.params.id]);
     if (!result.rows[0]) return res.status(404).json({ error: 'Patient not found in this agency.' });
     return res.json(result.rows[0]);
   } catch (error) { console.error('Failed to update agency patient:', error); return res.status(500).json({ error: 'Failed to update patient.' }); }

@@ -48,7 +48,7 @@ interface HomeCareMyMessagesViewProps {
 const ITEMS_PER_PAGE = 10;
 
 export const HomeCareMyMessagesView: React.FC<HomeCareMyMessagesViewProps> = ({ onClose, onNewMessage }) => {
-  const { authUser, organization, clinicians } = useHealthcare();
+  const { authUser, organization } = useHealthcare();
 
   const [folder, setFolder] = useState<'inbox' | 'sent' | 'deleted'>('inbox');
   const [messages, setMessages] = useState<HomeCareMessage[]>([]);
@@ -218,27 +218,35 @@ export const HomeCareMyMessagesView: React.FC<HomeCareMyMessagesViewProps> = ({ 
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!composeTo.trim() || !composeSubject.trim()) return;
+    const recipientEmail = composeTo.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipientEmail)) {
+      showToast('Enter a valid recipient email address.');
+      return;
+    }
     setSending(true);
     try {
       await api.createMessage({
-        to: composeTo.trim(),
-        toName: composeTo.trim(),
+        to: recipientEmail,
+        toName: recipientEmail,
+        recipients: [recipientEmail],
+        recipientEmails: [recipientEmail],
         from: authUser?.email || userName,
         fromName: userName,
         subject: composeSubject.trim(),
         body: composeBody.trim(),
-        folder: 'inbox',
+        folder: 'sent',
         serviceLine: 'home_care',
       });
-      showToast('Message sent successfully');
+      showToast('Email accepted by the SMTP server.');
       setShowCompose(false);
       setComposeTo('');
       setComposeSubject('');
       setComposeBody('');
-      await fetchMessages(folder);
+      setFolder('sent');
+      await fetchMessages('sent');
     } catch (err) {
       console.error('Failed to send message:', err);
-      showToast('Failed to send message');
+      showToast(err instanceof Error ? err.message : 'Failed to send message.');
     } finally {
       setSending(false);
     }
@@ -760,17 +768,11 @@ export const HomeCareMyMessagesView: React.FC<HomeCareMyMessagesViewProps> = ({ 
                 <input
                   type="text"
                   required
-                  list="homecare-employees-list"
                   value={composeTo}
                   onChange={(e) => setComposeTo(e.target.value)}
-                  placeholder="Enter recipient name or email..."
+                  placeholder="Enter recipient email address..."
                   className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500/30 focus:border-rose-500"
                 />
-                <datalist id="homecare-employees-list">
-                  {(clinicians || []).map((emp: any) => (
-                    <option key={emp.id} value={emp.name} />
-                  ))}
-                </datalist>
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">

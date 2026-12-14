@@ -27,9 +27,7 @@ export const HomeCareDeletedClientsPage: React.FC = () => {
 
   const filtered = useMemo(() => {
     const q = searchText.trim().toLowerCase();
-    const { page, setPage, pageSize, setPageSize, totalItems, totalPages, paginatedItems: paginatedDeleted } = usePagination(filtered, 10);
-
-  return (patients || [])
+    return (patients || [])
       .filter((p: any) => !restoredIds.includes(p.id))
       .filter((p: any) => {
         const isDel =

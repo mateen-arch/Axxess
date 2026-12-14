@@ -12,6 +12,7 @@ import {
 import { TablePagination, usePagination } from './TablePagination';
 import { useHealthcare } from '../../context/HealthcareContext';
 import { api } from '../../services/api';
+import { HomeCareEditRecordModal } from './HomeCareEditRecordModal';
 
 interface HomeCareInquiryListPageProps {
   onNavigate?: (tabId: string) => void;
@@ -22,7 +23,8 @@ type SortKey = 'inquiryDate' | 'createdBy' | 'createdAt';
 export const HomeCareInquiryListPage: React.FC<HomeCareInquiryListPageProps> = ({
   onNavigate,
 }) => {
-  const { inquiries: inquiryRecords } = useHealthcare();
+  const { inquiries: inquiryRecords, updateInquiry } = useHealthcare();
+  const [editingInquiry, setEditingInquiry] = useState<any | null>(null);
   const [branches, setBranches] = useState<string[]>([]);
   const [selectedBranches, setSelectedBranches] = useState<string[]>([]);
   const [startDate, setStartDate] = useState('');
@@ -245,7 +247,7 @@ export const HomeCareInquiryListPage: React.FC<HomeCareInquiryListPageProps> = (
                     <td className="py-3 px-4 max-w-[200px] truncate">{inq.comments || '—'}</td>
                     <td className="py-3 px-4 text-right">
                       <div className="inline-flex items-center gap-2">
-                        <button type="button" onClick={() => onNavigate && onNavigate('create-inquiry')} title="Edit" className="text-slate-500 hover:text-rose-600">
+                        <button type="button" onClick={() => setEditingInquiry(inq)} title="Edit" className="text-slate-500 hover:text-rose-600">
                           <Pencil className="w-3.5 h-3.5" />
                         </button>
                         <button type="button" onClick={() => { setRemovedIds((p) => [...p, inq.id]); showToast('Inquiry deleted.'); }} title="Delete" className="text-slate-500 hover:text-rose-600">
@@ -261,6 +263,14 @@ export const HomeCareInquiryListPage: React.FC<HomeCareInquiryListPageProps> = (
         </div>
         <TablePagination page={page} totalPages={totalPages} totalItems={totalItems} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={setPageSize} />
       </div>
+      {editingInquiry && <HomeCareEditRecordModal title="Edit Inquiry" record={editingInquiry} onClose={() => setEditingInquiry(null)} fields={[
+        { key: 'clientFirstName', label: 'Client first name' }, { key: 'clientLastName', label: 'Client last name' },
+        { key: 'clientPhone', label: 'Client phone' }, { key: 'contactFirstName', label: 'Contact first name' },
+        { key: 'contactLastName', label: 'Contact last name' }, { key: 'contactPhone', label: 'Contact phone' },
+        { key: 'branch', label: 'Branch' }, { key: 'serviceRequested', label: 'Service requested' },
+        { key: 'assignedTeamMember', label: 'Assigned team member' }, { key: 'followUpDate', label: 'Follow-up date', type: 'date' },
+        { key: 'status', label: 'Status' }, { key: 'urgency', label: 'Urgency' }, { key: 'comments', label: 'Notes', type: 'textarea' },
+      ]} onSave={async (updated) => { await updateInquiry(String(editingInquiry.id), updated); }} />}
     </div>
   );
 };

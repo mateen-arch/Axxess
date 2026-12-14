@@ -32,9 +32,7 @@ export const HomeCareNonAdmittedClientsPage: React.FC<
 
   const filtered = useMemo(() => {
     const q = searchText.trim().toLowerCase();
-    const { page, setPage, pageSize, setPageSize, totalItems, totalPages, paginatedItems: paginatedNonAdmitted } = usePagination(filtered, 10);
-
-  return (patients || []).filter((p: any) => {
+    return (patients || []).filter((p: any) => {
       const st = String(p.status || '').toLowerCase();
       if (st !== 'nonadmit' && st !== 'non-admit' && st !== 'non-admitted') return false;
       if (branch !== 'All Branches' && (p.branch || 'Standard Home Care') !== branch) {

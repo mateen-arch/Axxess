@@ -10,6 +10,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { api } from '../../services/api';
+import { HomeCareEditRecordModal } from './HomeCareEditRecordModal';
 
 interface HomeCareCommunicationNotesListPageProps {
   onNavigate?: (tabId: string) => void;
@@ -26,6 +27,7 @@ export const HomeCareCommunicationNotesListPage: React.FC<
   const [endDate, setEndDate] = useState('');
   const [searchText, setSearchText] = useState('');
   const [toast, setToast] = useState<string | null>(null);
+  const [editingNote, setEditingNote] = useState<any | null>(null);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -236,7 +238,7 @@ export const HomeCareCommunicationNotesListPage: React.FC<
                     <td className="py-3 px-4 text-right space-x-3">
                       <button
                         type="button"
-                        onClick={() => onNavigate && onNavigate('create-communication-note')}
+                        onClick={() => setEditingNote(n)}
                         className="text-rose-600 hover:underline font-medium"
                       >
                         Edit
@@ -262,6 +264,13 @@ export const HomeCareCommunicationNotesListPage: React.FC<
           Total: {filtered.length}
         </div>
       </div>
+      {editingNote && <HomeCareEditRecordModal title="Edit Communication Note" record={editingNote} onClose={() => setEditingNote(null)} fields={[
+        { key: 'subject', label: 'Subject' }, { key: 'noteDate', label: 'Note date', type: 'date' },
+        { key: 'episodeAssociated', label: 'Care period' }, { key: 'physician', label: 'Physician' },
+        { key: 'communicationText', label: 'Communication note', type: 'textarea' },
+        { key: 'staffSignature', label: 'Staff signature' }, { key: 'signatureDate', label: 'Signature date', type: 'date' },
+        { key: 'signatureTime', label: 'Signature time' }, { key: 'status', label: 'Status' },
+      ]} onSave={async (updated) => { await api.updateCommunicationNote(String(editingNote.id), updated); await fetchNotes(); }} />}
     </div>
   );
 };

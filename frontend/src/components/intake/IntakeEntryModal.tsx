@@ -30,7 +30,7 @@ export const IntakeEntryModal: React.FC<IntakeEntryModalProps> = ({
   initialData,
   onSuccess,
 }) => {
-  const { addNewReferral, addNewInquiry, updateReferral, updateInquiry } = useHealthcare();
+  const { addNewReferral, addNewInquiry, updateReferral, updateInquiry, clinicians } = useHealthcare();
 
   const isReferral = type === 'referral';
   const isEditing = Boolean(initialData);
@@ -52,7 +52,7 @@ export const IntakeEntryModal: React.FC<IntakeEntryModalProps> = ({
   const [branch, setBranch] = useState('Standards Home Care');
   const [sourceOrService, setSourceOrService] = useState('Hospital Discharge');
   const [targetDate, setTargetDate] = useState('2026-11-04');
-  const [assignedClinician, setAssignedClinician] = useState('Sarah Jenkins, RN');
+  const [assignedClinician, setAssignedClinician] = useState('Unassigned');
 
   // Tags & Notes
   const [selectedServices, setSelectedServices] = useState<string[]>(['Skilled Nursing']);
@@ -131,7 +131,7 @@ export const IntakeEntryModal: React.FC<IntakeEntryModalProps> = ({
         setBranch(inq.branch || 'Standards Home Care');
         setSourceOrService(inq.serviceRequested || 'Skilled Nursing');
         setTargetDate(inq.followUpDate || '');
-        setAssignedClinician(inq.assignedTeamMember || 'Sarah Jenkins, RN');
+        setAssignedClinician(inq.assignedTeamMember || 'Unassigned');
         setNotes(inq.comments || inq.notes || '');
 
         // Extract and populate selected disciplines / services
@@ -153,7 +153,7 @@ export const IntakeEntryModal: React.FC<IntakeEntryModalProps> = ({
       setBranch('Standards Home Care');
       setSourceOrService(isReferral ? 'Hospital Discharge' : 'Skilled Nursing & Wound Care');
       setTargetDate(new Date(Date.now() + 86400000 * 2).toISOString().slice(0, 10));
-      setAssignedClinician('Sarah Jenkins, RN');
+      setAssignedClinician('Unassigned');
       setSelectedServices(['Skilled Nursing']);
       setSelectedDme(['Walker']);
       setNotes('');
@@ -175,7 +175,7 @@ export const IntakeEntryModal: React.FC<IntakeEntryModalProps> = ({
     );
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!firstName.trim() || !lastName.trim()) {
       setError('Please provide both First Name and Last Name.');
@@ -185,6 +185,8 @@ export const IntakeEntryModal: React.FC<IntakeEntryModalProps> = ({
     const readableServiceLine =
       serviceLine === 'home_health' ? 'Home Health' : serviceLine === 'hospice' ? 'Hospice' : 'Home Care';
 
+    setError('');
+    try {
     if (isReferral) {
       const fullName = `${lastName.trim()}, ${firstName.trim()}`;
       const servicesTag = selectedServices.join(', ');
@@ -192,7 +194,7 @@ export const IntakeEntryModal: React.FC<IntakeEntryModalProps> = ({
       if (initialData) {
         // Edit existing referral in PostgreSQL
         const ref = initialData as any;
-        updateReferral(ref.id, {
+        await updateReferral(ref.id, {
           patientName: fullName,
           firstName: firstName.trim(),
           lastName: lastName.trim(),
@@ -231,7 +233,7 @@ export const IntakeEntryModal: React.FC<IntakeEntryModalProps> = ({
           status: 'pending',
           notes: notes || `Requested services: ${servicesTag}. Equipment: ${selectedDme.join(', ')}.`
         };
-        addNewReferral(newRef);
+        await addNewReferral(newRef);
         onSuccess?.(`Created referral for ${newRef.patientName}`);
       }
     } else {
@@ -241,7 +243,7 @@ export const IntakeEntryModal: React.FC<IntakeEntryModalProps> = ({
       if (initialData) {
         // Edit existing inquiry in PostgreSQL
         const inq = initialData as any;
-        updateInquiry(inq.id, {
+        await updateInquiry(inq.id, {
           clientFirstName: firstName.trim(),
           clientLastName: lastName.trim(),
           clientPhone: phone,
@@ -254,6 +256,8 @@ export const IntakeEntryModal: React.FC<IntakeEntryModalProps> = ({
           serviceRequested: servicesTag || sourceOrService,
           followUpDate: targetDate,
           assignedTeamMember: assignedClinician,
+          dob,
+          gender,
           comments: notes || `Disciplines: ${servicesTag}`,
           tags: servicesTag
         } as any);
@@ -277,17 +281,22 @@ export const IntakeEntryModal: React.FC<IntakeEntryModalProps> = ({
           serviceLine: (serviceLine as ServiceLine) || 'home_health',
           referralSource: sourceOrService || 'Hospital Discharge',
           assignedTeamMember: assignedClinician || 'Sarah Jenkins, RN',
+          dob,
+          gender,
           followUpDate: targetDate,
           comments: notes,
           tags: servicesTag,
           status: 'new'
         };
-        addNewInquiry(newInq);
+        await addNewInquiry(newInq);
         onSuccess?.(`Created inquiry for ${newInq.clientFirstName} ${newInq.clientLastName}`);
       }
     }
 
     onClose();
+    } catch (submitError) {
+      setError(submitError instanceof Error ? submitError.message : 'Could not save this intake record. Please try again.');
+    }
   };
 
   return (
@@ -477,6 +486,22 @@ export const IntakeEntryModal: React.FC<IntakeEntryModalProps> = ({
                 </select>
               </div>
             </div>
+
+            {!isReferral && <div className="space-y-1">
+              <label className="text-xs font-bold text-slate-700 dark:text-slate-300">Assign to Team Member</label>
+              <select
+                value={assignedClinician}
+                onChange={(e) => setAssignedClinician(e.target.value)}
+                className="w-full h-9 px-3 rounded-xl bg-pearl-50 dark:bg-charcoal-800 border border-pearl-200 dark:border-charcoal-700 text-xs font-medium text-slate-900 dark:text-white"
+              >
+                <option value="Unassigned">Unassigned</option>
+                {assignedClinician !== 'Unassigned' && !clinicians.some((person) => `${person.name}${person.credentials ? ` · ${person.credentials}` : ''}` === assignedClinician) && <option value={assignedClinician}>{assignedClinician} (current)</option>}
+                {clinicians.filter((person) => person.status === 'active').map((person) => {
+                  const label = `${person.name}${person.credentials ? ` · ${person.credentials}` : ''}`;
+                  return <option key={person.id} value={label}>{label}</option>;
+                })}
+              </select>
+            </div>}
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">

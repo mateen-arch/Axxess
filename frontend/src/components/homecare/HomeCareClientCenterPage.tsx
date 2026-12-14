@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import {
   Users,
   Search,
@@ -10,51 +10,31 @@ import {
   ArrowUpDown,
   Upload,
   CheckCircle2,
-  ExternalLink,
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
-import {
-  HomeCareClientCenterSubPages,
-  QuickLinkId,
-} from './HomeCareClientCenterSubPages';
+import { api } from '../../services/api';
 
 interface HomeCareClientCenterPageProps {
-  onNavigate?: (tabId: string) => void;
+  initialClientId?: string;
+  onNavigate?: (tabId: string, recordId?: string) => void;
 }
 
-const QUICK_LINKS: { id: QuickLinkId; label: string }[] = [
-  { id: 'client-profile', label: 'Client Profile' },
-  { id: 'medication-profile', label: 'Medication Profile' },
-  { id: 'infectious-disease-profile', label: 'Infectious Disease Profile' },
-  { id: 'immunization-profile', label: 'Immunization Profile' },
-  { id: 'allergy-profile', label: 'Allergy Profile' },
-  { id: 'communication-notes', label: 'Communication Notes' },
-  { id: 'orders-care-plans', label: 'Orders and Care Plans' },
-  { id: 'vital-sign-charts', label: 'Vital Sign Charts' },
-  { id: 'deleted-tasks', label: 'Deleted Tasks/Documents' },
-  { id: 'visit-tracking', label: 'Visit Tracking' },
-  { id: 'hospitalization-log', label: 'Hospitalization Log' },
-  { id: 'infection-logs', label: 'Infection Logs' },
-];
-
 export const HomeCareClientCenterPage: React.FC<HomeCareClientCenterPageProps> = ({
+  initialClientId,
   onNavigate,
 }) => {
   const { patients, visits, organization } = useHealthcare();
 
   // Left sidebar filters
   const [branchFilter, setBranchFilter] = useState('All Branches');
-  const [statusFilter, setStatusFilter] = useState('Active');
+  const [statusFilter, setStatusFilter] = useState(initialClientId ? 'All' : 'Active');
   const [typeFilter, setTypeFilter] = useState('All');
   const [payerFilter, setPayerFilter] = useState('All');
   const [findText, setFindText] = useState('');
-  const [selectedClientId, setSelectedClientId] = useState<string>('');
+  const [selectedClientId, setSelectedClientId] = useState<string>(initialClientId || '');
 
   // Top menu dropdowns
   const [openMenu, setOpenMenu] = useState<'create' | 'documents' | 'billing' | null>(null);
-
-  // Quick link sub-page modal
-  const [activeQuickLink, setActiveQuickLink] = useState<QuickLinkId | null>(null);
 
   // Activities controls
   const [groupBy, setGroupBy] = useState('None');
@@ -62,6 +42,8 @@ export const HomeCareClientCenterPage: React.FC<HomeCareClientCenterPageProps> =
   const [dateFilter, setDateFilter] = useState('This Care Period');
   const [sortAsc, setSortAsc] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const photoInputRef = useRef<HTMLInputElement>(null);
+  const [savedPhotos, setSavedPhotos] = useState<Record<string, string>>({});
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -116,6 +98,33 @@ export const HomeCareClientCenterPage: React.FC<HomeCareClientCenterPageProps> =
     return `(${Math.floor(diff / (365.25 * 24 * 60 * 60 * 1000))} yrs)`;
   };
 
+  const handleClientPhoto = async (file?: File) => {
+    if (!file || !selectedClient) return;
+    if (!file.type.startsWith('image/')) {
+      showToast('Choose an image file to upload.');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      showToast('Photo must be 5 MB or smaller.');
+      return;
+    }
+    try {
+      const photo = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Could not read photo.'));
+        reader.onerror = () => reject(new Error('Could not read photo.'));
+        reader.readAsDataURL(file);
+      });
+      const client = selectedClient as any;
+      await api.updatePatientPhoto(String(client.id), photo, file.name);
+      setSavedPhotos((previous) => ({ ...previous, [String(client.id)]: photo }));
+      showToast('Client photo saved.');
+    } catch (error) {
+      console.error('Failed to save client photo:', error);
+      showToast('Could not save the client photo. Please try again.');
+    }
+  };
+
   return (
     <div className="space-y-5 pb-12">
       {toast && (
@@ -134,7 +143,7 @@ export const HomeCareClientCenterPage: React.FC<HomeCareClientCenterPageProps> =
           <div>
             <h1 className="text-lg font-black text-slate-950 dark:text-white">Client Center</h1>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Centralized client chart, clinical profiles, quick links, and activity schedule.
+              Centralized client chart, clinical profiles, and activity schedule.
             </p>
           </div>
         </div>
@@ -144,7 +153,6 @@ export const HomeCareClientCenterPage: React.FC<HomeCareClientCenterPageProps> =
           {(
             [
               { id: 'create', label: 'Create' },
-              { id: 'documents', label: 'Documents' },
               { id: 'billing', label: 'Billing' },
             ] as const
           ).map((m) => (
@@ -163,12 +171,6 @@ export const HomeCareClientCenterPage: React.FC<HomeCareClientCenterPageProps> =
                       <button type="button" onClick={() => { setOpenMenu(null); onNavigate && onNavigate('create-order'); }} className="w-full text-left px-3.5 py-2 hover:bg-rose-50">New Order</button>
                       <button type="button" onClick={() => { setOpenMenu(null); onNavigate && onNavigate('create-communication-note'); }} className="w-full text-left px-3.5 py-2 hover:bg-rose-50">New Communication Note</button>
                       <button type="button" onClick={() => { setOpenMenu(null); onNavigate && onNavigate('create-care-period'); }} className="w-full text-left px-3.5 py-2 hover:bg-rose-50">New Care Period</button>
-                    </>
-                  )}
-                  {m.id === 'documents' && (
-                    <>
-                      <button type="button" onClick={() => { setOpenMenu(null); setActiveQuickLink('client-profile'); }} className="w-full text-left px-3.5 py-2 hover:bg-rose-50">Client Profile</button>
-                      <button type="button" onClick={() => { setOpenMenu(null); setActiveQuickLink('orders-care-plans'); }} className="w-full text-left px-3.5 py-2 hover:bg-rose-50">Orders &amp; Care Plans</button>
                     </>
                   )}
                   {m.id === 'billing' && (
@@ -257,11 +259,13 @@ export const HomeCareClientCenterPage: React.FC<HomeCareClientCenterPageProps> =
                   <span className="text-[11px] font-semibold text-slate-400 uppercase">
                     {organization?.name || 'Standard Home Care'}
                   </span>
-                  <div className="w-20 h-20 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900 flex items-center justify-center text-xl font-black text-rose-600">
-                    {selectedClient.firstName?.[0]}
-                    {selectedClient.lastName?.[0]}
+                  <div className="w-20 h-20 overflow-hidden rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900 flex items-center justify-center text-xl font-black text-rose-600">
+                    {(savedPhotos[String(selectedClient.id)] || (selectedClient as any).admissionDetails?.clientPhoto) ? (
+                      <img src={savedPhotos[String(selectedClient.id)] || (selectedClient as any).admissionDetails.clientPhoto} alt={selectedClient.firstName + ' ' + selectedClient.lastName} className="h-full w-full object-cover" />
+                    ) : <>{selectedClient.firstName?.[0]}{selectedClient.lastName?.[0]}</>}
                   </div>
-                  <button type="button" onClick={() => showToast('Photo upload opened.')} className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:underline">
+                  <input ref={photoInputRef} type="file" accept="image/*" className="hidden" onChange={(e) => { void handleClientPhoto(e.currentTarget.files?.[0]); e.currentTarget.value = ''; }} />
+                  <button type="button" onClick={() => photoInputRef.current?.click()} className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:underline">
                     <Upload className="w-3 h-3" /> Upload
                   </button>
                   <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700">
@@ -270,12 +274,12 @@ export const HomeCareClientCenterPage: React.FC<HomeCareClientCenterPageProps> =
                 </div>
 
                 {/* Client Details & Actions */}
-                <div className="xl:col-span-5 space-y-2 text-xs">
+                <div className="xl:col-span-9 space-y-2 text-xs">
                   <div className="flex items-center justify-between gap-2">
                     <h2 className="text-base font-black text-slate-950 dark:text-white">
                       {selectedClient.lastName}, {selectedClient.firstName}
                     </h2>
-                    <button type="button" onClick={() => onNavigate && onNavigate('create-non-medical-client')} className="text-rose-600 hover:underline font-semibold">
+                    <button type="button" onClick={() => onNavigate && onNavigate('edit-client', String(selectedClient.id))} className="text-rose-600 hover:underline font-semibold">
                       Edit Client
                     </button>
                   </div>
@@ -304,25 +308,6 @@ export const HomeCareClientCenterPage: React.FC<HomeCareClientCenterPageProps> =
                   </div>
                 </div>
 
-                {/* d. Quick Links */}
-                <div className="xl:col-span-4 border-t xl:border-t-0 xl:border-l border-slate-200 dark:border-slate-800 pt-4 xl:pt-0 xl:pl-4">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
-                    Quick Links
-                  </h3>
-                  <div className="max-h-44 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-1 gap-1 pr-1">
-                    {QUICK_LINKS.map((ql) => (
-                      <button
-                        key={ql.id}
-                        type="button"
-                        onClick={() => setActiveQuickLink(ql.id)}
-                        className="flex items-center justify-between text-left px-2.5 py-1.5 rounded-lg text-xs font-medium text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
-                      >
-                        <span>{ql.label}</span>
-                        <ExternalLink className="w-3 h-3 opacity-60" />
-                      </button>
-                    ))}
-                  </div>
-                </div>
               </div>
 
               {/* 5. ACTIVITIES / SCHEDULE SECTION */}
@@ -408,21 +393,12 @@ export const HomeCareClientCenterPage: React.FC<HomeCareClientCenterPageProps> =
             </>
           ) : (
             <div className="rounded-2xl border border-pearl-200/90 bg-white p-12 text-center text-xs text-slate-400 dark:border-charcoal-700 dark:bg-charcoal-850">
-              Select a client from the left sidebar to view their summary, quick links, and schedule.
+              Select a client from the left sidebar to view their summary and schedule.
             </div>
           )}
         </div>
       </div>
 
-      {/* Part B Quick Link Sub-Page Modal */}
-      {activeQuickLink && selectedClient && (
-        <HomeCareClientCenterSubPages
-          activeLink={activeQuickLink}
-          client={selectedClient}
-          onClose={() => setActiveQuickLink(null)}
-          onNavigate={onNavigate}
-        />
-      )}
     </div>
   );
 };

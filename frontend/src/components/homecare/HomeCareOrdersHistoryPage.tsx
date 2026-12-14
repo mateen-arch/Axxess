@@ -9,6 +9,7 @@ import {
   Pencil,
 } from 'lucide-react';
 import { api } from '../../services/api';
+import { HomeCareEditRecordModal } from './HomeCareEditRecordModal';
 
 interface HomeCareOrdersHistoryPageProps {
   onNavigate?: (tabId: string) => void;
@@ -39,6 +40,9 @@ export const HomeCareOrdersHistoryPage: React.FC<HomeCareOrdersHistoryPageProps>
 }) => {
   const [orders, setOrders] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [editingOrder, setEditingOrder] = useState<any | null>(null);
+  const [notesOrder, setNotesOrder] = useState<any | null>(null);
+  const [attachmentOrder, setAttachmentOrder] = useState<any | null>(null);
 
   const [deliveryMethod, setDeliveryMethod] = useState('All Delivery Methods');
   const [branch, setBranch] = useState('All Branches');
@@ -319,16 +323,16 @@ export const HomeCareOrdersHistoryPage: React.FC<HomeCareOrdersHistoryPageProps>
                     <td className="py-3 px-3">{o.receivedBy || '—'}</td>
                     <td className="py-3 px-3">{String(o.mdSignDate || '').slice(0, 10) || '—'}</td>
                     <td className="py-3 px-3">
-                      <button type="button" title="View Notes" className="text-slate-400 hover:text-rose-600">
+                      <button type="button" title="View Notes" onClick={() => setNotesOrder(o)} className="text-slate-400 hover:text-rose-600">
                         <StickyNote className="w-4 h-4" />
                       </button>
                     </td>
                     <td className="py-3 px-3 text-right">
                       <div className="inline-flex items-center gap-2">
-                        <button type="button" title="Attachment" className="text-slate-500 hover:text-slate-900">
+                        <button type="button" title="Attachment" onClick={() => setAttachmentOrder(o)} className="text-slate-500 hover:text-slate-900">
                           <Paperclip className="w-4 h-4" />
                         </button>
-                        <button type="button" title="Edit" className="text-slate-500 hover:text-rose-600">
+                        <button type="button" onClick={() => setEditingOrder(o)} title="Edit" className="text-slate-500 hover:text-rose-600">
                           <Pencil className="w-4 h-4" />
                         </button>
                       </div>
@@ -341,6 +345,39 @@ export const HomeCareOrdersHistoryPage: React.FC<HomeCareOrdersHistoryPageProps>
         </div>
         <TablePagination page={page} totalPages={totalPages} totalItems={totalItems} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={setPageSize} />
       </div>
+      {editingOrder && <HomeCareEditRecordModal title="Edit Physician Order" record={editingOrder} onClose={() => setEditingOrder(null)} fields={[
+        { key: 'summaryTitle', label: 'Order title' }, { key: 'orderType', label: 'Order type' },
+        { key: 'attendingPhysician', label: 'Attending physician' }, { key: 'sendTo', label: 'Send to' }, { key: 'copyTo', label: 'Copy to' },
+        { key: 'date', label: 'Order date', type: 'date' }, { key: 'time', label: 'Order time' },
+        { key: 'effectiveDate', label: 'Effective date', type: 'date' }, { key: 'orderIsForNextEpisode', label: 'For next episode', type: 'checkbox' },
+        { key: 'orderContent', label: 'Order details', type: 'textarea' }, { key: 'orderReadBackAndVerified', label: 'Read back verified', type: 'checkbox' },
+        { key: 'clinicianSignature', label: 'Clinician signature' }, { key: 'signatureDate', label: 'Signature date', type: 'date' },
+        { key: 'signatureTime', label: 'Signature time' }, { key: 'status', label: 'Status' },
+      ]} onSave={async (updated) => { await api.updateOrder(String(editingOrder.id), updated); await fetchOrders(); }} />}
+      {notesOrder && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/50 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) setNotesOrder(null); }}>
+          <div role="dialog" aria-modal="true" aria-labelledby="order-note-title" className="relative w-full max-w-lg rotate-[-1deg] rounded-sm bg-amber-100 p-7 shadow-2xl ring-1 ring-amber-300/80">
+            <button type="button" aria-label="Close notes" onClick={() => setNotesOrder(null)} className="absolute right-3 top-3 rounded-full px-2 py-1 text-amber-900/70 hover:bg-amber-200">✕</button>
+            <div className="mb-4 inline-block -rotate-2 rounded bg-rose-400 px-3 py-1 text-xs font-bold uppercase tracking-wider text-white shadow">Order note</div>
+            <h2 id="order-note-title" className="mb-1 text-xl font-bold text-slate-900">{notesOrder.title || notesOrder.summary || 'Physician Order'}</h2>
+            <p className="mb-5 text-xs text-slate-600">{notesOrder.patientName || 'Client'} · {String(notesOrder.orderDate || notesOrder.createdAt || '').slice(0, 10) || 'Date not recorded'}</p>
+            <div className="min-h-32 whitespace-pre-wrap border-t border-amber-300/80 pt-4 font-medium leading-7 text-slate-800">{notesOrder.orderContent || notesOrder.notes || notesOrder.comments || notesOrder.description || 'No note was recorded for this order.'}</div>
+          </div>
+        </div>
+      )}
+      {attachmentOrder && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/50 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) setAttachmentOrder(null); }}>
+          <div role="dialog" aria-modal="true" aria-labelledby="order-attachment-title" className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl dark:bg-charcoal-850">
+            <div className="mb-4 flex items-center justify-between"><h2 id="order-attachment-title" className="text-lg font-bold text-slate-900 dark:text-white">Order attachment</h2><button type="button" onClick={() => setAttachmentOrder(null)} className="rounded-lg px-3 py-1.5 text-sm hover:bg-slate-100 dark:hover:bg-charcoal-700">Close</button></div>
+            <p className="mb-4 text-sm text-slate-600 dark:text-slate-300">{attachmentOrder.title || attachmentOrder.summary || 'Physician Order'} · {attachmentOrder.patientName || 'Client'}</p>
+            {Array.isArray(attachmentOrder.attachments) && attachmentOrder.attachments.length ? (
+              <ul className="space-y-2">{attachmentOrder.attachments.map((file: any, i: number) => <li key={file.id || i}><a className="font-semibold text-rose-600 underline" href={file.url || file.dataUrl} target="_blank" rel="noreferrer" download={file.name || undefined}>{file.name || ('Attachment ' + (i + 1))}</a></li>)}</ul>
+            ) : attachmentOrder.attachmentUrl || attachmentOrder.attachmentData ? (
+              <a className="font-semibold text-rose-600 underline" href={attachmentOrder.attachmentUrl || attachmentOrder.attachmentData} target="_blank" rel="noreferrer" download={attachmentOrder.attachmentName || undefined}>{attachmentOrder.attachmentName || 'Open attachment'}</a>
+            ) : <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-500 dark:bg-charcoal-900">There is no file attached to this order.</p>}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

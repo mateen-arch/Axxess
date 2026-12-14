@@ -86,6 +86,21 @@ export const HomeCareOasisReadyForExportPage: React.FC = () => {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
+  const editCorrectionNumber = async (assessment: any) => {
+    const current = Number(assessment.correctionNumber) || 0;
+    const entered = assessment.needsCorrectionRefresh ? String(current + 1) : window.prompt('Correction number', String(current));
+    if (entered === null || entered === undefined || !/^\d+$/.test(entered.trim())) return;
+    try {
+      await api.updatePatientTask(String(assessment.patientId), String(assessment.id), {
+        details: { ...(assessment.details || {}), correctionNumber: Number(entered) },
+      });
+      await fetchAssessments();
+      showToast('Correction number saved.');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Could not save correction number.');
+    }
+  };
+
   const handleExcelExport = () => {
     const headers = ['#', 'Client Name', 'Assessment Type', 'Assessment Date', 'Care Period', 'Payment Source', 'Correction #'];
     const rows = filtered.map((a, idx) => [
@@ -249,13 +264,7 @@ export const HomeCareOasisReadyForExportPage: React.FC = () => {
                       <span className="mr-2">{a.correctionNumber ?? 0}</span>
                       <button
                         type="button"
-                        onClick={() =>
-                          showToast(
-                            a.needsCorrectionRefresh
-                              ? 'Correction # refreshed.'
-                              : 'Edit Correction # opened.'
-                          )
-                        }
+                        onClick={() => void editCorrectionNumber(a)}
                         className="text-rose-600 hover:underline font-medium"
                       >
                         {a.needsCorrectionRefresh ? 'Refresh' : 'Edit'}

@@ -14,7 +14,7 @@ import { useHealthcare } from '../../context/HealthcareContext';
 import { api } from '../../services/api';
 
 interface HomeCareListClientsPageProps {
-  onNavigate?: (tabId: string) => void;
+  onNavigate?: (tabId: string, recordId?: string) => void;
 }
 
 export const HomeCareListClientsPage: React.FC<HomeCareListClientsPageProps> = ({
@@ -326,7 +326,7 @@ export const HomeCareListClientsPage: React.FC<HomeCareListClientsPageProps> = (
                     <td className="py-3 px-4 text-right space-x-3">
                       <button
                         type="button"
-                        onClick={() => onNavigate && onNavigate('client-center')}
+                        onClick={() => onNavigate && onNavigate('client-center', String(p.id))}
                         className="text-rose-600 hover:underline font-medium"
                       >
                         Edit

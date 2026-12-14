@@ -149,6 +149,8 @@ export interface IntakeMetric {
 
 export interface Referral {
   id: string;
+  firstName?: string;
+  lastName?: string;
   referralDate: string;
   requestedSoc: string;
   patientName: string;
@@ -165,11 +167,14 @@ export interface Referral {
   tags?: string;
   status?: 'pending' | 'admitted' | 'declined';
   notes?: string;
+  assignedTeamMember?: string;
 }
 
 export interface Inquiry {
   id: string;
   inquiryDate: string;
+  dob?: string;
+  gender?: 'Female' | 'Male' | 'Other' | string;
   // Patient / Client Information
   clientFirstName: string;
   clientMiddleInitial?: string;

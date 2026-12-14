@@ -13,8 +13,10 @@ import {
   AlertTriangle,
   MoreVertical,
   CheckCircle2,
+  Plus,
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { ScheduleNewVisitModal } from '../schedule/ScheduleNewVisitModal';
 
 interface HomeCareScheduleCenterPageProps {
   onNavigate?: (tabId: string) => void;
@@ -45,7 +47,7 @@ const STATUS_COLORS: Record<string, string> = {
 export const HomeCareScheduleCenterPage: React.FC<HomeCareScheduleCenterPageProps> = ({
   onNavigate,
 }) => {
-  const { patients, clinicians, visits } = useHealthcare();
+  const { patients, clinicians, employeeVisits } = useHealthcare();
 
   const [selectorMode, setSelectorMode] = useState<'Client' | 'Employee'>('Client');
   const [branch, setBranch] = useState('All Branches');
@@ -64,6 +66,8 @@ export const HomeCareScheduleCenterPage: React.FC<HomeCareScheduleCenterPageProp
   const [currentDate, setCurrentDate] = useState(() => new Date());
   const [taskSortAsc, setTaskSortAsc] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
+  const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
+  const [scheduleModalDate, setScheduleModalDate] = useState('');
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -102,18 +106,23 @@ export const HomeCareScheduleCenterPage: React.FC<HomeCareScheduleCenterPageProp
 
   const filteredVisits = useMemo(() => {
     if (!selectedPerson) return [];
-    return (visits || [])
+    return (employeeVisits || [])
       .filter((v: any) =>
         selectorMode === 'Client'
           ? String(v.patientId) === String(selectedPerson.id)
-          : String(v.clinicianId) === String(selectedPerson.id) || v.clinicianName === selectedPerson.name
+          : String(v.employeeId || v.clinicianId) === String(selectedPerson.id) || (v.employeeName || v.clinicianName) === selectedPerson.name
       )
       .sort((a: any, b: any) => {
         const da = toCalendarDate(a.scheduledDate || a.date || a.scheduledStart);
         const db = toCalendarDate(b.scheduledDate || b.date || b.scheduledStart);
         return taskSortAsc ? da.localeCompare(db) : db.localeCompare(da);
       });
-  }, [visits, selectedPerson, selectorMode, taskSortAsc]);
+  }, [employeeVisits, selectedPerson, selectorMode, taskSortAsc]);
+
+  const openScheduleModal = (date = '') => {
+    setScheduleModalDate(date);
+    setScheduleModalOpen(true);
+  };
 
   const calendarDays = useMemo(() => {
     const year = currentDate.getFullYear();
@@ -382,6 +391,9 @@ export const HomeCareScheduleCenterPage: React.FC<HomeCareScheduleCenterPageProp
               <button type="button" onClick={() => showToast('Schedule refreshed.')} className="p-2 rounded-xl border border-slate-200 hover:bg-slate-50" title="Refresh">
                 <RefreshCw className="w-3.5 h-3.5 text-rose-600" />
               </button>
+              <button type="button" onClick={() => openScheduleModal()} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-rose-200 bg-white text-rose-600 font-semibold hover:bg-rose-50">
+                <Plus className="w-3.5 h-3.5" /> Schedule Task
+              </button>
               <button
                 type="button"
                 onClick={() => setShowListTasks((p) => !p)}
@@ -402,7 +414,7 @@ export const HomeCareScheduleCenterPage: React.FC<HomeCareScheduleCenterPageProp
               <div className="grid grid-cols-7 divide-x divide-y divide-slate-100 dark:divide-slate-800">
                 {calendarDays.map((cell) => {
                   const dayTasks = filteredVisits.filter(
-                    (v: any) => String(v.scheduledDate || '').slice(0, 10) === cell.iso
+                    (v: any) => toCalendarDate(v.scheduledDate || v.date || v.scheduledStart) === cell.iso
                   );
                   const isToday = cell.iso === todayIso;
                   return (
@@ -420,6 +432,9 @@ export const HomeCareScheduleCenterPage: React.FC<HomeCareScheduleCenterPageProp
                         >
                           {cell.date.getDate()}
                         </span>
+                        <button type="button" title={`Schedule task on ${cell.iso}`} aria-label={`Schedule task on ${cell.iso}`} onClick={() => openScheduleModal(cell.iso)} className="flex h-6 w-6 items-center justify-center rounded-full text-slate-400 hover:bg-rose-100 hover:text-rose-600">
+                          <Plus className="h-3.5 w-3.5" />
+                        </button>
                       </div>
                       <div className="space-y-1">
                         {dayTasks.map((t: any) => (
@@ -431,7 +446,7 @@ export const HomeCareScheduleCenterPage: React.FC<HomeCareScheduleCenterPageProp
                           >
                             <div className="font-bold truncate">{t.visitType || 'Visit'}</div>
                             <div className="truncate">{t.timeSlot || '09:00 AM'}</div>
-                            <div className="truncate opacity-80">{t.clinicianName || 'Unassigned'}</div>
+                            <div className="truncate opacity-80">{t.employeeName || t.clinicianName || 'Unassigned'}</div>
                           </div>
                         ))}
                       </div>
@@ -490,9 +505,9 @@ export const HomeCareScheduleCenterPage: React.FC<HomeCareScheduleCenterPageProp
                             {v.authorized === false && <AlertTriangle className="w-3.5 h-3.5 text-amber-500 inline" />}
                           </td>
                           <td className="py-3 px-3">{v.paymentSource || 'Private (Self) Pay'}</td>
-                          <td className="py-3 px-3">{String(v.scheduledDate || '').slice(0, 10)} {v.timeIn || ''}</td>
-                          <td className="py-3 px-3">{String(v.scheduledDate || '').slice(0, 10)} {v.timeOut || ''}</td>
-                          <td className="py-3 px-3">{v.clinicianName || 'Unassigned'}</td>
+                          <td className="py-3 px-3">{toCalendarDate(v.scheduledDate || v.date || v.scheduledStart)} {v.timeIn || v.timeSlot || ''}</td>
+                          <td className="py-3 px-3">{toCalendarDate(v.scheduledDate || v.date || v.scheduledStart)} {v.timeOut || ''}</td>
+                          <td className="py-3 px-3">{v.employeeName || v.clinicianName || 'Unassigned'}</td>
                           <td className="py-3 px-3">{v.status || 'Not Yet Started'}</td>
                           <td className="py-3 px-3 text-center">
                             <button type="button" onClick={() => window.print()} className="text-slate-500 hover:text-slate-900">
@@ -542,6 +557,15 @@ export const HomeCareScheduleCenterPage: React.FC<HomeCareScheduleCenterPageProp
           </tbody>
         </table>
       </section>
+      <ScheduleNewVisitModal
+        isOpen={scheduleModalOpen}
+        onClose={() => setScheduleModalOpen(false)}
+        defaultDate={scheduleModalDate}
+        defaultPatientId={selectorMode === 'Client' ? String(selectedPerson?.id || '') : undefined}
+        defaultPatientName={selectorMode === 'Client' && selectedPerson ? `${selectedPerson.firstName || ''} ${selectedPerson.lastName || ''}`.trim() : ''}
+        defaultClinicianId={selectorMode === 'Employee' ? String(selectedPerson?.id || '') : undefined}
+        onSuccess={showToast}
+      />
     </div>
   );
 };

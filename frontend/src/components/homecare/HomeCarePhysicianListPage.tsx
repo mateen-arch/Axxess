@@ -14,6 +14,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { api } from '../../services/api';
+import { HomeCareEditRecordModal } from './HomeCareEditRecordModal';
 
 interface HomeCarePhysicianListPageProps {
   onNavigate?: (tabId: string) => void;
@@ -31,6 +32,7 @@ export const HomeCarePhysicianListPage: React.FC<HomeCarePhysicianListPageProps>
   const [sortKey, setSortKey] = useState<SortKey>('name');
   const [sortAsc, setSortAsc] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
+  const [editingPhysician, setEditingPhysician] = useState<any | null>(null);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -264,7 +266,7 @@ export const HomeCarePhysicianListPage: React.FC<HomeCarePhysicianListPageProps>
                       <div className="inline-flex items-center gap-2.5">
                         <button
                           type="button"
-                          onClick={() => onNavigate && onNavigate('create-physician')}
+                          onClick={() => setEditingPhysician(p)}
                           title="Edit"
                           className="text-slate-500 hover:text-rose-600"
                         >
@@ -288,6 +290,15 @@ export const HomeCarePhysicianListPage: React.FC<HomeCarePhysicianListPageProps>
         </div>
         <TablePagination page={page} totalPages={totalPages} totalItems={totalItems} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={setPageSize} />
       </div>
+      {editingPhysician && <HomeCareEditRecordModal title="Edit Physician" record={{ ...editingPhysician, specialty: editingPhysician.profileDetails?.specialty || '', otherProviderId: editingPhysician.profileDetails?.otherProviderId || '' }} onClose={() => setEditingPhysician(null)} fields={[
+        { key: 'firstName', label: 'First name' }, { key: 'middleInitial', label: 'Middle initial' }, { key: 'lastName', label: 'Last name' },
+        { key: 'credentials', label: 'Credentials' }, { key: 'npi', label: 'NPI' }, { key: 'taxonomyCode', label: 'Taxonomy code' },
+        { key: 'medicaidProviderId', label: 'Medicaid provider ID' }, { key: 'otherProviderId', label: 'Other provider ID' },
+        { key: 'specialty', label: 'Specialty' }, { key: 'addressLine1', label: 'Address' }, { key: 'addressLine2', label: 'Address line 2' },
+        { key: 'city', label: 'City' }, { key: 'state', label: 'State' }, { key: 'zip', label: 'ZIP' },
+        { key: 'phone', label: 'Phone' }, { key: 'fax', label: 'Fax' }, { key: 'email', label: 'Email' },
+        { key: 'orderDeliveryMethod', label: 'Order delivery method' }, { key: 'status', label: 'Status' }, { key: 'comments', label: 'Comments', type: 'textarea' },
+      ]} onSave={async (updated) => { await api.updatePhysician(String(editingPhysician.id), { ...updated, profileDetails: { ...(editingPhysician.profileDetails || {}), otherProviderId: updated.otherProviderId, specialty: updated.specialty } }); await fetchPhysicians(); }} />}
     </div>
   );
 };

@@ -2,6 +2,42 @@ import crypto from 'crypto';
 import nodemailer from 'nodemailer';
 type InvitationQuery = { query: (sql: string, values?: unknown[]) => Promise<any> };
 
+export async function sendCareMessageEmail(input: {
+  to: string[];
+  subject: string;
+  html: string;
+  text: string;
+  attachments?: Array<{ name?: string; type?: string; dataUrl?: string }>;
+}) {
+  const smtpUser = String(process.env.SMTP_USER || '').trim();
+  const smtpPass = String(process.env.SMTP_PASS || '').replace(/\s+/g, '').trim();
+  if (!smtpUser || !smtpPass) throw new Error('SMTP email delivery is not configured.');
+  const port = Number(process.env.SMTP_PORT || 465);
+  const transporter = nodemailer.createTransport({
+    host: String(process.env.SMTP_HOST || 'smtp.gmail.com').trim(),
+    port,
+    secure: port === 465,
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 20_000,
+    auth: { user: smtpUser, pass: smtpPass },
+  });
+  const attachments = (input.attachments || []).flatMap((file) => {
+    const match = /^data:([^;,]+)?;base64,([a-z\d+/=]+)$/i.exec(file.dataUrl || '');
+    if (!match) return [];
+    return [{ filename: file.name || 'attachment', content: Buffer.from(match[2], 'base64'), contentType: file.type || match[1] || 'application/octet-stream' }];
+  });
+  const sent = await transporter.sendMail({
+    from: String(process.env.SMTP_FROM || process.env.EMAIL_FROM || `CareOrbit <${smtpUser}>`).trim(),
+    to: input.to,
+    subject: input.subject,
+    html: input.html,
+    text: input.text,
+    attachments,
+  });
+  return { providerMessageId: sent.messageId || null };
+}
+
 const INVITATION_TTL_HOURS = 24;
 
 function getBaseUrl() {

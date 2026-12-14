@@ -48,6 +48,7 @@ import { HomeCareMissedVisitsListPage } from '../homecare/HomeCareMissedVisitsLi
 import { HomeCareTreatmentListPage } from '../homecare/HomeCareTreatmentListPage';
 import { HomeCarePrintQueuePage } from '../homecare/HomeCarePrintQueuePage';
 import { HomeCareClientCenterPage } from '../homecare/HomeCareClientCenterPage';
+import { HomeCareEditClientPage } from '../homecare/HomeCareEditClientPage';
 import { HomeCarePendingAdmissionsPage } from '../homecare/HomeCarePendingAdmissionsPage';
 import { HomeCareNonAdmittedClientsPage } from '../homecare/HomeCareNonAdmittedClientsPage';
 import { HomeCareHospitalizationLogsPage } from '../homecare/HomeCareHospitalizationLogsPage';
@@ -79,8 +80,10 @@ export const CareOrbitHomeCareApp: React.FC = () => {
   } = useHealthcare();
 
   const [isAppSwitcherOpen, setIsAppSwitcherOpen] = useState(false);
+  const [selectedHomeCareClientId, setSelectedHomeCareClientId] = useState('');
 
-  const handleSelectTab = (tabId: string) => {
+  const handleSelectTab = (tabId: string, recordId?: string) => {
+    if (recordId) setSelectedHomeCareClientId(recordId);
     if (tabId === 'switch-to-home-health') {
       setCurrentWebsite('home_health');
       return;
@@ -319,7 +322,9 @@ export const CareOrbitHomeCareApp: React.FC = () => {
           ) : homeCareTab === 'print-queue' ? (
             <HomeCarePrintQueuePage onCancel={() => setHomeCareTab('dashboard')} />
           ) : homeCareTab === 'client-center' ? (
-            <HomeCareClientCenterPage onNavigate={handleSelectTab} />
+            <HomeCareClientCenterPage initialClientId={selectedHomeCareClientId} onNavigate={handleSelectTab} />
+          ) : homeCareTab === 'edit-client' ? (
+            <HomeCareEditClientPage patientId={selectedHomeCareClientId} onCancel={() => setHomeCareTab('client-center')} onSaved={() => setHomeCareTab('client-center')} />
           ) : homeCareTab === 'pending-admissions' ? (
             <HomeCarePendingAdmissionsPage onNavigate={handleSelectTab} />
           ) : homeCareTab === 'non-admissions' ? (

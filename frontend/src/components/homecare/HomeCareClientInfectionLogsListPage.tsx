@@ -10,6 +10,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { api } from '../../services/api';
+import { HomeCareEditRecordModal } from './HomeCareEditRecordModal';
 
 interface HomeCareClientInfectionLogsListPageProps {
   onNavigate?: (tabId: string) => void;
@@ -36,6 +37,7 @@ export const HomeCareClientInfectionLogsListPage: React.FC<
   const [sortAsc, setSortAsc] = useState(false);
   const [pageSize, setPageSize] = useState(10);
   const [toast, setToast] = useState<string | null>(null);
+  const [editingLog, setEditingLog] = useState<any | null>(null);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -315,7 +317,7 @@ export const HomeCareClientInfectionLogsListPage: React.FC<
                     <td className="py-3 px-3">{Array.isArray(l.tags) ? l.tags.join(', ') : '—'}</td>
                     <td className="py-3 px-3 text-right">
                       <div className="inline-flex items-center gap-2">
-                        <button type="button" onClick={() => onNavigate && onNavigate('create-client-infection-log')} title="Edit" className="text-slate-500 hover:text-rose-600">
+                        <button type="button" onClick={() => setEditingLog(l)} title="Edit" className="text-slate-500 hover:text-rose-600">
                           <Pencil className="w-3.5 h-3.5" />
                         </button>
                         <button type="button" onClick={() => { setLogs((p) => p.filter((x) => x.id !== l.id)); showToast('Infection log deleted.'); }} title="Delete" className="text-slate-500 hover:text-rose-600">
@@ -348,6 +350,15 @@ export const HomeCareClientInfectionLogsListPage: React.FC<
           </div>
         </div>
       </div>
+      {editingLog && <HomeCareEditRecordModal title="Edit Client Infection Log" record={editingLog} onClose={() => setEditingLog(null)} fields={[
+        { key: 'dateOfInfection', label: 'Date of infection', type: 'date' }, { key: 'episodePeriod', label: 'Care period' },
+        { key: 'infectionSite', label: 'Infection site' }, { key: 'infectionType', label: 'Infection type' },
+        { key: 'pathogen', label: 'Pathogen' }, { key: 'treatment', label: 'Treatment' },
+        { key: 'precautions', label: 'Precautions', type: 'textarea' }, { key: 'physicianNotified', label: 'Physician notified', type: 'checkbox' },
+        { key: 'physicianName', label: 'Physician name' }, { key: 'resolved', label: 'Resolved', type: 'checkbox' },
+        { key: 'resolutionDate', label: 'Resolution date', type: 'date' }, { key: 'surveillanceNotes', label: 'Surveillance notes', type: 'textarea' },
+        { key: 'createdBy', label: 'Recorded by' },
+      ]} onSave={async (updated) => { await api.updateInfectionLog(String(editingLog.id), updated); await fetchLogs(); showToast('Client infection log updated.'); }} />}
     </div>
   );
 };

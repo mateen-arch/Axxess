@@ -150,9 +150,13 @@ export const InquiryDetailDrawer: React.FC = () => {
 
             {selectedInquiry.status !== 'converted' ? (
               <button
-                onClick={() => {
-                  convertInquiryToReferral(selectedInquiry.id);
-                  setSelectedInquiry(null);
+                onClick={async () => {
+                  try {
+                    await convertInquiryToReferral(selectedInquiry.id);
+                    setSelectedInquiry(null);
+                  } catch (error) {
+                    window.alert(error instanceof Error ? error.message : 'Could not convert inquiry to referral.');
+                  }
                 }}
                 className="px-4 py-2 text-xs font-black text-white bg-gradient-to-r from-emerald-600 to-emerald-700 hover:from-emerald-500 hover:to-emerald-600 rounded-xl shadow-xs flex items-center gap-1.5 transition-all"
               >

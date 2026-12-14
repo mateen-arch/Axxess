@@ -28,7 +28,7 @@ export const HomeCareNewMessagePage: React.FC<HomeCareNewMessagePageProps> = ({
   onCancel,
   onSuccess,
 }) => {
-  const { patients, clinicians, authUser } = useHealthcare();
+  const { patients, authUser } = useHealthcare();
 
   const [recipientInput, setRecipientInput] = useState('');
   const [recipients, setRecipients] = useState<string[]>([]);
@@ -86,6 +86,8 @@ export const HomeCareNewMessagePage: React.FC<HomeCareNewMessagePageProps> = ({
       await api.createMessage({
         to: finalRecipients.join(', '),
         toName: finalRecipients.join(', '),
+        recipients: finalRecipients,
+        recipientEmails: finalRecipients,
         from: authUser?.email || senderName,
         fromName: senderName,
         subject: subject.trim() || '(No Subject)',
@@ -94,11 +96,11 @@ export const HomeCareNewMessagePage: React.FC<HomeCareNewMessagePageProps> = ({
         patientId: regardingClientId || undefined,
         readReceipt,
         attachmentNames: attachments.map((f) => f.name),
-        folder: 'inbox',
+        folder: 'sent',
         serviceLine: 'home_care',
       });
 
-      showToast('success', 'Message sent successfully!');
+      showToast('success', 'Email accepted by the SMTP server.');
       setRecipients([]);
       setRecipientInput('');
       setSubject('');
@@ -109,7 +111,7 @@ export const HomeCareNewMessagePage: React.FC<HomeCareNewMessagePageProps> = ({
       if (onSuccess) onSuccess();
     } catch (err) {
       console.error('Failed to send message:', err);
-      showToast('error', 'Failed to send message. Please try again.');
+      showToast('error', err instanceof Error ? err.message : 'Failed to send message. Please try again.');
     } finally {
       setSending(false);
     }
@@ -189,7 +191,6 @@ export const HomeCareNewMessagePage: React.FC<HomeCareNewMessagePageProps> = ({
                 ))}
                 <input
                   type="text"
-                  list="homecare-msg-recipients"
                   value={recipientInput}
                   onChange={(e) => setRecipientInput(e.target.value)}
                   onKeyDown={(e) => {
@@ -201,14 +202,9 @@ export const HomeCareNewMessagePage: React.FC<HomeCareNewMessagePageProps> = ({
                   onBlur={() => {
                     if (recipientInput.trim()) addRecipient(recipientInput);
                   }}
-                  placeholder="Type recipient name or email and press Enter..."
+                  placeholder="Type recipient email and press Enter..."
                   className="flex-1 min-w-[180px] bg-transparent text-xs py-1 focus:outline-none"
                 />
-                <datalist id="homecare-msg-recipients">
-                  {(clinicians || []).map((c: any) => (
-                    <option key={c.id} value={c.name} />
-                  ))}
-                </datalist>
               </div>
             </div>
 

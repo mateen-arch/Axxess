@@ -9,6 +9,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { api } from '../../services/api';
+import { HomeCareEditRecordModal } from './HomeCareEditRecordModal';
 
 interface HomeCareTreatmentListPageProps {
   onNavigate?: (tabId: string) => void;
@@ -22,6 +23,7 @@ export const HomeCareTreatmentListPage: React.FC<HomeCareTreatmentListPageProps>
   const [searchText, setSearchText] = useState('');
   const [sortAsc, setSortAsc] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
+  const [editingTreatment, setEditingTreatment] = useState<any | null>(null);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -182,7 +184,7 @@ export const HomeCareTreatmentListPage: React.FC<HomeCareTreatmentListPageProps>
                     <td className="py-3 px-4 text-right space-x-3">
                       <button
                         type="button"
-                        onClick={() => onNavigate && onNavigate('create-treatment')}
+                        onClick={() => setEditingTreatment(t)}
                         className="text-rose-600 hover:underline font-medium"
                       >
                         Edit
@@ -203,6 +205,10 @@ export const HomeCareTreatmentListPage: React.FC<HomeCareTreatmentListPageProps>
         </div>
         <TablePagination page={page} totalPages={totalPages} totalItems={totalItems} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={setPageSize} />
       </div>
+      {editingTreatment && <HomeCareEditRecordModal title="Edit Treatment" record={editingTreatment} onClose={() => setEditingTreatment(null)} fields={[
+        { key: 'title', label: 'Treatment title' }, { key: 'status', label: 'Status' },
+        { key: 'instruction', label: 'Instructions', type: 'textarea' },
+      ]} onSave={async (updated) => { await api.updateAgencyCatalogRecord('treatment', String(editingTreatment.id), { name: String(updated.title || ''), status: updated.status, data: { instruction: updated.instruction || '' } }); await fetchTreatments(); }} />}
     </div>
   );
 };

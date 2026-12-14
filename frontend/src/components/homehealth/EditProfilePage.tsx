@@ -126,6 +126,7 @@ export const EditProfilePage: React.FC<EditProfilePageProps> = ({
   // UI state
   const [showErrors, setShowErrors] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [saveError, setSaveError] = useState('');
   const [toastMessage, setToastMessage] = useState('Profile and security credentials updated successfully!');
 
   // Fetch real data from PostgreSQL database on mount
@@ -169,15 +170,17 @@ export const EditProfilePage: React.FC<EditProfilePageProps> = ({
     };
   }, []);
 
-  const isValid = Boolean(
-    addressLine1.trim() &&
-    city.trim() &&
-    state &&
-    zip.trim() &&
-    mobilePhone1.length === 3 &&
-    mobilePhone2.length === 3 &&
-    mobilePhone3.length === 4
-  );
+  const isMobilePhoneValid = mobilePhone1.length === 3 && mobilePhone2.length === 3 && mobilePhone3.length === 4;
+  const validationErrors = [
+    !addressLine1.trim() && 'Address Line 1 is required.',
+    !city.trim() && 'City is required.',
+    !state && 'State is required.',
+    !zip.trim() && 'ZIP is required.',
+    !isMobilePhoneValid && 'Mobile Phone must contain all 10 digits (3-3-4 format).',
+    Boolean(newPassword && newPassword !== confirmPassword) && 'The new password and confirmation do not match.',
+    Boolean(newSignature && newSignature !== confirmSignature) && 'The new signature PIN and confirmation do not match.',
+  ].filter((message): message is string => Boolean(message));
+  const isValid = validationErrors.length === 0;
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -198,6 +201,8 @@ export const EditProfilePage: React.FC<EditProfilePageProps> = ({
 
     try {
       setIsSaving(true);
+      setSaveError('');
+      setShowErrors(false);
       const homePhone = formatPhone(homePhone1, homePhone2, homePhone3);
       const mobilePhone = formatPhone(mobilePhone1, mobilePhone2, mobilePhone3);
 
@@ -237,6 +242,7 @@ export const EditProfilePage: React.FC<EditProfilePageProps> = ({
       }, 4000);
     } catch (err: any) {
       console.error('Error saving profile to database:', err);
+      setSaveError(err?.message || 'Could not save your profile. Please try again.');
     } finally {
       setIsSaving(false);
     }
@@ -345,10 +351,17 @@ export const EditProfilePage: React.FC<EditProfilePageProps> = ({
       )}
 
       {/* Validation Error Banner */}
-      {showErrors && !isValid && (
+      {saveError && (
+        <div role="alert" className="flex items-center gap-2 border-b border-rose-200 bg-rose-50/90 px-6 py-2.5 text-xs font-semibold text-rose-800 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-200 animate-fadeIn">
+          <AlertTriangle size={15} className="shrink-0 text-rose-600" />
+          <span>{saveError}</span>
+        </div>
+      )}
+
+      {showErrors && validationErrors.length > 0 && (
         <div className="flex items-center gap-2 border-b border-rose-200 bg-rose-50/90 px-6 py-2.5 text-xs font-semibold text-rose-800 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-200 animate-fadeIn">
           <AlertTriangle size={15} className="shrink-0 text-rose-600" />
-          <span>Please complete all required fields (Address, City, State, Zip, Mobile Phone). If changing password or signature, ensure both confirmation fields match.</span>
+          <span>{validationErrors.join(' ')}</span>
         </div>
       )}
 
@@ -692,29 +705,36 @@ export const EditProfilePage: React.FC<EditProfilePageProps> = ({
                       </label>
                       <div className="flex items-center gap-2">
                         <input
-                          type="text"
+                          type="tel"
                           maxLength={3}
+                          aria-label="Mobile phone area code, 3 digits"
+                          aria-invalid={showErrors && !isMobilePhoneValid}
                           value={mobilePhone1}
                           onChange={(e) => setMobilePhone1(e.target.value.replace(/\D/g, ''))}
-                          className="w-16 h-9 rounded-xl border border-pearl-200 bg-white text-center text-xs font-medium text-slate-900 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500"
+                          className={`w-16 h-9 rounded-xl border bg-white text-center text-xs font-medium text-slate-900 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500 ${showErrors && !isMobilePhoneValid ? 'border-rose-500 dark:border-rose-500' : 'border-pearl-200 dark:border-charcoal-700'}`}
                         />
                         <span className="text-slate-400 font-bold">-</span>
                         <input
-                          type="text"
+                          type="tel"
                           maxLength={3}
+                          aria-label="Mobile phone prefix, 3 digits"
                           value={mobilePhone2}
                           onChange={(e) => setMobilePhone2(e.target.value.replace(/\D/g, ''))}
-                          className="w-16 h-9 rounded-xl border border-pearl-200 bg-white text-center text-xs font-medium text-slate-900 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500"
+                          aria-invalid={showErrors && !isMobilePhoneValid}
+                          className={`w-16 h-9 rounded-xl border bg-white text-center text-xs font-medium text-slate-900 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500 ${showErrors && !isMobilePhoneValid ? 'border-rose-500 dark:border-rose-500' : 'border-pearl-200 dark:border-charcoal-700'}`}
                         />
                         <span className="text-slate-400 font-bold">-</span>
                         <input
-                          type="text"
+                          type="tel"
                           maxLength={4}
+                          aria-label="Mobile phone line number, 4 digits"
                           value={mobilePhone3}
                           onChange={(e) => setMobilePhone3(e.target.value.replace(/\D/g, ''))}
-                          className="flex-1 h-9 rounded-xl border border-pearl-200 bg-white text-center text-xs font-medium text-slate-900 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500"
+                          aria-invalid={showErrors && !isMobilePhoneValid}
+                          className={`flex-1 h-9 rounded-xl border bg-white text-center text-xs font-medium text-slate-900 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500 ${showErrors && !isMobilePhoneValid ? 'border-rose-500 dark:border-rose-500' : 'border-pearl-200 dark:border-charcoal-700'}`}
                         />
                       </div>
+                      {showErrors && !isMobilePhoneValid && <p className="text-[11px] font-semibold text-rose-600 dark:text-rose-400">Enter a 10-digit mobile number: 3 digits, 3 digits, then 4 digits.</p>}
                     </div>
 
                     {/* Software Language: English / Español */}

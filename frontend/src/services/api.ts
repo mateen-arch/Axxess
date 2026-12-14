@@ -480,6 +480,13 @@ export const api = {
     return res.json();
   },
 
+  async updateInfectionLog(id: string, data: any) {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/infection-logs/${encodeURIComponent(id)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+    const result = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(result.error || 'Failed to update infection log');
+    return result;
+  },
+
   // Incident Logs
 
   async getIncidentLogs() {
@@ -507,6 +514,13 @@ export const api = {
       throw new Error(err.error || 'Failed to create incident log');
     }
     return res.json();
+  },
+
+  async updateIncidentLog(id: string, data: any) {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/incident-logs/${encodeURIComponent(id)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+    const result = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(result.error || 'Failed to update incident log');
+    return result;
   },
 
   async getOrganization() {
@@ -576,7 +590,10 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
-    if (!res.ok) throw new Error('Failed to send message');
+    if (!res.ok) {
+      const payload = await res.json().catch(() => ({}));
+      throw new Error(payload.error || 'Failed to send message');
+    }
     return res.json();
   },
 
@@ -686,6 +703,13 @@ export const api = {
     return res.json();
   },
 
+  async updateCommunicationNote(id: string, data: any) {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/communication-notes/${encodeURIComponent(id)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+    const result = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(result.error || 'Failed to update communication note');
+    return result;
+  },
+
   // Face-to-Face Encounters
 
   async getOrders(patientId?: string, status?: string) {
@@ -726,6 +750,13 @@ export const api = {
     return res.json();
   },
 
+  async updateOrder(id: string, data: any) {
+    const res = await authorizedFetch(`${API_BASE_URL}/api/orders/${encodeURIComponent(id)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+    const result = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(result.error || 'Failed to update order');
+    return result;
+  },
+
   // Face-to-Face Encounters
 
   async getPatients() {
@@ -739,6 +770,15 @@ export const api = {
     const result = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(result.error || 'Failed to update patient');
     return result;
+  },
+  async updatePatientPhoto(id: string, photo: string, fileName: string) {
+    const res = await authorizedFetch(API_BASE_URL + '/api/patients/' + encodeURIComponent(id) + '/photo', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ photo, fileName }),
+    });
+    if (!res.ok) throw new Error('Failed to save client photo');
+    return res.json();
   },
 
   async markOrdersPrinted(ids: string[]) {
@@ -831,7 +871,10 @@ export const api = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
     });
-    if (!res.ok) throw new Error('Failed to convert inquiry');
+    if (!res.ok) {
+      const payload = await res.json().catch(() => ({}));
+      throw new Error(payload.error || 'Failed to convert inquiry');
+    }
     return res.json();
   },
 

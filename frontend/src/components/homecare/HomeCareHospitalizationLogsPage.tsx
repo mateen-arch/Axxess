@@ -11,6 +11,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { api } from '../../services/api';
+import { HomeCareEditRecordModal } from './HomeCareEditRecordModal';
 
 type SortKey =
   | 'mrn'
@@ -37,10 +38,16 @@ export const HomeCareHospitalizationLogsPage: React.FC = () => {
   const [sortKey, setSortKey] = useState<SortKey>('inDate');
   const [sortAsc, setSortAsc] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [editingLog, setEditingLog] = useState<any | null>(null);
 
   const showToast = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(null), 3000);
+  };
+
+  const toDateInput = (value?: string) => {
+    const match = String(value || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+    return match ? `${match[3]}-${match[1].padStart(2, '0')}-${match[2].padStart(2, '0')}` : String(value || '').slice(0, 10);
   };
 
   const fetchLogs = useCallback(async () => {
@@ -305,7 +312,7 @@ export const HomeCareHospitalizationLogsPage: React.FC = () => {
                     <td className="py-3 px-3">{Array.isArray(l.tags) ? l.tags.join(', ') : '—'}</td>
                     <td className="py-3 px-3 text-right">
                       <div className="inline-flex items-center gap-2">
-                        <button type="button" onClick={() => showToast('Edit hospitalization log.')} title="Edit" className="text-slate-500 hover:text-rose-600">
+                        <button type="button" onClick={() => setEditingLog({ ...l, hospitalizationDate: toDateInput(l.hospitalizationDate || l.inDate), transferDate: toDateInput(l.transferDate), reasons: Array.isArray(l.reasons) ? l.reasons : l.reason ? [l.reason] : [] })} title="Edit" className="text-slate-500 hover:text-rose-600">
                           <Pencil className="w-3.5 h-3.5" />
                         </button>
                         <button type="button" onClick={() => { setLogs((p) => p.filter((x) => x.id !== l.id)); showToast('Hospitalization log deleted.'); }} title="Delete" className="text-slate-500 hover:text-rose-600">
@@ -321,6 +328,11 @@ export const HomeCareHospitalizationLogsPage: React.FC = () => {
         </div>
         <TablePagination page={page} totalPages={totalPages} totalItems={totalItems} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={setPageSize} />
       </div>
+      {editingLog && <HomeCareEditRecordModal title="Edit Hospitalization Log" record={editingLog} onClose={() => setEditingLog(null)} fields={[
+        { key: 'facility', label: 'Facility' }, { key: 'hospitalizationDate', label: 'Hospitalization date', type: 'date' },
+        { key: 'transferDate', label: 'Transfer date', type: 'date' }, { key: 'reasons', label: 'Reasons (comma separated)' },
+        { key: 'narrative', label: 'Narrative', type: 'textarea' }, { key: 'user', label: 'Updated by' },
+      ]} onSave={async (updated) => { await api.updateHospitalization(String(editingLog.id), updated); await fetchLogs(); showToast('Hospitalization log updated.'); }} />}
     </div>
   );
 };

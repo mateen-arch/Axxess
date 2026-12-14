@@ -153,6 +153,8 @@ interface HealthcareContextType {
   setSelectedPatient: (pat: Patient | null) => void;
   selectedInquiry: Inquiry | null;
   setSelectedInquiry: (inq: Inquiry | null) => void;
+  pendingPatientReferral: Referral | null;
+  setPendingPatientReferral: (referral: Referral | null) => void;
   isNewPatientModalOpen: boolean;
   setIsNewPatientModalOpen: (open: boolean) => void;
   isInquiryModalOpen: boolean;
@@ -168,8 +170,9 @@ interface HealthcareContextType {
   updateInquiry: (id: string, inquiry: Partial<Inquiry>) => Promise<void> | void;
   addNewReferral: (referral: Omit<Referral, 'id'>) => Promise<void> | void;
   updateReferral: (id: string, referral: Partial<Referral>) => Promise<void> | void;
+  markReferralAdmitted: (id: string) => Promise<void>;
   deleteReferral: (id: string) => Promise<void> | void;
-  convertInquiryToReferral: (id: string) => Promise<void> | void;
+  convertInquiryToReferral: (id: string) => Promise<Referral>;
   deleteInquiry: (id: string) => Promise<void> | void;
 
   // Platform Website Architecture ('hub' | 'central' | 'home_health' | 'home_care' | 'connect')
@@ -672,6 +675,7 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [homeCareTab, setHomeCareTab] = useState<string>(initialRoute?.homeCareTab || 'dashboard');
   const [chartTasks, setChartTasks] = useState<PatientChartTask[]>([]);
   const [selectedInquiry, setSelectedInquiry] = useState<Inquiry | null>(null);
+  const [pendingPatientReferral, setPendingPatientReferral] = useState<Referral | null>(null);
   const [isInquiryModalOpen, setIsInquiryModalOpen] = useState(false);
   const [isNewPatientModalOpen, setIsNewPatientModalOpen] = useState(false);
   const [isNewReferralModalOpen, setIsNewReferralModalOpen] = useState(false);
@@ -985,7 +989,9 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       const payload = {
         subject: message.subject,
         body: message.body || message.snippet,
+        plainText: (message as any).plainText || message.snippet,
         recipients: message.recipientNames || [message.patientName || 'Care Team'],
+        recipientEmails: (message as any).recipientEmails || [],
         priority: message.priority || 'routine',
         serviceLine: message.serviceLine || 'home_health',
         patientId: message.regardingPatientId || null,
@@ -1147,7 +1153,7 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       refreshDashboardData();
     } catch (err) {
       console.error('Failed to update inquiry in database:', err);
-      setInquiries(prev => prev.map(item => item.id === id ? { ...item, ...updatedData } : item));
+      throw err;
     }
   };
 
@@ -1169,8 +1175,14 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       refreshDashboardData();
     } catch (err) {
       console.error('Failed to update referral in database:', err);
-      setReferrals(prev => prev.map(item => item.id === id ? { ...item, ...updatedData } : item));
+      throw err;
     }
+  };
+
+  const markReferralAdmitted = async (id: string) => {
+    const updated = await api.updateReferral(id, { status: 'admitted' });
+    setReferrals(prev => prev.map(item => item.id === id ? { ...item, ...updated, status: 'admitted' } : item));
+    await refreshDashboardData();
   };
 
   const deleteReferral = async (id: string) => {
@@ -1187,14 +1199,14 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const convertInquiryToReferral = async (id: string) => {
     try {
       const res = await api.convertInquiryToReferral(id);
+      if (!res.convertedReferral) throw new Error('The referral was not created. Please try again.');
       setInquiries(prev => prev.map(item => item.id === id ? { ...item, status: 'converted' } : item));
-      if (res.convertedReferral) {
-        setReferrals(prev => [res.convertedReferral, ...prev]);
-      }
+      setReferrals(prev => [res.convertedReferral, ...prev.filter(referral => referral.id !== res.convertedReferral.id)]);
       refreshDashboardData();
+      return res.convertedReferral as Referral;
     } catch (err) {
       console.error('Failed to convert inquiry in database:', err);
-      setInquiries(prev => prev.map(item => item.id === id ? { ...item, status: 'converted' } : item));
+      throw err;
     }
   };
 
@@ -1313,6 +1325,8 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         setSelectedPatient,
         selectedInquiry,
         setSelectedInquiry,
+        pendingPatientReferral,
+        setPendingPatientReferral,
         isNewPatientModalOpen,
         setIsNewPatientModalOpen,
         isInquiryModalOpen,
@@ -1328,6 +1342,7 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         updateInquiry,
         addNewReferral,
         updateReferral,
+        markReferralAdmitted,
         deleteReferral,
         convertInquiryToReferral,
         deleteInquiry,

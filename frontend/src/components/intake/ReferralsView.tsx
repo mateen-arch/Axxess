@@ -11,7 +11,8 @@ import {
   ChevronRight,
   Trash2,
   Edit2,
-  UserCheck
+  UserCheck,
+  UserPlus
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
 import { Referral } from '../../types';
@@ -24,6 +25,9 @@ export const ReferralsView: React.FC = () => {
     deleteReferral,
     intakeSubTab,
     setIntakeSubTab,
+    setPendingPatientReferral,
+    setHomeHealthTab,
+    setCurrentWebsite,
   } = useHealthcare();
 
   // Search & Filter State
@@ -50,6 +54,12 @@ export const ReferralsView: React.FC = () => {
   const handleOpenEdit = (ref: Referral) => {
     setEditingReferral(ref);
     setIsModalOpen(true);
+  };
+
+  const handleStartAdmission = (referral: Referral) => {
+    setPendingPatientReferral(referral);
+    setHomeHealthTab('create-patient');
+    setCurrentWebsite('home_health');
   };
 
   // Filtered Referrals
@@ -362,7 +372,7 @@ export const ReferralsView: React.FC = () => {
                       <td className="py-3.5 px-4 whitespace-nowrap">
                         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20">
                           <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
-                          Ready for Admission
+                          {item.status === 'admitted' ? 'Patient Created' : item.status === 'declined' ? 'Declined' : 'Ready for Admission'}
                         </span>
                         <div className="text-[10px] text-slate-400 mt-0.5 font-mono">Ref: {item.referralDate}</div>
                       </td>
@@ -370,6 +380,18 @@ export const ReferralsView: React.FC = () => {
                       {/* Column 6: Actions */}
                       <td className="py-3.5 px-4 text-right whitespace-nowrap">
                         <div className="flex items-center justify-end gap-1">
+                          {item.status === 'admitted' ? (
+                            <span className="px-2 text-[10px] font-bold text-emerald-700 dark:text-emerald-400">Admitted</span>
+                          ) : item.status !== 'declined' && (
+                            <button
+                              type="button"
+                              onClick={(e) => { e.stopPropagation(); handleStartAdmission(item); }}
+                              className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2 py-1.5 text-[10px] font-extrabold text-white transition hover:bg-emerald-700"
+                              title="Continue this referral in the patient admission form"
+                            >
+                              <UserPlus size={13} />Admit
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={(e) => {

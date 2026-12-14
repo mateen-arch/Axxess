@@ -210,5 +210,6 @@ function collectTitles(nodes: HomeCareNavNode[], map: Record<string, string>) {
 export const HOME_CARE_PAGE_TITLES: Record<string, string> = (() => {
   const map: Record<string, string> = {};
   collectTitles(HOME_CARE_NAV_SECTIONS, map);
+  map['edit-client'] = 'Edit Client';
   return map;
 })();

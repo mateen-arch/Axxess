@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
 import { api } from '../../services/api';
+import { HomeCareEditRecordModal } from './HomeCareEditRecordModal';
 
 interface HomeCareIncidentLogsListPageProps {
   onNavigate?: (tabId: string) => void;
@@ -34,7 +35,8 @@ type SortKey =
 export const HomeCareIncidentLogsListPage: React.FC<
   HomeCareIncidentLogsListPageProps
 > = ({ onNavigate }) => {
-  const { incidentLogs } = useHealthcare();
+  const { incidentLogs, refreshDashboardData } = useHealthcare();
+  const [editingLog, setEditingLog] = useState<any | null>(null);
   const [branches, setBranches] = useState<string[]>([]);
   const [selectedBranches, setSelectedBranches] = useState<string[]>([]);
   const [startDate, setStartDate] = useState('');
@@ -312,7 +314,7 @@ export const HomeCareIncidentLogsListPage: React.FC<
                     <td className="py-3 px-3">{Array.isArray(log.clientTags) ? log.clientTags.join(', ') : '—'}</td>
                     <td className="py-3 px-3 text-right">
                       <div className="inline-flex items-center gap-2">
-                        <button type="button" onClick={() => onNavigate && onNavigate('create-incident-log')} title="Edit" className="text-slate-500 hover:text-rose-600">
+                        <button type="button" onClick={() => setEditingLog(log)} title="Edit" className="text-slate-500 hover:text-rose-600">
                           <Pencil className="w-3.5 h-3.5" />
                         </button>
                         <button type="button" onClick={() => { setRemovedIds((p) => [...p, log.id]); showToast('Incident log deleted.'); }} title="Delete" className="text-slate-500 hover:text-rose-600">
@@ -328,6 +330,14 @@ export const HomeCareIncidentLogsListPage: React.FC<
         </div>
         <TablePagination page={page} totalPages={totalPages} totalItems={totalItems} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={setPageSize} />
       </div>
+      {editingLog && <HomeCareEditRecordModal title="Edit Incident Log" record={editingLog} onClose={() => setEditingLog(null)} fields={[
+        { key: 'incidentDate', label: 'Incident date', type: 'date' }, { key: 'incidentTime', label: 'Incident time' },
+        { key: 'incidentType', label: 'Incident type' }, { key: 'location', label: 'Location' },
+        { key: 'injurySustained', label: 'Injury sustained', type: 'checkbox' }, { key: 'injuryDescription', label: 'Injury description', type: 'textarea' },
+        { key: 'narrative', label: 'Narrative', type: 'textarea' }, { key: 'actionTaken', label: 'Action taken', type: 'textarea' },
+        { key: 'physicianNotified', label: 'Physician notified', type: 'checkbox' }, { key: 'supervisorNotified', label: 'Supervisor notified', type: 'checkbox' },
+        { key: 'reporterName', label: 'Reporter name' }, { key: 'reporterRole', label: 'Reporter role' }, { key: 'status', label: 'Status' },
+      ]} onSave={async (updated) => { await api.updateIncidentLog(String(editingLog.id), updated); await refreshDashboardData(); }} />}
     </div>
   );
 };

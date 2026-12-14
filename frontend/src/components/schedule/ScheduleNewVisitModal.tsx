@@ -8,6 +8,7 @@ interface ScheduleNewVisitModalProps {
   isOpen: boolean;
   onClose: () => void;
   defaultClinicianId?: string;
+  defaultPatientId?: string;
   defaultPatientName?: string;
   defaultDay?: number;
   defaultDate?: string;
@@ -18,6 +19,7 @@ export const ScheduleNewVisitModal: React.FC<ScheduleNewVisitModalProps> = ({
   isOpen,
   onClose,
   defaultClinicianId,
+  defaultPatientId,
   defaultPatientName = '',
   defaultDay,
   defaultDate,
@@ -42,15 +44,23 @@ export const ScheduleNewVisitModal: React.FC<ScheduleNewVisitModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       setSelectedClinicianId(defaultClinicianId || '');
-      setSelectedPatientId('');
-      setPatientName(defaultPatientName || '');
+      setSelectedPatientId(defaultPatientId || '');
+      const defaultPatient = defaultPatientId ? patients.find((patient) => patient.id === defaultPatientId) : undefined;
+      setPatientName(defaultPatient ? `${defaultPatient.firstName || ''} ${defaultPatient.lastName || ''}`.trim() : defaultPatientName || '');
+      if (defaultPatient?.serviceLine) setServiceLine(defaultPatient.serviceLine);
+      setAddress('');
+      const defaultAddress = defaultPatient?.street
+        ? `${defaultPatient.street}, ${defaultPatient.city || ''} ${defaultPatient.state || ''}`.trim()
+        : defaultPatient?.address?.street
+        ? `${defaultPatient.address.street}, ${defaultPatient.address.city || ''} ${defaultPatient.address.state || ''}`.trim()
+        : '';
+      setAddress(defaultAddress);
       setScheduledDate(defaultDate || '');
       setTimeSlot('');
-      setAddress('');
       setNotes('');
       setError('');
     }
-  }, [isOpen, defaultClinicianId, defaultPatientName, defaultDate]);
+  }, [isOpen, defaultClinicianId, defaultPatientId, defaultPatientName, defaultDate, patients]);
 
   if (!isOpen) return null;
 

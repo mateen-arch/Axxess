@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Bell,
   ChevronDown,
@@ -108,6 +108,9 @@ export const CareOrbitHomeHealthApp: React.FC = () => {
     messages,
     patients,
     addNewPatient,
+    markReferralAdmitted,
+    pendingPatientReferral,
+    setPendingPatientReferral,
     setIsCommandPaletteOpen,
     homeHealthTab,
     setHomeHealthTab,
@@ -137,6 +140,41 @@ export const CareOrbitHomeHealthApp: React.FC = () => {
     createInitialPatientAdmissionForm(lastMrnUsed > 0 ? String(lastMrnUsed + 1) : '')
   );
   const [admissionDraftSaved, setAdmissionDraftSaved] = useState(false);
+
+  useEffect(() => {
+    if (!pendingPatientReferral) return;
+    const name = pendingPatientReferral.patientName || '';
+    const [firstName, lastName] = pendingPatientReferral.firstName && pendingPatientReferral.lastName
+      ? [pendingPatientReferral.firstName, pendingPatientReferral.lastName]
+      : name.includes(',')
+        ? name.split(',').map(part => part.trim()).reverse()
+        : [name.trim().split(/\s+/)[0] || '', name.trim().split(/\s+/).slice(1).join(' ')];
+    const referralDate = (() => {
+      const value = pendingPatientReferral.referralDate || '';
+      if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+      const parts = value.split('/');
+      return parts.length === 3 ? `${parts[2]}-${parts[0].padStart(2, '0')}-${parts[1].padStart(2, '0')}` : '';
+    })();
+    setAdmissionDraft(current => ({
+      ...createInitialPatientAdmissionForm(String(lastMrnUsed + 1)),
+      firstName,
+      lastName,
+      sex: pendingPatientReferral.sex || '',
+      dob: pendingPatientReferral.dob || '',
+      mobile: pendingPatientReferral.patientPhone || '',
+      branch: pendingPatientReferral.branch || '',
+      defaultServiceLocation: 'Home',
+      startOfCareDate: pendingPatientReferral.requestedSoc || '',
+      episodeStartDate: pendingPatientReferral.requestedSoc || '',
+      admissionSource: pendingPatientReferral.referralType || 'Referral',
+      referralSourceName: pendingPatientReferral.liaison || pendingPatientReferral.referralType || '',
+      referralDate,
+      clinicalComments: pendingPatientReferral.notes || '',
+      servicesRequired: pendingPatientReferral.tags ? pendingPatientReferral.tags.split(',').map(value => value.trim()).filter(Boolean) : [],
+      intakeReferralId: pendingPatientReferral.id,
+    }));
+    setAdmissionDraftSaved(false);
+  }, [pendingPatientReferral, lastMrnUsed]);
 
   const customPageTitles: Record<string, string> = {
     dashboard: 'My Dashboard',
@@ -342,7 +380,9 @@ export const CareOrbitHomeHealthApp: React.FC = () => {
           : text('sex').toLowerCase() === 'female'
           ? 'female'
           : 'other',
-      serviceLine: 'home_health',
+      serviceLine: pendingPatientReferral?.lineOfService.toLowerCase().includes('care')
+        ? 'home_care'
+        : pendingPatientReferral?.lineOfService.toLowerCase().includes('hospice') ? 'hospice' : 'home_health',
       status: 'active',
       primaryDiagnosis: [text('primaryDiagnosisCode'), text('primaryDiagnosisName')]
         .filter(Boolean)
@@ -378,6 +418,11 @@ export const CareOrbitHomeHealthApp: React.FC = () => {
       primaryContactRelation: text('primaryContactRelationship'),
       admissionDetails: details,
     });
+    if (pendingPatientReferral) {
+      await markReferralAdmitted(pendingPatientReferral.id);
+      setPendingPatientReferral(null);
+      setCurrentTab('list-patients');
+    }
     const numericMrn = Number(text('mrn'));
     const updatedLastMrnUsed = Number.isSafeInteger(numericMrn)
       ? Math.max(lastMrnUsed, numericMrn)
