@@ -6,10 +6,9 @@ import {
   Bell,
   LayoutGrid,
   Plus,
-  Menu,
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
-import { ConnectSidebar } from '../connect/ConnectSidebar';
+import { ModuleNavbar, type ModuleNavItem } from '../layout/ModuleNavbar';
 import { CareOrbitConnectView } from '../connect/CareOrbitConnectView';
 import { CareOrbitPlannerView } from '../planner/CareOrbitPlannerView';
 import { AppSwitcherModal } from '../portal/AppSwitcherModal';
@@ -17,23 +16,28 @@ import { AppSwitcherModal } from '../portal/AppSwitcherModal';
 export const CareOrbitConnectApp: React.FC = () => {
   const {
     connectModule,
+    setConnectModule,
     theme,
     toggleTheme,
     unreadCount,
     setIsCommandPaletteOpen,
     setIsNewPatientModalOpen,
-    setIsMobileSidebarOpen,
   } = useHealthcare();
 
   const [isAppSwitcherOpen, setIsAppSwitcherOpen] = useState(false);
+  const navGroups: ModuleNavItem[] = [
+    { id: 'home', label: 'Home', children: [{ id: 'connect', label: 'Care Team Chat' }] },
+    { id: 'create', label: 'Create', children: [{ id: 'connect', label: 'Care Team Chat' }] },
+    { id: 'view', label: 'View', children: [{ id: 'connect', label: 'Messages and Teams' }] },
+    { id: 'clients', label: 'Clients', children: [{ id: 'connect', label: 'Care Team Chat' }] },
+    { id: 'schedule', label: 'Schedule', children: [{ id: 'planner', label: 'Route Planner' }] },
+    { id: 'admin', label: 'Admin', children: [{ id: 'planner', label: 'Route Planner' }] },
+    { id: 'reports', label: 'Reports', children: [{ id: 'planner', label: 'Route Planner' }] },
+    { id: 'my-account', label: 'My Account', children: [{ id: 'connect', label: 'Care Team Chat' }] },
+  ];
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-pearl-100 dark:bg-charcoal-900 text-slate-900 dark:text-slate-100 font-sans transition-colors">
-      {/* ==================================================================== */}
-      {/* 1. MODERN COLLAPSIBLE SIDEBAR (Matches Central Aesthetics)            */}
-      {/* ==================================================================== */}
-      <ConnectSidebar />
-
       {/* ==================================================================== */}
       {/* 2. MAIN MODERN WORKSPACE                                             */}
       {/* ==================================================================== */}
@@ -42,17 +46,6 @@ export const CareOrbitConnectApp: React.FC = () => {
         <header className="sticky top-0 z-30 h-16 w-full glass-panel !rounded-none !border-t-0 !border-x-0 !border-b border-pearl-200 dark:border-charcoal-700 px-3 sm:px-4 lg:px-6 flex items-center justify-between gap-2 sm:gap-4 transition-colors">
           {/* Mobile hamburger, App switcher, and page heading */}
           <div className="flex items-center gap-2 sm:gap-3 shrink-0 min-w-0">
-            {/* Mobile Sidebar Hamburger Toggle */}
-            <button
-              type="button"
-              onClick={() => setIsMobileSidebarOpen(prev => !prev)}
-              className="lg:hidden h-9 w-9 rounded-xl flex items-center justify-center text-slate-700 dark:text-slate-200 bg-pearl-100 dark:bg-charcoal-800 border border-pearl-200 dark:border-charcoal-700 hover:border-rose-500 hover:text-rose-600 transition-colors shrink-0 cursor-pointer shadow-2xs"
-              aria-label="Open navigation menu"
-              title="Open navigation menu"
-            >
-              <Menu size={18} />
-            </button>
-
             <button
               type="button"
               onClick={() => setIsAppSwitcherOpen(true)}
@@ -133,6 +126,8 @@ export const CareOrbitConnectApp: React.FC = () => {
             </button>
           </div>
         </header>
+
+        <ModuleNavbar groups={navGroups} current={connectModule} onSelect={tab => setConnectModule(tab as 'connect' | 'planner')} />
 
         {/* Dynamic Module Content View */}
         <main className="flex-1 overflow-y-auto p-2 sm:p-4 lg:p-6">

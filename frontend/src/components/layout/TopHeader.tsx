@@ -11,7 +11,7 @@ import {
 import { useHealthcare } from '../../context/HealthcareContext';
 import { AppSwitcherModal } from '../portal/AppSwitcherModal';
 
-export const TopHeader: React.FC = () => {
+export const TopHeader: React.FC<{ showMenuButton?: boolean }> = ({ showMenuButton = true }) => {
   const {
     theme,
     toggleTheme,
@@ -29,7 +29,7 @@ export const TopHeader: React.FC = () => {
         {/* Mobile menu toggle, app switcher, and page heading */}
         <div className="flex items-center gap-2 sm:gap-3 shrink-0 min-w-0">
           {/* Mobile Sidebar Hamburger Toggle */}
-          <button
+          {showMenuButton && <button
             type="button"
             onClick={() => setIsMobileSidebarOpen(prev => !prev)}
             className="lg:hidden h-9 w-9 rounded-xl flex items-center justify-center text-slate-700 dark:text-slate-200 bg-pearl-100 dark:bg-charcoal-800 border border-pearl-200 dark:border-charcoal-700 hover:border-rose-500 hover:text-rose-600 transition-colors shrink-0 cursor-pointer shadow-2xs"
@@ -37,7 +37,7 @@ export const TopHeader: React.FC = () => {
             title="Open navigation menu"
           >
             <Menu size={18} />
-          </button>
+          </button>}
 
           <button
             type="button"

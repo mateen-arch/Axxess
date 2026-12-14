@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useHealthcare } from '../../context/HealthcareContext';
-import { Sidebar } from '../layout/Sidebar';
 import { TopHeader } from '../layout/TopHeader';
+import { ModuleNavbar, type ModuleNavItem } from '../layout/ModuleNavbar';
 import { BentoGrid } from '../dashboard/BentoGrid';
 import { PatientChartsView } from '../patients/PatientChartsView';
 import { ScheduleView } from '../schedule/ScheduleView';
@@ -13,8 +13,19 @@ import { SupportTicketsView } from '../central/SupportTicketsView';
 import { BookDemoModal } from '../portal/DemoRequestPage';
 
 export const CareOrbitCentralApp: React.FC = () => {
-  const { activeNavTab, organization, setCurrentWebsite, setHomeHealthTab } = useHealthcare();
+  const { activeNavTab, setActiveNavTab, organization, setCurrentWebsite, setHomeHealthTab } = useHealthcare();
   const [demoModalOpen, setDemoModalOpen] = useState(false);
+
+  const navGroups: ModuleNavItem[] = [
+    { id: 'home', label: 'Home', children: [{ id: 'dashboard', label: 'My Dashboard' }] },
+    { id: 'create', label: 'Create', children: [{ id: 'intake', label: 'Central Intake' }] },
+    { id: 'view', label: 'View', children: [{ id: 'patients', label: 'Patient Charts' }, { id: 'messages', label: 'Messages' }, { id: 'connect', label: 'Care Team Chat' }, { id: 'planner', label: 'Route Planner' }, { id: 'reports', label: 'Reports & Census' }, { id: 'support-tickets', label: 'Support Tickets' }] },
+    { id: 'clients', label: 'Clients', children: [{ id: 'patients', label: 'Patient Charts' }, { id: 'intake', label: 'Referrals & Inquiries' }] },
+    { id: 'schedule', label: 'Schedule', children: [{ id: 'schedule', label: 'Schedule Center' }] },
+    { id: 'admin', label: 'Admin', children: [{ id: 'agency-admin', label: 'Agency Administration' }, { id: 'support-tickets', label: 'Support Tickets' }] },
+    { id: 'reports', label: 'Reports', children: [{ id: 'reports', label: 'Report Center' }] },
+    { id: 'my-account', label: 'My Account', children: [{ id: 'dashboard', label: 'My Dashboard' }] },
+  ];
 
   const renderActiveView = () => {
     switch (activeNavTab) {
@@ -43,13 +54,11 @@ export const CareOrbitCentralApp: React.FC = () => {
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-pearl-100 dark:bg-charcoal-900 text-slate-900 dark:text-slate-100 font-sans transition-colors">
-      {/* 1. Left Modern Navigation Sidebar */}
-      <Sidebar />
-
-      {/* 2. Main Work Area */}
       <div className="flex-1 flex flex-col h-full min-w-0 overflow-hidden relative">
         {/* Top Header Bar */}
-        <TopHeader />
+        <TopHeader showMenuButton={false} />
+
+        <ModuleNavbar groups={navGroups} current={activeNavTab} onSelect={setActiveNavTab} />
 
         {/* Dynamic View Body */}
         <main className="flex-1 overflow-y-auto overflow-x-hidden content-body">

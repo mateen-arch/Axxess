@@ -18,7 +18,6 @@ import {
   Stethoscope,
   AlertTriangle,
   Microscope,
-  Menu,
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
 import { HomeHealthSidebar } from '../homehealth/HomeHealthSidebar';
@@ -110,7 +109,6 @@ export const CareOrbitHomeHealthApp: React.FC = () => {
     patients,
     addNewPatient,
     setIsCommandPaletteOpen,
-    setIsMobileSidebarOpen,
     homeHealthTab,
     setHomeHealthTab,
   } = useHealthcare();
@@ -456,42 +454,11 @@ export const CareOrbitHomeHealthApp: React.FC = () => {
 
   return (
     <div className="flex flex-col h-screen w-screen overflow-hidden bg-pearl-100 font-sans text-slate-900 transition-colors dark:bg-charcoal-900 dark:text-slate-100">
-      {/* 1. Responsive Horizontal Navbar (replaces sidebar) */}
-      <HomeHealthSidebar
-        currentTab={currentTab}
-        onTabChange={(tab) => {
-          if (tab === 'reset-signature') {
-            setIsResetSignatureModalOpen(true);
-            return;
-          }
-          if (tab === 'switch-to-homecare') {
-            setIsSwitchHomecareModalOpen(true);
-            return;
-          }
-          if (tab === 'my-account') {
-            setCurrentTab('edit-profile');
-            return;
-          }
-          setCurrentTab(tab);
-        }}
-      />
-
-      {/* 2. Main Work Area */}
+      {/* Main Work Area */}
       <div className="relative flex h-full min-w-0 flex-1 flex-col overflow-hidden">
         {/* Modern Sticky Top Header */}
         <header className="z-20 flex h-16 shrink-0 items-center justify-between gap-2 border-b border-pearl-200 bg-white/80 px-3 backdrop-blur-xl transition-colors dark:border-charcoal-700 dark:bg-charcoal-900/80 sm:gap-4 sm:px-6">
           <div className="flex shrink-0 items-center gap-2 sm:gap-4">
-            {/* Mobile Sidebar Hamburger Toggle */}
-            <button
-              type="button"
-              onClick={() => setIsMobileSidebarOpen(prev => !prev)}
-              className="lg:hidden h-9 w-9 rounded-xl flex items-center justify-center text-slate-700 dark:text-slate-200 bg-pearl-100 dark:bg-charcoal-800 border border-pearl-200 dark:border-charcoal-700 hover:border-rose-500 hover:text-rose-600 transition-colors shrink-0 cursor-pointer shadow-2xs"
-              aria-label="Open navigation menu"
-              title="Open navigation menu"
-            >
-              <Menu size={18} />
-            </button>
-
             <button
               type="button"
               onClick={() => setIsAppSwitcherOpen(true)}
@@ -751,6 +718,15 @@ export const CareOrbitHomeHealthApp: React.FC = () => {
             </button>
           </div>
         </header>
+
+        <HomeHealthSidebar
+          currentTab={currentTab}
+          onTabChange={(tab) => {
+            if (tab === 'reset-signature') { setIsResetSignatureModalOpen(true); return; }
+            if (tab === 'switch-to-homecare') { setIsSwitchHomecareModalOpen(true); return; }
+            setCurrentTab(tab);
+          }}
+        />
 
         {/* Dynamic Content Body: Only renders actual created Home Health pages; all others show Coming Soon */}
         <main

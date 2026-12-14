@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import {
   LayoutGrid,
-  Menu,
   Moon,
   Search,
   Sun,
@@ -71,7 +70,6 @@ export const CareOrbitHomeCareApp: React.FC = () => {
     theme,
     toggleTheme,
     setIsCommandPaletteOpen,
-    setIsMobileSidebarOpen,
     homeCareTab,
     organization,
     authUser,
@@ -105,17 +103,8 @@ export const CareOrbitHomeCareApp: React.FC = () => {
       {/* Main Content Shell (No Sidebar — Horizontal Navbar) */}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         {/* Top Utility Header */}
-        <header className="homecare-screen-chrome flex h-14 shrink-0 items-center justify-between gap-3 border-b border-pearl-200/90 bg-white/80 px-4 backdrop-blur-xl dark:border-charcoal-700/80 dark:bg-charcoal-900/80 sm:px-6">
+        <header className="homecare-screen-chrome flex h-16 shrink-0 items-center justify-between gap-3 border-b border-pearl-200/90 bg-white/80 px-4 backdrop-blur-xl dark:border-charcoal-700/80 dark:bg-charcoal-900/80 sm:px-6">
           <div className="flex min-w-0 items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => setIsMobileSidebarOpen(true)}
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-pearl-200 bg-pearl-100 text-slate-600 lg:hidden dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-300"
-              aria-label="Open navigation"
-            >
-              <Menu size={16} />
-            </button>
-
             <button
               type="button"
               onClick={() => setIsAppSwitcherOpen(true)}
