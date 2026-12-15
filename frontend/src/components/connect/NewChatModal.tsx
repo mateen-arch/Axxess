@@ -40,13 +40,23 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({
     p.mrn.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
+  const clinicianDisplayName = (clinician: typeof clinicians[number]) => {
+    const credential = String(clinician.credentials || '').trim();
+    let baseName = String(clinician.name || '').trim();
+    while (credential && baseName.toLowerCase().endsWith(credential.toLowerCase())) {
+      baseName = baseName.slice(0, -credential.length).replace(/[\s,]+$/, '');
+    }
+    return credential ? `${baseName}, ${credential}` : baseName;
+  };
+
   const handleStartDirectChat = async (clinician: typeof clinicians[0]) => {
     setIsSubmitting(true);
     setErrorMessage(null);
     try {
+      const displayName = clinicianDisplayName(clinician);
       // Check if conversation already exists with this clinician
       const existing = conversations.find(c => 
-        c.type === 'direct' && (c.title.includes(clinician.name) || c.participants?.some(p => p.name === clinician.name))
+        c.type === 'direct' && (c.title.includes(displayName) || c.participants?.some(p => p.name === displayName || p.name === clinician.name))
       );
 
       if (existing) {
@@ -58,10 +68,10 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({
       // Create new direct conversation in database
       const created = await createNewConversation({
         type: 'direct',
-        title: `${clinician.name}${clinician.credentials ? ', ' + clinician.credentials : ''}`,
+        title: displayName,
         subtitle: `${clinician.title || 'Field Clinician'} • ${clinician.discipline || 'Clinical'}`,
         participants: [
-          { name: clinician.name, role: clinician.title || 'Field Clinician', status: 'online' }
+          { name: displayName, role: clinician.title || 'Field Clinician', status: 'online' }
         ],
         initialMessage: `Hi ${clinician.name}, initiating secure HIPAA clinical communication channel.`
       });

@@ -8041,7 +8041,7 @@ app.get('/api/connect/conversations/:id/messages', async (req: Request, res: Res
     `, [id]);
 
     const formattedMessages = result.rows.map(m => {
-      const isMe = m.senderId === 'current-user' || m.senderName === 'You' || m.senderName === 'Coordinator' || m.senderName === 'Hilder M., RN';
+      const isMe = String(m.senderId) === String(req.auth!.id);
       return {
         id: m.id,
         conversationId: m.conversationId,
@@ -8074,7 +8074,7 @@ app.get('/api/connect/conversations/:id/messages', async (req: Request, res: Res
 app.post('/api/connect/conversations/:id/messages', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const { content, senderId, senderName, senderRole, attachment } = req.body;
+    const { content, attachment } = req.body;
 
     // Enforce that only registered, active CareOrbit users can chat on CareOrbit Connect
     const authHeader = req.headers.authorization;
@@ -8118,8 +8118,8 @@ app.post('/api/connect/conversations/:id/messages', async (req: Request, res: Re
       req.auth!.organizationId,
       id,
       activeUser.id,
-      senderName || activeUser.full_name,
-      senderRole || activeUser.title || 'Staff Member',
+      activeUser.full_name,
+      activeUser.title || 'Staff Member',
       content || '',
       attachment?.name || null,
       attachment?.type || null,

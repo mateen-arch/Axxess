@@ -29,6 +29,7 @@ import { ConnectCalendarView } from './ConnectCalendarView';
 export const CareOrbitConnectView: React.FC = () => {
   const {
     conversations,
+    authUser,
     activeConversationId,
     setActiveConversationId,
     messagesMap,
@@ -69,8 +70,8 @@ export const CareOrbitConnectView: React.FC = () => {
 
   // Active Conversation Object
   const activeConversation = useMemo(() => {
-    if (!activeConversationId) return conversations[0] || null;
-    return conversations.find(c => c.id === activeConversationId) || conversations[0] || null;
+    if (!activeConversationId) return null;
+    return conversations.find(c => c.id === activeConversationId) || null;
   }, [conversations, activeConversationId]);
 
   const activeConvId = activeConversation?.id;
@@ -176,9 +177,9 @@ export const CareOrbitConnectView: React.FC = () => {
     // Instant optimistic message append locked to this specific conversation
     const optimisticMsg: ChatMessage = {
       id: `msg-${Date.now()}`,
-      senderId: 'current-user',
-      senderName: 'Hilder M., RN',
-      senderRole: 'Clinical Supervisor',
+      senderId: authUser?.id || 'current-user',
+      senderName: authUser?.fullName || 'You',
+      senderRole: authUser?.title || 'Staff Member',
       isCurrentUser: true,
       content,
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
@@ -195,9 +196,9 @@ export const CareOrbitConnectView: React.FC = () => {
     try {
       const savedMsg = await api.sendConnectMessage(convId, {
         content,
-        senderId: 'current-user',
-        senderName: 'Hilder M., RN',
-        senderRole: 'Clinical Supervisor',
+        senderId: authUser?.id || 'current-user',
+        senderName: authUser?.fullName || 'You',
+        senderRole: authUser?.title || 'Staff Member',
         attachment
       });
 
@@ -217,9 +218,9 @@ export const CareOrbitConnectView: React.FC = () => {
     const convId = activeConvId;
     const optimisticMsg: ChatMessage = {
       id: `msg-${Date.now()}`,
-      senderId: 'current-user',
-      senderName: 'Hilder M., RN',
-      senderRole: 'Clinical Supervisor',
+      senderId: authUser?.id || 'current-user',
+      senderName: authUser?.fullName || 'You',
+      senderRole: authUser?.title || 'Staff Member',
       isCurrentUser: true,
       content: text,
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
@@ -234,9 +235,9 @@ export const CareOrbitConnectView: React.FC = () => {
     try {
       const savedMsg = await api.sendConnectMessage(convId, {
         content: text,
-        senderId: 'current-user',
-        senderName: 'Hilder M., RN',
-        senderRole: 'Clinical Supervisor'
+        senderId: authUser?.id || 'current-user',
+        senderName: authUser?.fullName || 'You',
+        senderRole: authUser?.title || 'Staff Member'
       });
       setMessagesByConv(prev => ({
         ...prev,
@@ -673,7 +674,9 @@ export const CareOrbitConnectView: React.FC = () => {
                     </div>
                   ) : (
                     activeMessages.map(msg => {
-                      const isMe = (msg as any).isOutgoing || msg.isCurrentUser || msg.senderId === 'current-user' || msg.senderName === 'You' || msg.senderName === 'Hilder M., RN';
+                      const isMe = authUser?.id
+                        ? String(msg.senderId) === String(authUser.id)
+                        : Boolean((msg as any).isOutgoing);
                       return (
                         <div
                           key={msg.id}
@@ -690,7 +693,7 @@ export const CareOrbitConnectView: React.FC = () => {
                             className={`p-3.5 rounded-2xl max-w-lg text-xs font-medium shadow-xs ${
                               isMe
                                 ? 'bg-rose-600 text-white rounded-br-xs'
-                                : 'bg-pearl-100/80 dark:bg-charcoal-800 text-slate-900 dark:text-slate-100 rounded-bl-xs border border-pearl-200/80 dark:border-charcoal-700'
+                                : 'bg-sky-100 dark:bg-sky-950/60 text-slate-900 dark:text-sky-100 rounded-bl-xs border border-sky-200 dark:border-sky-900/70'
                             }`}
                           >
                             <p className="leading-relaxed">{msg.content}</p>
