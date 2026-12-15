@@ -5184,6 +5184,35 @@ app.post('/api/recipients', async (req: Request, res: Response) => {
 
 app.get('/api/schedule/clinicians', async (req: Request, res: Response) => {
   try {
+    // Agency invitations create user accounts first. Keep active clinician
+    // accounts represented in the clinician roster that Connect and Schedule
+    // read, including accounts accepted before this synchronization existed.
+    await pool.query(`
+      INSERT INTO clinicians (
+        organization_id, user_id, name, title, credentials, discipline,
+        phone, status, service_lines
+      )
+      SELECT
+        u.organization_id,
+        u.id,
+        u.full_name,
+        COALESCE(NULLIF(BTRIM(u.title), ''), 'Clinical Staff'),
+        '',
+        COALESCE(NULLIF(BTRIM(u.department), ''), 'Clinical'),
+        COALESCE(NULLIF(u.mobile_phone, ''), NULLIF(u.phone, '')),
+        'active',
+        ARRAY['home_health']::TEXT[]
+      FROM users u
+      WHERE u.organization_id = $1
+        AND LOWER(u.role) = 'clinician'
+        AND u.status = 'active'
+        AND u.is_active = true
+        AND NOT EXISTS (
+          SELECT 1 FROM clinicians existing
+          WHERE existing.user_id = u.id
+        )
+    `, [req.auth!.organizationId]);
+
     const result = await pool.query(`
       SELECT 
         c.id,
