@@ -274,12 +274,35 @@ app.post('/api/auth/accept-invitation', async (req: Request, res: Response) => {
       return res.status(410).json({ success: false, error: 'This invitation is invalid, expired, or already used. Ask your administrator to send a new one.' });
     }
     accepted = found.rows[0];
+    await client.query(
+      "SELECT set_config('careorbit.organization_id', $1, true), set_config('careorbit.platform_admin', $2, true)",
+      [accepted.organization_id || '', accepted.organization_id ? 'false' : 'true']
+    );
     const updated = await client.query(`
       UPDATE users SET password_hash = $1, status = 'active', is_active = true, must_change_password = false
       WHERE id = $2 AND organization_id IS NOT DISTINCT FROM $3::uuid AND status = 'pending_approval' AND is_active = false
       RETURNING id
     `, [hashPassword(password), accepted.target_user_id, accepted.organization_id]);
     if (!updated.rows.length) throw new Error('Invitation account state changed');
+    if (String(accepted.role || '').toLowerCase() === 'clinician' && accepted.organization_id) {
+      await client.query(`
+        INSERT INTO clinicians (
+          organization_id, user_id, name, title, credentials, discipline,
+          phone, status, service_lines
+        )
+        SELECT u.organization_id, u.id, u.full_name,
+               COALESCE(NULLIF(BTRIM(u.title), ''), 'Clinical Staff'), '',
+               COALESCE(NULLIF(BTRIM(u.department), ''), 'Clinical'),
+               COALESCE(NULLIF(u.mobile_phone, ''), NULLIF(u.phone, '')),
+               'active', ARRAY['home_health']::TEXT[]
+        FROM users u
+        WHERE u.id = $1 AND u.organization_id = $2
+          AND NOT EXISTS (
+            SELECT 1 FROM clinicians existing
+            WHERE existing.user_id = u.id AND existing.organization_id = u.organization_id
+          )
+      `, [accepted.target_user_id, accepted.organization_id]);
+    }
     await client.query('UPDATE user_invitations SET accepted_at = NOW() WHERE id = $1', [accepted.invitation_id]);
     await client.query('COMMIT');
   } catch (error) {
@@ -1510,7 +1533,16 @@ app.get('/api/dashboard/metrics', async (req: Request, res: Response) => {
     // 5. Unread Messages & Clinical Alerts Count (CareOrbit Connect Chat + EMR Messages)
     const [unreadMessagesRes, unreadChatRes] = await Promise.all([
       pool.query(`SELECT COUNT(*)::int as count FROM messages WHERE organization_id = $1 AND is_read = false;`, [organizationId]),
-      pool.query(`SELECT COUNT(*)::int as count FROM chat_messages cm JOIN conversations c ON c.id = cm.conversation_id WHERE c.organization_id = $1 AND cm.is_read = false;`, [organizationId])
+      pool.query(`
+        SELECT COUNT(*)::int as count
+        FROM chat_messages message
+        JOIN conversations conversation ON conversation.id = message.conversation_id
+        JOIN conversation_participants member ON member.conversation_id = message.conversation_id
+        WHERE conversation.organization_id = $1
+          AND member.user_id = $2
+          AND message.sender_id <> $2::text
+          AND (member.last_read_at IS NULL OR message.created_at > member.last_read_at);
+      `, [organizationId, req.auth!.id])
     ]);
     const unreadMessagesCount = (unreadMessagesRes.rows[0]?.count || 0) + (unreadChatRes.rows[0]?.count || 0);
 
@@ -5184,38 +5216,10 @@ app.post('/api/recipients', async (req: Request, res: Response) => {
 
 app.get('/api/schedule/clinicians', async (req: Request, res: Response) => {
   try {
-    // Agency invitations create user accounts first. Keep active clinician
-    // accounts represented in the clinician roster that Connect and Schedule
-    // read, including accounts accepted before this synchronization existed.
-    await pool.query(`
-      INSERT INTO clinicians (
-        organization_id, user_id, name, title, credentials, discipline,
-        phone, status, service_lines
-      )
-      SELECT
-        u.organization_id,
-        u.id,
-        u.full_name,
-        COALESCE(NULLIF(BTRIM(u.title), ''), 'Clinical Staff'),
-        '',
-        COALESCE(NULLIF(BTRIM(u.department), ''), 'Clinical'),
-        COALESCE(NULLIF(u.mobile_phone, ''), NULLIF(u.phone, '')),
-        'active',
-        ARRAY['home_health']::TEXT[]
-      FROM users u
-      WHERE u.organization_id = $1
-        AND LOWER(u.role) = 'clinician'
-        AND u.status = 'active'
-        AND u.is_active = true
-        AND NOT EXISTS (
-          SELECT 1 FROM clinicians existing
-          WHERE existing.user_id = u.id
-        )
-    `, [req.auth!.organizationId]);
-
     const result = await pool.query(`
       SELECT 
         c.id,
+        c.user_id as "userId",
         COALESCE(c.name, u.full_name) as name,
         c.title as title,
         c.credentials as credentials,
@@ -5231,6 +5235,8 @@ app.get('/api/schedule/clinicians', async (req: Request, res: Response) => {
         c.work_status as "workStatus",
         COALESCE(c.phone, u.phone) as phone,
         u.email,
+        u.status as "userAccountStatus",
+        u.is_active as "userAccountActive",
         u.avatar_url as "avatarUrl"
       FROM clinicians c
       LEFT JOIN users u ON c.user_id = u.id
@@ -7899,7 +7905,7 @@ app.post('/api/reports/generate', async (req: Request, res: Response) => {
 // 1. Get all Conversations (with participants, last message, unread count)
 app.use('/api/connect', requireModuleAccess('connect'));
 
-app.get('/api/connect/conversations', async (_req: Request, res: Response) => {
+app.get('/api/connect/conversations', async (req: Request, res: Response) => {
   try {
     const convRes = await pool.query(`
       SELECT 
@@ -7915,8 +7921,12 @@ app.get('/api/connect/conversations', async (_req: Request, res: Response) => {
         c.created_at as "createdAt",
         c.updated_at as "updatedAt"
       FROM conversations c
+      WHERE EXISTS (
+        SELECT 1 FROM conversation_participants member
+        WHERE member.conversation_id = c.id AND member.user_id = $1
+      )
       ORDER BY c.is_pinned DESC, c.updated_at DESC;
-    `);
+    `, [req.auth!.id]);
 
     const conversations = [];
 
@@ -7945,9 +7955,13 @@ app.get('/api/connect/conversations', async (_req: Request, res: Response) => {
       // Get unread count
       const unreadRes = await pool.query(`
         SELECT COUNT(*)::int as count
-        FROM chat_messages
-        WHERE conversation_id = $1 AND is_read = false;
-      `, [conv.id]);
+        FROM chat_messages message
+        JOIN conversation_participants member ON member.conversation_id = message.conversation_id
+        WHERE message.conversation_id = $1
+          AND member.user_id = $2
+          AND message.sender_id <> $2::text
+          AND (member.last_read_at IS NULL OR message.created_at > member.last_read_at);
+      `, [conv.id, req.auth!.id]);
 
       const lastMessage = lastMsgRes.rows[0] || {
         senderName: 'System',
@@ -7981,6 +7995,26 @@ app.post('/api/connect/conversations', async (req: Request, res: Response) => {
     const conversationTitle = String(title || '').trim() || 'New Conversation';
     const conversationId = `conv-${Date.now()}`;
 
+    const requestedClinicianIds = Array.isArray(participants)
+      ? [...new Set(participants.map((participant: any) => String(participant.clinicianId || '').trim()).filter(Boolean))]
+      : [];
+    if (!requestedClinicianIds.length || (Array.isArray(participants) && requestedClinicianIds.length !== participants.length)) {
+      return res.status(400).json({ error: 'Choose active agency members as conversation participants.' });
+    }
+    const recipientRes = await pool.query(`
+      SELECT c.id AS "clinicianId", c.user_id AS "userId", u.full_name AS name,
+             COALESCE(u.title, c.title, 'Care Team Member') AS role
+      FROM clinicians c
+      JOIN users u ON u.id = c.user_id
+      WHERE c.id::text = ANY($1::text[])
+        AND c.organization_id = $2
+        AND u.organization_id = $2
+        AND u.status = 'active' AND u.is_active = true
+    `, [requestedClinicianIds, req.auth!.organizationId]);
+    if (recipientRes.rows.length !== requestedClinicianIds.length) {
+      return res.status(400).json({ error: 'One or more selected recipients are not active members of this agency.' });
+    }
+
     if (patientId) {
       const patient = await pool.query('SELECT id, first_name, last_name FROM patients WHERE id::text = $1 AND organization_id = $2 LIMIT 1', [String(patientId), req.auth!.organizationId]);
       if (!patient.rows.length) return res.status(404).json({ error: 'Patient not found in this agency' });
@@ -7994,17 +8028,22 @@ app.post('/api/connect/conversations', async (req: Request, res: Response) => {
 
     const createdConv = convResult.rows[0];
 
-    // Add participants
+    // The creator and every selected recipient receive explicit membership.
     const savedParticipants: any[] = [];
-    if (Array.isArray(participants)) {
-      for (const p of participants) {
-        const pRes = await pool.query(`
-          INSERT INTO conversation_participants (organization_id, conversation_id, name, role, status)
-          VALUES ($1, $2, $3, $4, $5)
-          RETURNING id, name, role, status;
-        `, [req.auth!.organizationId, conversationId, p.name, p.role || 'Care Team Member', p.status || 'online']);
-        savedParticipants.push(pRes.rows[0]);
-      }
+    const creatorRes = await pool.query(`
+      INSERT INTO conversation_participants (organization_id, conversation_id, user_id, name, role, status, last_read_at)
+      VALUES ($1, $2, $3, $4, $5, 'online', NOW())
+      RETURNING id, name, role, status;
+    `, [req.auth!.organizationId, conversationId, req.auth!.id, req.auth!.fullName, req.auth!.role || 'Staff Member']);
+    savedParticipants.push(creatorRes.rows[0]);
+    for (const recipient of recipientRes.rows) {
+      if (String(recipient.userId) === String(req.auth!.id)) continue;
+      const pRes = await pool.query(`
+        INSERT INTO conversation_participants (organization_id, conversation_id, clinician_id, user_id, name, role, status)
+        VALUES ($1, $2, $3, $4, $5, $6, 'online')
+        RETURNING id, name, role, status;
+      `, [req.auth!.organizationId, conversationId, recipient.clinicianId, recipient.userId, recipient.name, recipient.role]);
+      savedParticipants.push(pRes.rows[0]);
     }
 
     // Add initial message if provided
@@ -8049,25 +8088,36 @@ app.post('/api/connect/conversations', async (req: Request, res: Response) => {
 app.get('/api/connect/conversations/:id/messages', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
+    const member = await pool.query(`
+      UPDATE conversation_participants SET last_read_at = CURRENT_TIMESTAMP
+      WHERE conversation_id = $1 AND user_id = $2
+      RETURNING last_read_at;
+    `,
+      [id, req.auth!.id]
+    );
+    if (!member.rows.length) return res.status(404).json({ error: 'Conversation not found.' });
     const result = await pool.query(`
       SELECT 
-        id,
-        conversation_id as "conversationId",
-        sender_id as "senderId",
-        sender_name as "senderName",
-        sender_role as "senderRole",
-        content,
-        is_read as "isRead",
-        TO_CHAR(created_at, 'HH12:MI AM') as "timestamp",
-        created_at as "createdAt",
-        attachment_name as "attachmentName",
-        attachment_type as "attachmentType",
-        attachment_size as "attachmentSize",
-        attachment_url as "attachmentUrl"
-      FROM chat_messages
-      WHERE conversation_id = $1
-      ORDER BY created_at ASC;
-    `, [id]);
+        message.id,
+        message.conversation_id as "conversationId",
+        message.sender_id as "senderId",
+        message.sender_name as "senderName",
+        message.sender_role as "senderRole",
+        message.content,
+        (message.sender_id = $2::text OR
+          (member.last_read_at IS NOT NULL AND message.created_at <= member.last_read_at)) as "isRead",
+        TO_CHAR(message.created_at, 'HH12:MI AM') as "timestamp",
+        message.created_at as "createdAt",
+        message.attachment_name as "attachmentName",
+        message.attachment_type as "attachmentType",
+        message.attachment_size as "attachmentSize",
+        message.attachment_url as "attachmentUrl"
+      FROM chat_messages message
+      JOIN conversation_participants member
+        ON member.conversation_id = message.conversation_id AND member.user_id = $2
+      WHERE message.conversation_id = $1
+      ORDER BY message.created_at ASC;
+    `, [id, req.auth!.id]);
 
     const formattedMessages = result.rows.map(m => {
       const isMe = String(m.senderId) === String(req.auth!.id);
@@ -8117,6 +8167,12 @@ app.post('/api/connect/conversations/:id/messages', async (req: Request, res: Re
       });
     }
 
+    const membership = await pool.query(
+      'SELECT 1 FROM conversation_participants WHERE conversation_id = $1 AND user_id = $2 LIMIT 1',
+      [id, verifiedUserId]
+    );
+    if (!membership.rows.length) return res.status(404).json({ error: 'Conversation not found.' });
+
     const userCheck = await pool.query(
       `SELECT id, full_name, title, status, is_active FROM users WHERE id::text = $1 AND organization_id = $2 LIMIT 1`,
       [String(verifiedUserId), req.auth!.organizationId]
@@ -8156,7 +8212,7 @@ app.post('/api/connect/conversations/:id/messages', async (req: Request, res: Re
       attachment?.url || null
     ]);
 
-    // Update conversation updated_at
+    // Update the conversation timestamp without changing another member's read state.
     await pool.query(`UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = $1`, [id]);
 
     const m = result.rows[0];
@@ -8189,7 +8245,12 @@ app.post('/api/connect/conversations/:id/messages', async (req: Request, res: Re
 app.patch('/api/connect/conversations/:id/read', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    await pool.query(`UPDATE chat_messages SET is_read = true WHERE conversation_id = $1`, [id]);
+    const updated = await pool.query(`
+      UPDATE conversation_participants SET last_read_at = CURRENT_TIMESTAMP
+      WHERE conversation_id = $1 AND user_id = $2
+      RETURNING id;
+    `, [id, req.auth!.id]);
+    if (!updated.rows.length) return res.status(404).json({ error: 'Conversation not found.' });
     res.json({ success: true, conversationId: id });
   } catch (err: any) {
     console.error('Error marking conversation read:', err);
@@ -8221,7 +8282,7 @@ app.get('/api/connect/contacts', async (_req: Request, res: Response) => {
 });
 
 // 7. Call Logs (Real logs from call_logs table)
-app.get('/api/connect/call-logs', async (_req: Request, res: Response) => {
+app.get('/api/connect/call-logs', async (req: Request, res: Response) => {
   try {
     const result = await pool.query(`
       SELECT 
@@ -8233,8 +8294,9 @@ app.get('/api/connect/call-logs', async (_req: Request, res: Response) => {
         duration,
         TO_CHAR(created_at, 'YYYY-MM-DD HH12:MI AM') as timestamp
       FROM call_logs
+      WHERE user_id = $1
       ORDER BY created_at DESC;
-    `);
+    `, [req.auth!.id]);
     res.json(result.rows);
   } catch (err: any) {
     console.error('Error fetching call logs:', err);
@@ -8248,13 +8310,13 @@ app.post('/api/connect/call-logs', async (req: Request, res: Response) => {
     const { contactName, contactRole, direction, callType, duration } = req.body;
     const callId = `call-${Date.now()}`;
     const result = await pool.query(`
-      INSERT INTO call_logs (id, organization_id, contact_name, contact_role, direction, call_type, duration)
-      VALUES ($1, $2, $3, $4, $5, $6, $7)
+      INSERT INTO call_logs (id, organization_id, user_id, contact_name, contact_role, direction, call_type, duration)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
       RETURNING 
         id, contact_name as "contactName", contact_role as "contactRole",
         direction, call_type as "callType", duration,
         TO_CHAR(created_at, 'YYYY-MM-DD HH12:MI AM') as timestamp;
-    `, [callId, req.auth!.organizationId, contactName, contactRole || 'Clinician', direction || 'outgoing', callType || 'audio', duration || '0s']);
+    `, [callId, req.auth!.organizationId, req.auth!.id, contactName, contactRole || 'Clinician', direction || 'outgoing', callType || 'audio', duration || '0s']);
     res.status(201).json(result.rows[0]);
   } catch (err: any) {
     console.error('Error creating call log:', err);
@@ -8267,8 +8329,14 @@ app.get('/api/connect/attachments/:filename', async (req: Request, res: Response
   const { filename } = req.params;
   try {
     const attachment = await pool.query(
-      'SELECT 1 FROM chat_messages WHERE attachment_name = $1 AND organization_id = $2 LIMIT 1',
-      [filename, req.auth!.organizationId]
+      `SELECT 1
+       FROM chat_messages message
+       JOIN conversation_participants member ON member.conversation_id = message.conversation_id
+       WHERE message.attachment_name = $1
+         AND message.organization_id = $2
+         AND member.user_id = $3
+       LIMIT 1`,
+      [filename, req.auth!.organizationId, req.auth!.id]
     );
     if (!attachment.rows.length) return res.status(404).json({ error: 'Attachment not found' });
   } catch (error) {

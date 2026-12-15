@@ -79,6 +79,10 @@ export const CareOrbitConnectView: React.FC = () => {
   // Direct active messages state keyed by conversation ID to isolate streams and avoid race-condition collisions
   const [messagesByConv, setMessagesByConv] = useState<Record<string, ChatMessage[]>>(messagesMap || {});
 
+  useEffect(() => {
+    setMessagesByConv({});
+  }, [authUser?.id]);
+
   // Load messages from database whenever active conversation changes + 5s live polling with cancellation guard
   useEffect(() => {
     if (!activeConvId) return;

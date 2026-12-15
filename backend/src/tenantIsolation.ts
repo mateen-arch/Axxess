@@ -21,6 +21,7 @@ export async function initializeTenantIsolation() {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('careorbit_tenant_isolation_init'))");
     await client.query("SELECT set_config('careorbit.platform_admin', 'true', true)");
     for (const table of TENANT_TABLES) {
       if (!(await client.query('SELECT to_regclass($1) AS relation', [`public.${table}`])).rows[0]?.relation) continue;
@@ -72,6 +73,66 @@ export async function initializeTenantIsolation() {
           WHERE h.organization_id IS NULL AND h.mrn = owner.mrn
         `);
       }
+    }
+
+    // Connect conversations must be scoped to their actual members, not only
+    // to everyone in the same agency. Backfill legacy member identities from
+    // the clinician roster and from authenticated message senders.
+    if ((await client.query("SELECT to_regclass('public.conversation_participants') AS relation")).rows[0]?.relation) {
+      await client.query(`
+        ALTER TABLE public.conversation_participants
+          ADD COLUMN IF NOT EXISTS user_id UUID REFERENCES users(id) ON DELETE CASCADE;
+        ALTER TABLE public.conversation_participants
+          ADD COLUMN IF NOT EXISTS last_read_at TIMESTAMPTZ;
+
+        INSERT INTO public.clinicians (
+          organization_id, user_id, name, title, credentials, discipline,
+          phone, status, service_lines
+        )
+        SELECT u.organization_id, u.id, u.full_name,
+               COALESCE(NULLIF(BTRIM(u.title), ''), 'Clinical Staff'), '',
+               COALESCE(NULLIF(BTRIM(u.department), ''), 'Clinical'),
+               COALESCE(NULLIF(u.mobile_phone, ''), NULLIF(u.phone, '')),
+               'active', ARRAY['home_health']::TEXT[]
+        FROM public.users u
+        WHERE LOWER(u.role) = 'clinician'
+          AND u.status = 'active' AND u.is_active = true
+          AND NOT EXISTS (
+            SELECT 1 FROM public.clinicians existing
+            WHERE existing.user_id = u.id AND existing.organization_id = u.organization_id
+          );
+
+        UPDATE public.conversation_participants participant
+        SET user_id = clinician.user_id
+        FROM public.conversations conversation
+        JOIN public.clinicians clinician
+          ON clinician.organization_id = conversation.organization_id
+        WHERE participant.conversation_id = conversation.id
+          AND participant.user_id IS NULL
+          AND clinician.user_id IS NOT NULL
+          AND REGEXP_REPLACE(LOWER(BTRIM(clinician.name)), '[^a-z0-9]', '', 'g') =
+              REGEXP_REPLACE(LOWER(BTRIM(participant.name)), '[^a-z0-9]', '', 'g');
+
+        INSERT INTO public.conversation_participants
+          (organization_id, conversation_id, user_id, name, role, status)
+        SELECT conversation.organization_id, conversation.id, sender.id,
+               sender.full_name, COALESCE(sender.title, 'Staff Member'), 'online'
+        FROM public.chat_messages message
+        JOIN public.conversations conversation ON conversation.id = message.conversation_id
+        JOIN public.users sender
+          ON sender.id::text = message.sender_id
+         AND sender.organization_id = conversation.organization_id
+        WHERE NOT EXISTS (
+          SELECT 1 FROM public.conversation_participants existing
+          WHERE existing.conversation_id = conversation.id AND existing.user_id = sender.id
+        );
+      `);
+    }
+    if ((await client.query("SELECT to_regclass('public.call_logs') AS relation")).rows[0]?.relation) {
+      await client.query(`
+        ALTER TABLE public.call_logs
+          ADD COLUMN IF NOT EXISTS user_id UUID REFERENCES users(id) ON DELETE CASCADE;
+      `);
     }
 
     for (const table of TENANT_TABLES) {

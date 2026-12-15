@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { api } from '../services/api';
 import {
   initialOrganization,
@@ -367,6 +367,8 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       return null;
     }
   });
+  const authUserIdRef = useRef(authUser?.id);
+  authUserIdRef.current = authUser?.id;
   const [isAuthChecking, setIsAuthChecking] = useState<boolean>(true);
 
   useEffect(() => {
@@ -476,7 +478,7 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       const [
         orgRes, metricsRes, msgRes, annRes, inqRes, refRes,
         patRes, clinRes, visitsRes, unassignedRes, huvSfvRes, schedStatsRes,
-        connectConvRes, connectCallLogsRes, episodesRes, commNotesRes, ordersRes, incidentLogsRes, faceToFaceRes,
+        episodesRes, commNotesRes, ordersRes, incidentLogsRes, faceToFaceRes,
         infectionLogsRes, facilitiesRes, pharmaciesRes, payersRes
       ] = await Promise.allSettled([
         api.getOrganization(),
@@ -491,8 +493,6 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         api.getUnassignedVisits(),
         api.getHuvSfvRecords(),
         api.getScheduleStats(),
-        api.getConnectConversations(),
-        api.getConnectCallLogs(),
         api.getEpisodes(),
         api.getCommunicationNotes(),
         api.getOrders(),
@@ -503,14 +503,6 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         api.getPharmacies(),
         api.getInsurancePayers(),
       ]);
-
-      if (connectConvRes.status === 'fulfilled' && Array.isArray(connectConvRes.value)) {
-        setConversations(connectConvRes.value);
-      }
-
-      if (connectCallLogsRes.status === 'fulfilled' && Array.isArray(connectCallLogsRes.value)) {
-        setCallLogs(connectCallLogsRes.value);
-      }
 
       if (inqRes.status === 'fulfilled') {
         setInquiries(inqRes.value);
@@ -765,9 +757,10 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   }, []);
 
   const refreshConnectConversations = useCallback(async () => {
+    const requestedAccountId = authUserIdRef.current;
     try {
       const convs = await api.getConnectConversations();
-      if (Array.isArray(convs)) {
+      if (authUserIdRef.current === requestedAccountId && Array.isArray(convs)) {
         setConversations(convs);
       }
     } catch (err) {
@@ -776,14 +769,27 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   }, []);
 
   useEffect(() => {
+    let isCurrentAccount = true;
     if (authUser?.id) {
-      void refreshConnectConversations();
-      return;
+      // Never render the previous account's private conversations while the
+      // newly authenticated account's roster is loading.
+      setConversations([]);
+      setActiveConversationId(null);
+      setMessagesMap({});
+      setCallLogs([]);
+      void Promise.allSettled([api.getConnectConversations(), api.getConnectCallLogs()]).then(([convs, calls]) => {
+        if (!isCurrentAccount) return;
+        if (convs.status === 'fulfilled' && Array.isArray(convs.value)) setConversations(convs.value);
+        if (calls.status === 'fulfilled' && Array.isArray(calls.value)) setCallLogs(calls.value);
+      });
+    } else {
+      setConversations([]);
+      setActiveConversationId(null);
+      setMessagesMap({});
+      setCallLogs([]);
     }
-    setConversations([]);
-    setActiveConversationId(null);
-    setMessagesMap({});
-  }, [authUser?.id, refreshConnectConversations]);
+    return () => { isCurrentAccount = false; };
+  }, [authUser?.id]);
 
   const fetchMessagesForConversation = useCallback(async (conversationId: string) => {
     try {

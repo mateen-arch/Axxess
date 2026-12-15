@@ -457,6 +457,9 @@ export interface AnnouncementItem {
 
 export interface EmployeeClinician {
   id: string;
+  userId?: string;
+  userAccountStatus?: string;
+  userAccountActive?: boolean;
   name: string;
   credentials: string;
   title: string;

@@ -29,7 +29,12 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({
 
   if (!isOpen) return null;
 
-  const filteredClinicians = clinicians.filter(c =>
+  // Only registered users can receive Connect messages. Some operational
+  // roster rows are demo/non-login entries and must not appear as recipients.
+  const connectedClinicians = clinicians.filter(c =>
+    Boolean(c.userId) && c.userAccountStatus === 'active' && c.userAccountActive === true
+  );
+  const filteredClinicians = connectedClinicians.filter(c =>
     (c.name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
     (c.title || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
     (c.credentials || '').toLowerCase().includes(searchTerm.toLowerCase())
@@ -71,7 +76,7 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({
         title: displayName,
         subtitle: `${clinician.title || 'Field Clinician'} • ${clinician.discipline || 'Clinical'}`,
         participants: [
-          { name: displayName, role: clinician.title || 'Field Clinician', status: 'online' }
+          { clinicianId: clinician.id, name: displayName, role: clinician.title || 'Field Clinician', status: 'online' }
         ],
         initialMessage: `Hi ${clinician.name}, initiating secure HIPAA clinical communication channel.`
       });
@@ -112,9 +117,10 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({
 
     try {
       const pat = patients.find(p => p.id === selectedPatientId);
-      const chosenClinicians = clinicians.filter(c => selectedClinicianIds.includes(c.id));
+      const chosenClinicians = connectedClinicians.filter(c => selectedClinicianIds.includes(c.id));
       
       const participants = chosenClinicians.map(c => ({
+        clinicianId: c.id,
         name: `${c.name}${c.credentials ? ', ' + c.credentials : ''}`,
         role: c.title || 'Care Team Member',
         status: 'online'
@@ -296,7 +302,7 @@ export const NewChatModal: React.FC<NewChatModalProps> = ({
                 Add Clinicians to Care Team ({selectedClinicianIds.length} selected)
               </label>
               <div className="max-h-36 overflow-y-auto border border-pearl-200 dark:border-charcoal-700 rounded-xl p-2 space-y-1 bg-pearl-50/50 dark:bg-charcoal-800">
-                {clinicians.map(c => {
+                {connectedClinicians.map(c => {
                   const isSelected = selectedClinicianIds.includes(c.id);
                   return (
                     <div
