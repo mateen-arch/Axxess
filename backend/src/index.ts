@@ -426,14 +426,10 @@ app.get('/api/health', async (_req: Request, res: Response) => {
       timestamp: new Date().toISOString()
     });
   } catch (err: any) {
-    console.error('Database connection error in /api/health:', err);
+    console.error('Database connection error in /api/health:', err?.code || err?.message || 'unknown');
     res.status(500).json({
       status: 'unhealthy',
-      error: err?.message || err?.code || String(err) || 'Database connection failed',
-      hasDbUrl: Boolean(process.env.DATABASE_URL && process.env.DATABASE_URL.trim() !== ''),
-      dbHost: process.env.DATABASE_URL
-        ? (process.env.DATABASE_URL.split('@')[1] || process.env.DATABASE_URL.slice(0, 15) + '...')
-        : 'not-set'
+      timestamp: new Date().toISOString()
     });
   }
 });
