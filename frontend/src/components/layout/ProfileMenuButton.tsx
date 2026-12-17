@@ -7,7 +7,7 @@ interface ProfileMenuButtonProps {
 }
 
 export const ProfileMenuButton: React.FC<ProfileMenuButtonProps> = ({ onSwitchPanel }) => {
-  const { currentUser, organization, logoutAuth } = useHealthcare();
+  const { authUser: currentUser, organization, logoutAuth } = useHealthcare();
   const [isOpen, setIsOpen] = useState(false);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -37,7 +37,7 @@ export const ProfileMenuButton: React.FC<ProfileMenuButtonProps> = ({ onSwitchPa
     .split(/\s+/)
     .filter(Boolean)
     .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() || '')
+    .map((part: string) => part[0]?.toUpperCase() || '')
     .join('') || 'U';
 
   return (

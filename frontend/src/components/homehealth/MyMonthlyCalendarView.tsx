@@ -35,7 +35,7 @@ export interface CalendarItem {
 }
 
 export const MyMonthlyCalendarView: React.FC<MyMonthlyCalendarViewProps> = ({ onBack }) => {
-  const { organization, currentUser } = useHealthcare();
+  const { organization, authUser: currentUser } = useHealthcare();
 
   // Current calendar view state
   const [currentMonthIndex, setCurrentMonthIndex] = useState(() => new Date().getMonth());
