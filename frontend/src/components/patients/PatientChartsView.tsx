@@ -297,7 +297,7 @@ export const PatientChartsView: React.FC<PatientChartsViewProps> = ({
   return (
     <div className="space-y-5 animate-fadeIn">
       {/* Top Header & Navigation Segment (Consistent across all pages) */}
-      <div className="no-print print:hidden flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-1">
+      <div className="no-print print:hidden flex min-h-[60px] shrink-0 flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-pearl-200/90 bg-white/80 px-4 py-2.5 backdrop-blur-xl dark:border-charcoal-700/80 dark:bg-charcoal-900/80 sm:px-6">
         <div className="flex items-center gap-3">
           {onBack && (
             <button

@@ -555,7 +555,7 @@ export const ScheduleCenterView: React.FC<ScheduleCenterViewProps> = ({
   return (
     <div className="flex flex-col h-full w-full space-y-4 animate-fadeIn text-slate-900 dark:text-slate-100 font-sans text-xs select-none">
       {/* 1. Top Header Segment (Consistent with Central Template) */}
-      <div className="no-print print:hidden flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-1 shrink-0">
+      <div className="no-print print:hidden flex min-h-[60px] shrink-0 flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-pearl-200/90 bg-white/80 px-4 py-2.5 backdrop-blur-xl dark:border-charcoal-700/80 dark:bg-charcoal-900/80 sm:px-6">
         <div className="flex items-center gap-3">
           {onBack && (
             <button
