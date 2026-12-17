@@ -608,23 +608,18 @@ export async function initSuperAdminDatabase() {
       `);
     }
 
-    // 6.4 Ensure ONLY admin@careorbit.health is super_admin and upgrade placeholder password hashes to real scrypt hashes
-    await client.query(`
-      UPDATE users SET is_super_admin = false WHERE LOWER(email) <> 'admin@careorbit.health';
-      UPDATE users SET is_super_admin = true, role = 'super_admin', status = 'active', is_active = true WHERE LOWER(email) = 'admin@careorbit.health';
-    `);
-
-    const usersToUpgrade = await client.query(`SELECT id, email, password_hash FROM users`);
-    for (const u of usersToUpgrade.rows) {
-      if (!u.password_hash || !String(u.password_hash).startsWith('scrypt:')) {
-        const lowerEmail = String(u.email || '').toLowerCase();
-        let defaultPw = 'CareOrbit@2026!';
-        if (lowerEmail === 'admin@careorbit.health') {
-          defaultPw = 'Admin@CareOrbit2026!';
-        } else if (lowerEmail === 'alexandria.nelson@standardshomecare.com') {
-          defaultPw = 'Nurse@2026!';
-        }
-        await client.query(`UPDATE users SET password_hash = $1 WHERE id = $2`, [hashPassword(defaultPw), u.id]);
+    // 6.4 Bootstrap first super_admin only if explicitly configured via env and none exists
+    const initEmail = process.env.INITIAL_SUPER_ADMIN_EMAIL?.trim().toLowerCase();
+    const initPw = process.env.INITIAL_SUPER_ADMIN_PASSWORD;
+    if (initEmail && initPw) {
+      const existingAdmin = await client.query(`SELECT id FROM users WHERE is_super_admin = true LIMIT 1`);
+      if (existingAdmin.rows.length === 0) {
+        await client.query(
+          `INSERT INTO users (email, password_hash, full_name, role, is_active, is_super_admin, status, must_change_password)
+           VALUES ($1, $2, 'Platform Super Admin', 'super_admin', true, true, 'active', true)
+           ON CONFLICT (email) DO UPDATE SET password_hash = EXCLUDED.password_hash, is_super_admin = true, role = 'super_admin', is_active = true, status = 'active'`,
+          [initEmail, hashPassword(initPw)]
+        );
       }
     }
 
