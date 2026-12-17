@@ -1788,8 +1788,9 @@ app.post('/api/messages', async (req: Request, res: Response) => {
     const m = insertRes.rows[0];
     res.json({
       success: true,
-      message: 'Message sent successfully',
+      message: emailDeliveryError ? `Message saved, but SMTP delivery failed: ${emailDeliveryError}` : 'Message sent successfully',
       emailDelivery,
+      emailDeliveryError,
       data: {
         id: m.id,
         senderName: resolvedSenderName,
