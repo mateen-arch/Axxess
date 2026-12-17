@@ -20,6 +20,7 @@ import {
   Stethoscope
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { useAgencyBranches } from '../../hooks/useAgencyBranches';
 import { EmployeeVisit, ServiceLine } from '../../types';
 import { VisitDetailModal } from './VisitDetailModal';
 import { ScheduleNewVisitModal } from './ScheduleNewVisitModal';
@@ -70,10 +71,15 @@ export const PatientCalendarView: React.FC = () => {
     { id: 'org-hc', label: 'Standards Home Care', category: 'Home Care' }
   ], []);
 
-  const branchOptions = useMemo(() => [
-    { id: 'branch-1', label: 'Standards Home Care', category: 'Standards Home Care', badge: 'Home Health', badgeColor: 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300' },
-    { id: 'branch-2', label: 'Standards Home Care', category: 'Standards Home Care', badge: 'Home Care', badgeColor: 'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300' }
-  ], []);
+  const agencyBranches = useAgencyBranches();
+  const branchOptions = useMemo(() =>
+    agencyBranches.map((name) => ({
+      id: name,
+      label: name,
+      category: 'Agency Branches',
+    })),
+    [agencyBranches]
+  );
 
   // Modal & Toast States
   const [selectedVisit, setSelectedVisit] = useState<EmployeeVisit | null>(null);
