@@ -78,72 +78,9 @@ app.post('/api/public/demo-inquiries', async (req: Request,res: Response) => {
   }
 });
 
-// Payment Gateway Webhook (automatic payment status sync)
-app.post('/api/public/payments/webhook', async (req: Request, res: Response) => {
-  const configuredSecret = process.env.PAYMENT_WEBHOOK_SECRET;
-  if (!configuredSecret) {
-    return res.status(503).json({ success: false, error: 'Payment webhook secret is not configured.' });
-  }
-  const provided = String(req.headers['x-webhook-secret'] || req.headers['stripe-signature'] || '');
-  const expectedBuf = Buffer.from(configuredSecret, 'utf8');
-  const providedBuf = Buffer.from(provided, 'utf8');
-  if (expectedBuf.length !== providedBuf.length || !crypto.timingSafeEqual(expectedBuf, providedBuf)) {
-    return res.status(401).json({ success: false, error: 'Invalid payment webhook signature.' });
-  }
-  const eventType = String(req.body?.type || req.body?.event || '').toLowerCase();
-  const transactionId = String(req.body?.transactionId || req.body?.data?.object?.id || '').trim();
-  if (!transactionId) {
-    return res.status(400).json({ success: false, error: 'Transaction ID is required.' });
-  }
-
-  let nextStatus: 'paid' | 'pending' | 'failed' | 'refunded' = 'pending';
-  if (['payment.succeeded', 'invoice.paid', 'charge.succeeded', 'paid'].includes(eventType)) {
-    nextStatus = 'paid';
-  } else if (['payment.failed', 'invoice.payment_failed', 'charge.failed', 'failed'].includes(eventType)) {
-    nextStatus = 'failed';
-  } else if (['charge.refunded', 'payment.refunded', 'refunded'].includes(eventType)) {
-    nextStatus = 'refunded';
-  }
-
-  try {
-    const updated = await pool.query(
-      `UPDATE platform_payments
-       SET status = $1::text,
-           paid_at = CASE WHEN $1::text = 'paid' THEN COALESCE(paid_at, NOW()) ELSE paid_at END,
-           details = COALESCE(details, '{}'::jsonb) || $2::jsonb
-       WHERE transaction_id = $3
-       RETURNING *`,
-      [
-        nextStatus,
-        JSON.stringify({
-          gatewayEvent: eventType || nextStatus,
-          gatewayUpdatedAt: new Date().toISOString(),
-          failureReason: req.body?.failureReason || req.body?.data?.object?.failure_message || null,
-        }),
-        transactionId,
-      ]
-    );
-    if (!updated.rows[0]) {
-      return res.status(404).json({ success: false, error: 'Payment transaction not found.' });
-    }
-    const payment = updated.rows[0];
-    if (nextStatus === 'failed') {
-      await pool.query(
-        `INSERT INTO platform_notifications(type, title, body, organization_id, entity_type, entity_id)
-         VALUES('payment_failed', 'Subscription payment failed', $1, $2, 'payment', $3)`,
-        [`Payment ${transactionId} failed.`, payment.organization_id, String(payment.id)]
-      );
-    } else if (nextStatus === 'paid' && payment.subscription_id) {
-      await pool.query(
-        `UPDATE platform_subscriptions SET status = 'active', updated_at = NOW() WHERE id = $1 AND status IN ('trial', 'expiring_soon', 'expired')`,
-        [payment.subscription_id]
-      );
-    }
-    return res.json({ success: true, payment });
-  } catch (error) {
-    console.error('Payment webhook processing error:', error);
-    return res.status(500).json({ success: false, error: 'Failed to process payment webhook.' });
-  }
+// Payment Gateway Webhook (disabled: no payment provider integrated)
+app.post('/api/public/payments/webhook', (_req: Request, res: Response) => {
+  return res.status(404).json({ success: false, error: 'Payment webhook endpoint is disabled.' });
 });
 
 // =====================================================================
