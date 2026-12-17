@@ -361,6 +361,8 @@ textarea:focus-visible {
 
   th,
   td {
+    width: auto !important;
+    min-width: 0 !important;
     border-bottom: 1px solid #cbd5e1 !important;
     padding: 4pt 5pt !important;
     color: #0f172a !important;
