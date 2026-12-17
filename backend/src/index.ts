@@ -81,11 +81,14 @@ app.post('/api/public/demo-inquiries', async (req: Request,res: Response) => {
 // Payment Gateway Webhook (automatic payment status sync)
 app.post('/api/public/payments/webhook', async (req: Request, res: Response) => {
   const configuredSecret = process.env.PAYMENT_WEBHOOK_SECRET;
-  if (configuredSecret) {
-    const provided = String(req.headers['x-webhook-secret'] || req.headers['stripe-signature'] || '');
-    if (provided !== configuredSecret) {
-      return res.status(401).json({ success: false, error: 'Invalid payment webhook signature.' });
-    }
+  if (!configuredSecret) {
+    return res.status(503).json({ success: false, error: 'Payment webhook secret is not configured.' });
+  }
+  const provided = String(req.headers['x-webhook-secret'] || req.headers['stripe-signature'] || '');
+  const expectedBuf = Buffer.from(configuredSecret, 'utf8');
+  const providedBuf = Buffer.from(provided, 'utf8');
+  if (expectedBuf.length !== providedBuf.length || !crypto.timingSafeEqual(expectedBuf, providedBuf)) {
+    return res.status(401).json({ success: false, error: 'Invalid payment webhook signature.' });
   }
   const eventType = String(req.body?.type || req.body?.event || '').toLowerCase();
   const transactionId = String(req.body?.transactionId || req.body?.data?.object?.id || '').trim();
@@ -105,8 +108,8 @@ app.post('/api/public/payments/webhook', async (req: Request, res: Response) => 
   try {
     const updated = await pool.query(
       `UPDATE platform_payments
-       SET status = $1,
-           paid_at = CASE WHEN $1 = 'paid' THEN COALESCE(paid_at, NOW()) ELSE paid_at END,
+       SET status = $1::text,
+           paid_at = CASE WHEN $1::text = 'paid' THEN COALESCE(paid_at, NOW()) ELSE paid_at END,
            details = COALESCE(details, '{}'::jsonb) || $2::jsonb
        WHERE transaction_id = $3
        RETURNING *`,
