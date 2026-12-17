@@ -568,14 +568,31 @@ export const ScheduleCenterView: React.FC<ScheduleCenterViewProps> = ({
               <ArrowLeft size={16} />
             </button>
           )}
-          <div>
-            <h2 className="text-xl font-extrabold text-slate-950 dark:text-white tracking-tight flex items-center gap-2.5">
-              <CalendarDays className="text-rose-600 dark:text-rose-400 shrink-0" size={24} />
-              <span>Schedule Center</span>
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              <span className="font-semibold text-slate-700 dark:text-slate-300">{currentPatientName}{patientDetail?.episodeStart || patientDetail?.episodeEnd ? ` • ${patientDetail?.episodeStart || '—'} - ${patientDetail?.episodeEnd || '—'}` : ''}</span>{patientDetail?.branch ? ` • ${patientDetail.branch}` : ''}
-            </p>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400">
+                CareOrbit Home Health
+              </span>
+              <span className="text-slate-300 dark:text-charcoal-600 font-light">/</span>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Schedule
+              </span>
+              <span className="text-slate-300 dark:text-charcoal-600 font-light">/</span>
+              <span className="truncate text-xs font-black text-slate-950 dark:text-white">
+                Schedule Center
+              </span>
+            </div>
+            <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+              <span className="font-semibold text-slate-700 dark:text-slate-300">
+                {currentPatientName}{patientDetail?.episodeStart || patientDetail?.episodeEnd ? ` • ${patientDetail?.episodeStart || '—'} - ${patientDetail?.episodeEnd || '—'}` : ''}
+              </span>
+              {patientDetail?.branch && (
+                <>
+                  <span>•</span>
+                  <span className="truncate">{patientDetail.branch}</span>
+                </>
+              )}
+            </div>
           </div>
         </div>
 

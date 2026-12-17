@@ -242,21 +242,25 @@ export const AuthorizationsView: React.FC<AuthorizationsViewProps> = ({
             >
               <ArrowLeft size={16} />
             </button>
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <div className="p-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400">
-                  <Shield size={18} />
-                </div>
-                <h1 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white tracking-tight">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400">
+                  CareOrbit Home Health
+                </span>
+                <span className="text-slate-300 dark:text-charcoal-600 font-light">/</span>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Schedule
+                </span>
+                <span className="text-slate-300 dark:text-charcoal-600 font-light">/</span>
+                <span className="truncate text-xs font-black text-slate-950 dark:text-white">
                   Authorizations
-                </h1>
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-900/50">
-                  CareOrbit Payer Tracking
                 </span>
               </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Manage insurance pre-authorizations, clinical service limits, and utilized visit tracking
-              </p>
+              <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                <span className="font-semibold text-slate-700 dark:text-slate-300 truncate">
+                  Manage insurance pre-authorizations, clinical service limits, and utilized visit tracking
+                </span>
+              </div>
             </div>
           </div>
 

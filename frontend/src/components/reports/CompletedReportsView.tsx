@@ -313,14 +313,25 @@ export const CompletedReportsView: React.FC<CompletedReportsViewProps> = ({
             </button>
           )}
 
-          <div>
-            <h2 className="text-xl font-extrabold text-slate-950 dark:text-white tracking-tight flex items-center gap-2.5">
-              <Download className="text-rose-600 dark:text-rose-400 shrink-0" size={24} />
-              <span>Completed Reports</span>
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              Standards Home Care • Centralized Report Archive & Download Center
-            </p>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400">
+                CareOrbit Home Health
+              </span>
+              <span className="text-slate-300 dark:text-charcoal-600 font-light">/</span>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Reports
+              </span>
+              <span className="text-slate-300 dark:text-charcoal-600 font-light">/</span>
+              <span className="truncate text-xs font-black text-slate-950 dark:text-white">
+                Completed Reports
+              </span>
+            </div>
+            <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+              <span className="font-semibold text-slate-700 dark:text-slate-300 truncate">
+                Centralized Report Archive & Download Center
+              </span>
+            </div>
           </div>
         </div>
 

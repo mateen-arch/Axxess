@@ -122,21 +122,28 @@ export const EpisodeManagerView: React.FC<EpisodeManagerViewProps> = ({
             >
               <ArrowLeft size={16} />
             </button>
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <div className="p-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400">
-                  <ClipboardList size={18} />
-                </div>
-                <h1 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white tracking-tight">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400">
+                  CareOrbit Home Health
+                </span>
+                <span className="text-slate-300 dark:text-charcoal-600 font-light">/</span>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Schedule
+                </span>
+                <span className="text-slate-300 dark:text-charcoal-600 font-light">/</span>
+                <span className="truncate text-xs font-black text-slate-950 dark:text-white">
                   Episode Manager
-                </h1>
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900/50">
+                </span>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900/50">
                   {episodeRows.some((row) => String(row.status || '').toLowerCase() === 'active') ? 'Active Episode' : 'No Active Episode'}
                 </span>
               </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Manage episode directives, physician orders, discipline frequencies, and historical episode archives
-              </p>
+              <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                <span className="font-semibold text-slate-700 dark:text-slate-300 truncate">
+                  Manage episode directives, physician orders, discipline frequencies, and historical episode archives
+                </span>
+              </div>
             </div>
           </div>
 

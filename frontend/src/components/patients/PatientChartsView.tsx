@@ -309,14 +309,27 @@ export const PatientChartsView: React.FC<PatientChartsViewProps> = ({
               <ArrowLeft size={16} />
             </button>
           )}
-          <div>
-            <h2 className="text-xl font-extrabold text-slate-950 dark:text-white tracking-tight flex items-center gap-2.5">
-              <Users className="text-rose-600 dark:text-rose-400 shrink-0" size={24} />
-              <span>Patient Charts</span>
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              Electronic health records, clinical care team assignments, and patient chart timelines
-            </p>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400">
+                CareOrbit Home Health
+              </span>
+              <span className="text-slate-300 dark:text-charcoal-600 font-light">/</span>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Patients
+              </span>
+              <span className="text-slate-300 dark:text-charcoal-600 font-light">/</span>
+              <span className="truncate text-xs font-black text-slate-950 dark:text-white">
+                Patient Charts
+              </span>
+            </div>
+            <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+              <span className="font-semibold text-slate-700 dark:text-slate-300">
+                Electronic health records, clinical care team assignments, and patient chart timelines
+              </span>
+              <span>•</span>
+              <span className="truncate">{organization?.name || 'CareOrbit'}</span>
+            </div>
           </div>
         </div>
         <div className="flex items-center gap-2 self-start sm:self-auto">
