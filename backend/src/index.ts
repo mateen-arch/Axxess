@@ -378,6 +378,33 @@ app.get('/api/health', async (_req: Request, res: Response) => {
 // Login, registration, session verification, health checks, and /api/admin are handled above.
 app.use('/api', requireAgencyUser);
 
+// Module authorization guards (enforced before route handlers, including duplicates)
+app.use('/api/homecare', requireModuleAccess('home_care'));
+app.use(
+  [
+    '/api/patients',
+    '/api/schedule',
+    '/api/visits',
+    '/api/episodes',
+    '/api/orders',
+    '/api/intake',
+    '/api/communication-notes',
+    '/api/incident-logs',
+    '/api/infection-logs',
+    '/api/hospitalizations',
+    '/api/inpatient-holds',
+    '/api/face-to-face',
+    '/api/medications',
+    '/api/qa',
+    '/api/oasis'
+  ],
+  requireModuleAccess(['home_health', 'home_care'])
+);
+app.use(
+  ['/api/physicians', '/api/facilities', '/api/pharmacies', '/api/insurance-payers'],
+  requireModuleAccess(['central', 'home_health', 'home_care'])
+);
+
 async function recordAgencyAuditEvent(req: Request, action: string, entityType: string, entityId: string, details: Record<string, unknown> = {}) {
   try {
     await pool.query(`
