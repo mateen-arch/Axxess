@@ -42,7 +42,7 @@ export const ProfileMenuButton: React.FC<ProfileMenuButtonProps> = ({ onSwitchPa
 
   return (
     <>
-      <div className="relative" ref={menuRef}>
+      <div className="relative z-[9999]" ref={menuRef}>
         <button
           type="button"
           onClick={() => setIsOpen((prev) => !prev)}
@@ -55,7 +55,7 @@ export const ProfileMenuButton: React.FC<ProfileMenuButtonProps> = ({ onSwitchPa
         </button>
 
         {isOpen && (
-          <div className="absolute right-0 mt-2 w-60 rounded-xl bg-white dark:bg-charcoal-900 border border-pearl-200 dark:border-charcoal-700 shadow-xl py-1.5 z-50">
+          <div className="absolute right-0 mt-2 w-60 rounded-xl bg-white dark:bg-charcoal-900 border border-pearl-200 dark:border-charcoal-700 shadow-xl py-1.5 z-[9999]">
             <div className="px-3.5 py-2.5 border-b border-pearl-100 dark:border-charcoal-800">
               <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{fullName}</p>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{currentUser?.email || ''}</p>
