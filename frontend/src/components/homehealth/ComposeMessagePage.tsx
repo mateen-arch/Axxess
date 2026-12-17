@@ -243,7 +243,7 @@ export const ComposeMessagePage: React.FC<ComposeMessagePageProps> = ({ onBack, 
       const plain = stripHtmlToPlainText(cleanHtml) || messagePlainText.trim();
       const recipientEmails = [...new Set(toEmails.split(/[;,\s]+/).map((email) => email.trim().toLowerCase()).filter(Boolean))];
 
-      await addMessage({
+      const sentResult: any = await addMessage({
         senderName: 'Hilder Magessa RN',
         senderRole: 'Clinical Supervisor',
         subject: subject.trim(),
@@ -263,6 +263,11 @@ export const ComposeMessagePage: React.FC<ComposeMessagePageProps> = ({ onBack, 
         attachmentName: attachment?.name,
         attachments: attachmentsPayload,
       } as any);
+
+      if (sentResult?.emailDeliveryError) {
+        setSendError(`Message saved to Sent folder, but email delivery failed: ${sentResult.emailDeliveryError}`);
+        return;
+      }
 
       // Reset all fields cleanly
       setSelectedRecipientIds(new Set());
