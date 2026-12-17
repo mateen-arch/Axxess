@@ -320,7 +320,8 @@ textarea:focus-visible {
   [role="navigation"],
   .app-switcher-modal,
   button:not(.print-keep),
-  .print\:hidden {
+  .print\:hidden,
+  .employee-calendar-screen-grid {
     display: none !important;
   }
 

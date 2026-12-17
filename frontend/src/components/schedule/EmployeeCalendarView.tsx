@@ -496,7 +496,7 @@ export const EmployeeCalendarView: React.FC = () => {
       </div>
 
       {/* Modern Schedule Matrix Grid (Wide min-w-[1360px] to guarantee 160px per day column) */}
-      <div className="relative z-10 rounded-3xl glass-panel border border-pearl-200 dark:border-charcoal-700 overflow-hidden shadow-xs print:hidden">
+      <div className="employee-calendar-screen-grid relative z-10 rounded-3xl glass-panel border border-pearl-200 dark:border-charcoal-700 overflow-hidden shadow-xs print:hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse min-w-[1360px] table-fixed">
             {/* Header Columns */}
