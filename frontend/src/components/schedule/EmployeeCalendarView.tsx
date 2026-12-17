@@ -460,8 +460,43 @@ export const EmployeeCalendarView: React.FC = () => {
         </div>
       </div>
 
+      {/* Print-Only Structured Scheduled Visits Table */}
+      <div className="hidden print:block">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Time</th>
+              <th>Clinician / Staff</th>
+              <th>Patient</th>
+              <th>Visit Type</th>
+              <th>Service Line</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {employeeVisits
+              .filter((v) => filteredClinicians.some((c) => c.id === v.employeeId))
+              .map((v) => {
+                const clin = clinicians.find((c) => c.id === v.employeeId);
+                return (
+                  <tr key={v.id}>
+                    <td>{v.date || '—'}</td>
+                    <td>{v.timeSlot || '—'}</td>
+                    <td>{clin ? `${clin.name}${clin.credentials ? `, ${clin.credentials}` : ''}` : v.employeeName || '—'}</td>
+                    <td>{v.patientName || '—'}</td>
+                    <td>{v.visitType || '—'}</td>
+                    <td>{v.serviceLine === 'home_care' ? 'Home Care' : 'Home Health'}</td>
+                    <td>{v.status || 'Scheduled'}</td>
+                  </tr>
+                );
+              })}
+          </tbody>
+        </table>
+      </div>
+
       {/* Modern Schedule Matrix Grid (Wide min-w-[1360px] to guarantee 160px per day column) */}
-      <div className="relative z-10 rounded-3xl glass-panel border border-pearl-200 dark:border-charcoal-700 overflow-hidden shadow-xs print:border-none print:shadow-none print:block print:overflow-visible">
+      <div className="relative z-10 rounded-3xl glass-panel border border-pearl-200 dark:border-charcoal-700 overflow-hidden shadow-xs print:hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse min-w-[1360px] table-fixed">
             {/* Header Columns */}
