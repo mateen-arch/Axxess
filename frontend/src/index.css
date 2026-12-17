@@ -297,8 +297,8 @@ textarea:focus-visible {
 
 @media print {
   @page {
-    size: auto;
-    margin: 12mm;
+    size: landscape;
+    margin: 10mm;
   }
 
   html,
@@ -324,7 +324,7 @@ textarea:focus-visible {
     display: none !important;
   }
 
-  /* Expand scrollable/fixed-height containers so all rows/pages print */
+  /* Expand scrollable/fixed-height containers and remove min-width locks so all columns fit */
   .h-screen,
   .min-h-screen,
   .overflow-auto,
@@ -337,11 +337,17 @@ textarea:focus-visible {
     overflow: visible !important;
   }
 
+  [class*="min-w-"] {
+    min-width: 0 !important;
+  }
+
   /* Clean table template for all list/report/schedule views */
   table {
     width: 100% !important;
+    max-width: 100% !important;
+    table-layout: fixed !important;
     border-collapse: collapse !important;
-    font-size: 9pt !important;
+    font-size: 8pt !important;
   }
 
   thead {
@@ -356,10 +362,12 @@ textarea:focus-visible {
   th,
   td {
     border-bottom: 1px solid #cbd5e1 !important;
-    padding: 5pt 6pt !important;
+    padding: 4pt 5pt !important;
     color: #0f172a !important;
     background: transparent !important;
     text-align: left !important;
+    word-wrap: break-word !important;
+    overflow-wrap: break-word !important;
   }
 
   th {
