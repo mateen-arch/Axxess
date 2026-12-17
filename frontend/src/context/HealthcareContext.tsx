@@ -1005,6 +1005,9 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       };
       const res = await api.createMessage(payload);
       const created = res.data || res;
+      if (res.emailDeliveryError && created && typeof created === 'object') {
+        (created as any).emailDeliveryError = res.emailDeliveryError;
+      }
       setMessages(prev => [created, ...prev]);
       refreshDashboardData();
       return created;
