@@ -12,6 +12,7 @@ import {
 import { TablePagination, usePagination } from './TablePagination';
 import { useHealthcare } from '../../context/HealthcareContext';
 import { api } from '../../services/api';
+import { useAgencyBranches } from '../../hooks/useAgencyBranches';
 
 interface HomeCareListClientsPageProps {
   onNavigate?: (tabId: string, recordId?: string) => void;
@@ -20,6 +21,7 @@ interface HomeCareListClientsPageProps {
 export const HomeCareListClientsPage: React.FC<HomeCareListClientsPageProps> = ({
   onNavigate,
 }) => {
+  const branches = useAgencyBranches();
   const { patients: contextPatients } = useHealthcare();
   const [patients, setPatients] = useState<any[]>(contextPatients || []);
   const [loading, setLoading] = useState(true);
@@ -41,7 +43,7 @@ export const HomeCareListClientsPage: React.FC<HomeCareListClientsPageProps> = (
   const fetchPatients = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await api.getPatients();
+      const response = await api.getPatients('home_care');
       const rows = Array.isArray(response) ? response : [];
       setPatients(rows.filter((patient: any) => ['home_care', 'home care', 'homecare'].includes(String(patient.serviceLine || '').toLowerCase()))
         .map((patient: any) => ({
@@ -228,7 +230,9 @@ export const HomeCareListClientsPage: React.FC<HomeCareListClientsPageProps> = (
             <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Branch</label>
             <select value={branch} onChange={(e) => setBranch(e.target.value)} className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
               <option value="All Branches">All Branches</option>
-              <option value="Standard Home Care">Standard Home Care</option>
+              {branches.map((b) => (
+                <option key={b} value={b}>{b}</option>
+              ))}
             </select>
           </div>
           <div>

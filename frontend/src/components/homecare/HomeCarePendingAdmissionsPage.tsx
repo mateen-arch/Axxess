@@ -10,6 +10,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { useAgencyBranches } from '../../hooks/useAgencyBranches';
 
 interface HomeCarePendingAdmissionsPageProps {
   onNavigate?: (tabId: string, recordId?: string) => void;
@@ -18,6 +19,7 @@ interface HomeCarePendingAdmissionsPageProps {
 export const HomeCarePendingAdmissionsPage: React.FC<
   HomeCarePendingAdmissionsPageProps
 > = ({ onNavigate }) => {
+  const branches = useAgencyBranches();
   const { patients } = useHealthcare();
   const [branch, setBranch] = useState('All Branches');
   const [clientType, setClientType] = useState('All');
@@ -33,6 +35,9 @@ export const HomeCarePendingAdmissionsPage: React.FC<
   const filtered = useMemo(() => {
     const q = searchText.trim().toLowerCase();
     return (patients || []).filter((p: any) => {
+      if (!['home_care', 'home care', 'homecare'].includes(String(p.serviceLine || '').toLowerCase())) {
+        return false;
+      }
       if (!['pending', 'pending admission', 'pending_admission'].includes(String(p.status || '').toLowerCase())) return false;
       if (branch !== 'All Branches' && (p.branch || 'Standard Home Care') !== branch) {
         return false;
@@ -158,7 +163,9 @@ export const HomeCarePendingAdmissionsPage: React.FC<
             <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Branch</label>
             <select value={branch} onChange={(e) => setBranch(e.target.value)} className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
               <option value="All Branches">All Branches</option>
-              <option value="Standard Home Care">Standard Home Care</option>
+              {branches.map((b) => (
+                <option key={b} value={b}>{b}</option>
+              ))}
             </select>
           </div>
           <div>

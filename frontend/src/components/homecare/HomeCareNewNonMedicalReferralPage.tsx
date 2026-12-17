@@ -24,6 +24,7 @@ const MONTHS = [
 ];
 
 import { ALL_COUNTRIES as COUNTRIES } from './countryData';
+import { useAgencyBranches } from '../../hooks/useAgencyBranches';
 
 const US_STATES = [
   'AL', 'AK', 'AZ', 'AR', 'CA', 'CO', 'CT', 'DE', 'FL', 'GA',
@@ -53,6 +54,7 @@ export const HomeCareNewNonMedicalReferralPage: React.FC<HomeCareNewNonMedicalRe
   onCancel,
   onSuccess,
 }) => {
+  const branches = useAgencyBranches();
   const { patients, referrals, clinicians } = useHealthcare();
   const [templates, setTemplates] = useState<any[]>([]);
 
@@ -413,7 +415,9 @@ export const HomeCareNewNonMedicalReferralPage: React.FC<HomeCareNewNonMedicalRe
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Agency Branch <span className="text-rose-600">*</span></label>
                 <select required value={agencyBranch} onChange={(e) => setAgencyBranch(e.target.value)} className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
-                  <option value="Standard Home Care">Standard Home Care</option>
+                  {branches.map((b) => (
+                    <option key={b} value={b}>{b}</option>
+                  ))}
                 </select>
               </div>
               <div>

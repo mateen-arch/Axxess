@@ -10,6 +10,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { useAgencyBranches } from '../../hooks/useAgencyBranches';
 
 interface HomeCareScheduleSummaryPageProps {
   onNavigate?: (tabId: string) => void;
@@ -36,6 +37,7 @@ const localDateKey = (date: Date) => `${date.getFullYear()}-${String(date.getMon
 export const HomeCareScheduleSummaryPage: React.FC<HomeCareScheduleSummaryPageProps> = ({
   onNavigate,
 }) => {
+  const branches = useAgencyBranches();
   const { patients, clinicians, visits } = useHealthcare();
 
   const [branch, setBranch] = useState('All Branches');
@@ -173,7 +175,9 @@ export const HomeCareScheduleSummaryPage: React.FC<HomeCareScheduleSummaryPagePr
             className="px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
           >
             <option value="All Branches">All Branches</option>
-            <option value="Standard Home Care">Standard Home Care</option>
+            {branches.map((b) => (
+              <option key={b} value={b}>{b}</option>
+            ))}
           </select>
           <select
             value={statusFilter}

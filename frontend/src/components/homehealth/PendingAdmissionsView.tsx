@@ -14,6 +14,7 @@ import {
   FolderOpen
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { useAgencyBranches } from '../../hooks/useAgencyBranches';
 import { api } from '../../services/api';
 
 interface PendingAdmissionsViewProps {
@@ -30,6 +31,7 @@ export const PendingAdmissionsView: React.FC<PendingAdmissionsViewProps> = ({
   onEditPatient,
 }) => {
   const { organization, patients, refreshDashboardData } = useHealthcare();
+  const branches = useAgencyBranches();
 
   const [selectedBranch, setSelectedBranch] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
@@ -50,6 +52,7 @@ export const PendingAdmissionsView: React.FC<PendingAdmissionsViewProps> = ({
   // Live pending patients from DB
   const pendingPatients = useMemo(() => {
     return patients
+      .filter((p: any) => String(p.serviceLine || 'home_health').toLowerCase() === 'home_health')
       .filter((p) => (p.status || '').toLowerCase() === 'pending')
       .map((p) => ({
         id: p.id,
@@ -215,7 +218,9 @@ export const PendingAdmissionsView: React.FC<PendingAdmissionsViewProps> = ({
                   className="bg-transparent text-xs font-semibold text-slate-700 focus:outline-none dark:text-slate-200 cursor-pointer"
                 >
                   <option value="All">All</option>
-                  <option value="Standards Home Care">Standards Home Care</option>
+                  {branches.map((b) => (
+                    <option key={b} value={b}>{b}</option>
+                  ))}
                 </select>
               </div>
 

@@ -12,6 +12,7 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { useAgencyBranches } from '../../hooks/useAgencyBranches';
 import { api } from '../../services/api';
 
 interface DeletedPatientsViewProps {
@@ -36,6 +37,7 @@ export const DeletedPatientsView: React.FC<DeletedPatientsViewProps> = ({
   onSelectPatient,
 }) => {
   const { organization, patients, refreshDashboardData } = useHealthcare();
+  const branches = useAgencyBranches();
 
   const [selectedBranch, setSelectedBranch] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
@@ -51,6 +53,7 @@ export const DeletedPatientsView: React.FC<DeletedPatientsViewProps> = ({
   // Live deleted/discharged patients from database
   const deletedPatientsList: DeletedPatientRecord[] = useMemo(() => {
     return patients
+      .filter((p: any) => String(p.serviceLine || 'home_health').toLowerCase() === 'home_health')
       .filter((p) => (p.status || '').toLowerCase() === 'discharged' || (p.status || '').toLowerCase() === 'deleted')
       .map((p) => {
         const addr = p.street
@@ -212,8 +215,10 @@ export const DeletedPatientsView: React.FC<DeletedPatientsViewProps> = ({
                   onChange={(e) => setSelectedBranch(e.target.value)}
                   className="bg-transparent text-xs font-semibold text-slate-700 focus:outline-none dark:text-slate-200 cursor-pointer"
                 >
-                  <option value="Standards Home Care">Standards Home Care</option>
                   <option value="All">All Branches</option>
+                  {branches.map((b) => (
+                    <option key={b} value={b}>{b}</option>
+                  ))}
                 </select>
               </div>
 

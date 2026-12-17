@@ -35,11 +35,11 @@ export interface CalendarItem {
 }
 
 export const MyMonthlyCalendarView: React.FC<MyMonthlyCalendarViewProps> = ({ onBack }) => {
-  const { organization } = useHealthcare();
+  const { organization, currentUser } = useHealthcare();
 
   // Current calendar view state
-  const [currentMonthIndex, setCurrentMonthIndex] = useState(10); // 10 = November
-  const [currentYear, setCurrentYear] = useState(2026);
+  const [currentMonthIndex, setCurrentMonthIndex] = useState(() => new Date().getMonth());
+  const [currentYear, setCurrentYear] = useState(() => new Date().getFullYear());
   const [selectedDay, setSelectedDay] = useState<number | null>(null);
 
   // Data states
@@ -87,7 +87,19 @@ export const MyMonthlyCalendarView: React.FC<MyMonthlyCalendarViewProps> = ({ on
         api.getNonVisitActivities().catch(() => []),
       ]);
 
-      const mappedVisits: CalendarItem[] = (scheduleVisits || []).map((v: any) => ({
+      const isAdminRole = ['agency_owner', 'admin', 'super_admin', 'director'].includes(
+        String(currentUser?.role || '').toLowerCase()
+      );
+      const userFullName = String(currentUser?.fullName || '').trim().toLowerCase();
+      const visibleVisits = isAdminRole || !currentUser
+        ? (scheduleVisits || [])
+        : (scheduleVisits || []).filter((v: any) => {
+            if (v.employeeUserId && currentUser.id && v.employeeUserId === currentUser.id) return true;
+            if (userFullName && String(v.employeeName || '').toLowerCase().includes(userFullName)) return true;
+            return false;
+          });
+
+      const mappedVisits: CalendarItem[] = visibleVisits.map((v: any) => ({
         id: v.id,
         patientName: v.patientName || 'Patient',
         mrn: v.patientMrn || 'N/A',

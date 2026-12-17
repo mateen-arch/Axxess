@@ -1,10 +1,12 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { X, Search, Phone, User, Calendar, Building2, FileText, CheckCircle2, ChevronDown, Sparkles } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { useAgencyBranches } from '../../hooks/useAgencyBranches';
 import { ServiceLine, PriorityLevel } from '../../types';
 
 export const AddInquiryModal: React.FC = () => {
   const { isInquiryModalOpen, setIsInquiryModalOpen, addNewInquiry } = useHealthcare();
+  const branches = useAgencyBranches();
 
   // Contact State
   const [contactFirstName, setContactFirstName] = useState('');
@@ -23,7 +25,12 @@ export const AddInquiryModal: React.FC = () => {
   const [clientPhoneType, setClientPhoneType] = useState<'Home' | 'Mobile' | 'Work'>('Home');
 
   // Operational State
-  const [branch, setBranch] = useState('Dallas Main Branch');
+  const [branch, setBranch] = useState('');
+  useEffect(() => {
+    if (!branch && branches.length > 0) {
+      setBranch(branches[0]);
+    }
+  }, [branches, branch]);
   const [inquiryDate, setInquiryDate] = useState('2026-11-02');
   const [serviceRequested, setServiceRequested] = useState('Skilled Nursing & Wound Care');
   const [serviceLine, setServiceLine] = useState<ServiceLine>('home_health');
@@ -232,9 +239,10 @@ export const AddInquiryModal: React.FC = () => {
                   onChange={(e) => setBranch(e.target.value)}
                   className="w-full px-3 py-2 text-xs rounded-lg border border-pearl-200 dark:border-charcoal-700 bg-pearl-50/50 dark:bg-charcoal-800 text-slate-900 dark:text-white font-medium focus:outline-none focus:border-rose-500"
                 >
-                  <option value="Dallas Main Branch">Standards Home Care - Dallas Main Branch</option>
-                  <option value="Fort Worth Branch">Standards Home Care - Fort Worth Branch</option>
-                  <option value="Plano Regional Branch">Standards Home Care - Plano Regional Branch</option>
+                  <option value="">Select Branch</option>
+                  {branches.map((b) => (
+                    <option key={b} value={b}>{b}</option>
+                  ))}
                 </select>
               </div>
 

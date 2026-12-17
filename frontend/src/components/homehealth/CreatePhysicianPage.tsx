@@ -29,7 +29,7 @@ const US_STATES = [
 ];
 
 const DELIVERY_METHODS = [
-  'Axxess Physician Portal',
+  'CareOrbit Physician Portal',
   'Fax',
   'Mail',
   'Courier',

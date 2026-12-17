@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
-import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, Clock, Plus, Users, X } from 'lucide-react';
+import React, { useMemo, useState, useRef, useEffect } from 'react';
+import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, Clock, Plus, Search, Users, X, Check } from 'lucide-react';
+import { useHealthcare } from '../../context/HealthcareContext';
 
 type CalendarFilterMode = 'Month' | 'Week' | 'Day';
 
@@ -22,6 +23,7 @@ function getLocalIso(d = new Date()): string {
 }
 
 export const ConnectCalendarView: React.FC = () => {
+  const { clinicians } = useHealthcare();
   const [filterMode, setFilterMode] = useState<CalendarFilterMode>('Month');
   const [currentDate, setCurrentDate] = useState(() => new Date());
   const [events, setEvents] = useState<ConnectEvent[]>([
@@ -40,6 +42,39 @@ export const ConnectCalendarView: React.FC = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [title, setTitle] = useState('');
   const [participants, setParticipants] = useState('');
+  const [selectedParticipants, setSelectedParticipants] = useState<string[]>([]);
+  const [participantSearch, setParticipantSearch] = useState('');
+  const [isParticipantDropdownOpen, setIsParticipantDropdownOpen] = useState(false);
+  const participantDropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (participantDropdownRef.current && !participantDropdownRef.current.contains(e.target as Node)) {
+        setIsParticipantDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const availableParticipants = useMemo(() => {
+    const q = participantSearch.trim().toLowerCase();
+    return (clinicians || [])
+      .filter((c: any) => c && c.name)
+      .filter((c: any) => {
+        if (!q) return true;
+        const label = `${c.name} ${c.credentials || ''} ${c.role || ''}`.toLowerCase();
+        return label.includes(q);
+      });
+  }, [clinicians, participantSearch]);
+
+  const toggleParticipant = (label: string) => {
+    setSelectedParticipants((prev) => {
+      const next = prev.includes(label) ? prev.filter((p) => p !== label) : [...prev, label];
+      setParticipants(next.join('; '));
+      return next;
+    });
+  };
   const [date, setDate] = useState(() => getLocalIso());
   const [startTime, setStartTime] = useState('09:00');
   const [endTime, setEndTime] = useState('10:00');
@@ -95,6 +130,9 @@ export const ConnectCalendarView: React.FC = () => {
     ]);
     setTitle('');
     setParticipants('');
+    setSelectedParticipants([]);
+    setParticipantSearch('');
+    setIsParticipantDropdownOpen(false);
     setDescription('');
     setRepeat('Does not repeat');
     setIsModalOpen(false);
@@ -251,18 +289,73 @@ export const ConnectCalendarView: React.FC = () => {
                 />
               </div>
 
-              <div>
+              <div ref={participantDropdownRef} className="relative">
                 <label className="mb-1 flex items-center gap-1 font-bold text-slate-700 dark:text-slate-300">
                   <Users size={12} className="text-rose-600" />
                   <span>Participants</span>
                 </label>
-                <input
-                  type="text"
-                  value={participants}
-                  onChange={(e) => setParticipants(e.target.value)}
-                  placeholder="e.g., Alexandria Nelson, RN; Sarah Jenkins, RN"
-                  className="h-9 w-full rounded-xl border border-pearl-200 bg-white px-3 text-xs outline-none focus:border-rose-500 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-white"
-                />
+                {selectedParticipants.length > 0 && (
+                  <div className="mb-1.5 flex flex-wrap gap-1.5">
+                    {selectedParticipants.map((p) => (
+                      <span
+                        key={p}
+                        className="inline-flex items-center gap-1 rounded-full bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 px-2 py-0.5 text-[11px] font-semibold text-rose-700 dark:text-rose-300"
+                      >
+                        {p}
+                        <button
+                          type="button"
+                          onClick={() => toggleParticipant(p)}
+                          className="hover:text-rose-900 dark:hover:text-white cursor-pointer"
+                          aria-label={`Remove ${p}`}
+                        >
+                          <X size={11} />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+                <div className="relative">
+                  <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={participantSearch}
+                    onFocus={() => setIsParticipantDropdownOpen(true)}
+                    onChange={(e) => {
+                      setParticipantSearch(e.target.value);
+                      setIsParticipantDropdownOpen(true);
+                    }}
+                    placeholder="Search and select staff participants..."
+                    className="h-9 w-full rounded-xl border border-pearl-200 bg-white pl-8 pr-3 text-xs outline-none focus:border-rose-500 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-white"
+                  />
+                </div>
+                {isParticipantDropdownOpen && (
+                  <div className="absolute z-30 mt-1 max-h-44 w-full overflow-y-auto rounded-xl border border-pearl-200 bg-white shadow-lg dark:border-charcoal-700 dark:bg-charcoal-800">
+                    {availableParticipants.length === 0 ? (
+                      <div className="px-3 py-2.5 text-xs text-slate-500 dark:text-slate-400">
+                        No matching staff found.
+                      </div>
+                    ) : (
+                      availableParticipants.map((c: any) => {
+                        const label = c.credentials ? `${c.name}, ${c.credentials}` : c.name;
+                        const isSelected = selectedParticipants.includes(label);
+                        return (
+                          <button
+                            key={c.id || label}
+                            type="button"
+                            onClick={() => toggleParticipant(label)}
+                            className="flex w-full items-center justify-between px-3 py-2 text-left text-xs hover:bg-pearl-50 dark:hover:bg-charcoal-700 cursor-pointer"
+                          >
+                            <div>
+                              <p className="font-semibold text-slate-800 dark:text-slate-100">{label}</p>
+                              {c.role && <p className="text-[10px] text-slate-500 dark:text-slate-400">{c.role}</p>}
+                            </div>
+                            {isSelected && <Check size={14} className="text-rose-600 shrink-0" />}
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
 import { api } from '../../services/api';
+import { useAgencyBranches } from '../../hooks/useAgencyBranches';
 
 interface HomeCareIncidentLogPageProps {
   onExit?: () => void;
@@ -40,6 +41,7 @@ export const HomeCareIncidentLogPage: React.FC<HomeCareIncidentLogPageProps> = (
   onExit,
   onNavigate,
 }) => {
+  const branches = useAgencyBranches();
   const { patients, clinicians, authUser } = useHealthcare();
   const [physicians, setPhysicians] = useState<any[]>([]);
   const [templates, setTemplates] = useState<any[]>([]);
@@ -286,7 +288,9 @@ export const HomeCareIncidentLogPage: React.FC<HomeCareIncidentLogPageProps> = (
                       onChange={(e) => setIncidentBranch(e.target.value)}
                       className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
                     >
-                      <option value="Standard Home Care">Standard Home Care</option>
+                      {branches.map((b) => (
+                        <option key={b} value={b}>{b}</option>
+                      ))}
                     </select>
                   </div>
                 </>

@@ -33,6 +33,7 @@ import {
   Award,
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { useAgencyBranches } from '../../hooks/useAgencyBranches';
 import { api } from '../../services/api';
 
 interface QualityAssuranceCenterViewProps {
@@ -73,6 +74,7 @@ export const QualityAssuranceCenterView: React.FC<QualityAssuranceCenterViewProp
   const [refreshing, setRefreshing] = useState<boolean>(false);
 
   // Filters state
+  const branches = useAgencyBranches();
   const [selectedBranch, setSelectedBranch] = useState('All Branches');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
@@ -634,7 +636,9 @@ export const QualityAssuranceCenterView: React.FC<QualityAssuranceCenterViewProp
                   className="h-9 w-full rounded-xl border border-pearl-300 bg-white px-3 text-xs font-semibold text-slate-700 shadow-2xs transition-all focus:border-rose-500 focus:outline-none focus:ring-2 focus:ring-rose-500/20 dark:border-charcoal-600 dark:bg-charcoal-750 dark:text-slate-200"
                 >
                   <option value="All Branches">All Branches</option>
-                  <option value="Standards Home Care">Standards Home Care</option>
+                  {branches.map((b) => (
+                    <option key={b} value={b}>{b}</option>
+                  ))}
                 </select>
               </div>
 

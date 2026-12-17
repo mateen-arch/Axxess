@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
 import { api } from '../../services/api';
+import { useAgencyBranches } from '../../hooks/useAgencyBranches';
 
 interface HomeCareClientCenterPageProps {
   initialClientId?: string;
@@ -23,6 +24,7 @@ export const HomeCareClientCenterPage: React.FC<HomeCareClientCenterPageProps> =
   initialClientId,
   onNavigate,
 }) => {
+  const branches = useAgencyBranches();
   const { patients, visits, organization } = useHealthcare();
 
   // Left sidebar filters
@@ -53,6 +55,9 @@ export const HomeCareClientCenterPage: React.FC<HomeCareClientCenterPageProps> =
   const filteredClients = useMemo(() => {
     const q = findText.trim().toLowerCase();
     return (patients || []).filter((p: any) => {
+      if (!['home_care', 'home care', 'homecare'].includes(String(p.serviceLine || '').toLowerCase())) {
+        return false;
+      }
       if (branchFilter !== 'All Branches' && (p.branch || 'Standard Home Care') !== branchFilter) {
         return false;
       }
@@ -190,7 +195,9 @@ export const HomeCareClientCenterPage: React.FC<HomeCareClientCenterPageProps> =
           <div className="grid grid-cols-2 gap-2">
             <select value={branchFilter} onChange={(e) => setBranchFilter(e.target.value)} className="px-2.5 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
               <option value="All Branches">All Branches</option>
-              <option value="Standard Home Care">Standard Home Care</option>
+              {branches.map((b) => (
+                <option key={b} value={b}>{b}</option>
+              ))}
             </select>
             <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="px-2.5 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
               <option value="All">All Statuses</option>

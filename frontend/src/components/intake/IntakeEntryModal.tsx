@@ -13,6 +13,7 @@ import {
   UserCheck
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { useAgencyBranches } from '../../hooks/useAgencyBranches';
 import { ServiceLine, PriorityLevel, Referral, Inquiry } from '../../types';
 
 interface IntakeEntryModalProps {
@@ -31,6 +32,7 @@ export const IntakeEntryModal: React.FC<IntakeEntryModalProps> = ({
   onSuccess,
 }) => {
   const { addNewReferral, addNewInquiry, updateReferral, updateInquiry, clinicians } = useHealthcare();
+  const branches = useAgencyBranches();
 
   const isReferral = type === 'referral';
   const isEditing = Boolean(initialData);
@@ -479,10 +481,10 @@ export const IntakeEntryModal: React.FC<IntakeEntryModalProps> = ({
                   onChange={(e) => setBranch(e.target.value)}
                   className="w-full h-9 px-3 rounded-xl bg-pearl-50 dark:bg-charcoal-800 border border-pearl-200 dark:border-charcoal-700 text-xs font-medium text-slate-900 dark:text-white"
                 >
-                  <option value="Standards Home Care">Standards Home Care</option>
-                  <option value="Dallas Main Branch">Dallas Main Branch</option>
-                  <option value="Plano Regional Branch">Plano Regional Branch</option>
-                  <option value="Fort Worth Branch">Fort Worth Branch</option>
+                  <option value="">Select Branch</option>
+                  {branches.map((b) => (
+                    <option key={b} value={b}>{b}</option>
+                  ))}
                 </select>
               </div>
             </div>

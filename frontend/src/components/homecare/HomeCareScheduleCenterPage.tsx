@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
 import { ScheduleNewVisitModal } from '../schedule/ScheduleNewVisitModal';
+import { useAgencyBranches } from '../../hooks/useAgencyBranches';
 
 interface HomeCareScheduleCenterPageProps {
   onNavigate?: (tabId: string) => void;
@@ -47,6 +48,7 @@ const STATUS_COLORS: Record<string, string> = {
 export const HomeCareScheduleCenterPage: React.FC<HomeCareScheduleCenterPageProps> = ({
   onNavigate,
 }) => {
+  const branches = useAgencyBranches();
   const { patients, clinicians, employeeVisits } = useHealthcare();
 
   const [selectorMode, setSelectorMode] = useState<'Client' | 'Employee'>('Client');
@@ -249,7 +251,9 @@ export const HomeCareScheduleCenterPage: React.FC<HomeCareScheduleCenterPageProp
             <div className="grid grid-cols-2 gap-2">
               <select value={branch} onChange={(e) => setBranch(e.target.value)} className="px-2.5 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
                 <option value="All Branches">All Branches</option>
-                <option value="Standard Home Care">Standard Home Care</option>
+                {branches.map((b) => (
+                  <option key={b} value={b}>{b}</option>
+                ))}
               </select>
               <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="px-2.5 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
                 <option value="All">All Statuses</option>

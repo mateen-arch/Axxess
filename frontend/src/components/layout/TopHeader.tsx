@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
 import { AppSwitcherModal } from '../portal/AppSwitcherModal';
+import { ProfileMenuButton } from './ProfileMenuButton';
 
 export const TopHeader: React.FC<{ showMenuButton?: boolean }> = ({ showMenuButton = true }) => {
   const {
@@ -107,16 +108,8 @@ export const TopHeader: React.FC<{ showMenuButton?: boolean }> = ({ showMenuButt
           )}
         </button>
 
-        {/* Sign Out Button */}
-        <button
-          type="button"
-          onClick={logoutAuth}
-          className="theme-btn-control h-9 w-9 rounded-xl flex items-center justify-center transition-colors shadow-2xs shrink-0 text-slate-500 hover:text-rose-600 cursor-pointer"
-          title="Sign Out"
-          aria-label="Sign Out"
-        >
-          <LogOut size={16} />
-        </button>
+        {/* Profile Menu */}
+        <ProfileMenuButton onSwitchPanel={() => setIsAppSwitcherOpen(true)} />
       </div>
     </header>
 
