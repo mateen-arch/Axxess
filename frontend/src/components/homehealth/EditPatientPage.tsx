@@ -241,7 +241,6 @@ export const EditPatientPage: React.FC<EditPatientPageProps> = ({
             onClick={() => showToast('PDGM clinical groupings computed for 2026.')}
             className="flex h-8 items-center gap-1.5 rounded-xl border border-pearl-300 bg-white px-3 text-xs font-bold text-slate-700 shadow-2xs hover:border-pearl-400 dark:border-charcoal-600 dark:bg-charcoal-800 dark:text-slate-200"
           >
-            <Sparkles className="h-3.5 w-3.5 text-rose-500" />
             PDGM Modeling Tool
           </button>
         </div>

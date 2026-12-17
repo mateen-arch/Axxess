@@ -413,7 +413,6 @@ export const BookDemoModal: React.FC<{ isOpen: boolean; onClose: () => void }> =
         <div className="flex items-center justify-between bg-gradient-to-r from-rose-700 via-rose-800 to-slate-900 px-6 py-5 text-white">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-white/15 backdrop-blur-xs">
-              <Sparkles size={20} className="text-rose-200" />
             </div>
             <div>
               <span className="text-[10px] font-extrabold uppercase tracking-widest text-rose-200">
@@ -464,7 +463,7 @@ export const DemoRequestPage: React.FC = () => {
           <div className="bg-gradient-to-br from-rose-700 via-rose-800 to-slate-900 p-8 text-white lg:col-span-2 flex flex-col justify-between">
             <div>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[10px] font-extrabold uppercase tracking-wider text-rose-100">
-                <Sparkles size={12} /> Book a Demo
+                Book a Demo
               </span>
               <h1 className="mt-4 text-2xl font-black leading-snug tracking-tight">
                 See CareOrbit in action for your agency

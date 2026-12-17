@@ -562,7 +562,7 @@ export const AdmitPatientPage: React.FC<{
             <Field label="Patient ID / MRN (M0020)" value={stringValue('mrn')} onChange={(value) => setValue('mrn', value)} required={fieldIsRequired('mrn', false)} invalid={isInvalid('mrn')} errorMessage={duplicateMrn ? 'This MRN is already in use. Enter a different ID.' : undefined} placeholder="Enter ID/MRN" />
             <p className="mt-1.5 flex flex-wrap justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
               <span className="inline-flex items-center gap-1 font-bold text-rose-600 dark:text-rose-400">
-                <Sparkles size={12} /> Auto-populated by CareOrbit
+                Auto-populated by CareOrbit
               </span>
               <span>Last MRN used: {lastMrnUsed}</span>
             </p>
@@ -1240,7 +1240,6 @@ export const AdmitPatientPage: React.FC<{
           {/* Assistant Info Box */}
           <div className="mt-4 rounded-2xl border border-pearl-200/80 bg-pearl-50/70 p-3.5 dark:border-charcoal-700/80 dark:bg-charcoal-800/50">
             <div className="flex items-center gap-2 text-rose-700 dark:text-rose-300">
-              <Sparkles size={15} />
               <span className="text-xs font-black">PDGM Modeling Tool</span>
             </div>
             <p className="mt-1 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
@@ -1341,7 +1340,6 @@ export const AdmitPatientPage: React.FC<{
           onClick={() => setShowPDGM(true)}
           className="inline-flex h-10 items-center gap-2 rounded-xl border border-pearl-200 bg-pearl-50 px-3.5 text-xs font-bold text-slate-700 shadow-2xs transition hover:border-rose-300 hover:text-rose-700 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-200"
         >
-          <Sparkles size={14} className="text-rose-600 dark:text-rose-400" />
           <span>PDGM Modeling Tool</span>
         </button>
 
@@ -1408,7 +1406,6 @@ export const AdmitPatientPage: React.FC<{
           <div role="dialog" aria-modal="true" className="w-full max-w-lg rounded-2xl border border-pearl-200 bg-white p-6 shadow-2xl dark:border-charcoal-700 dark:bg-charcoal-850">
             <div className="flex items-start justify-between">
               <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">
-                <Sparkles size={20} />
               </span>
               <button
                 type="button"

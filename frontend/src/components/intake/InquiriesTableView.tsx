@@ -202,7 +202,6 @@ export const InquiriesTableView: React.FC = () => {
             </div>
           </div>
           <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold">
-            <Sparkles size={20} />
           </div>
         </div>
       </div>

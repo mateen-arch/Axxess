@@ -495,7 +495,6 @@ export const CreateCommunicationNotePage: React.FC<CreateCommunicationNotePagePr
             {/* Quick Templates Box */}
             <div className="rounded-2xl border border-pearl-200/80 bg-pearl-50/70 p-4 dark:border-charcoal-700/80 dark:bg-charcoal-800/50 shadow-2xs">
               <div className="flex items-center gap-2 text-rose-600 dark:text-rose-400">
-                <Sparkles size={16} />
                 <h4 className="text-xs font-black uppercase tracking-wider">Quick Note Templates</h4>
               </div>
               <p className="mt-1.5 text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">

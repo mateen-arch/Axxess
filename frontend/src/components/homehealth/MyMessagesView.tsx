@@ -647,7 +647,6 @@ export const MyMessagesView: React.FC<MyMessagesViewProps> = ({ onBack, onCompos
                 <div className="border-t border-pearl-200/90 p-4 bg-white/95 dark:border-charcoal-700/80 dark:bg-charcoal-900/95 space-y-3 animate-fadeIn">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-2">
-                      <Sparkles size={14} className="text-rose-600" />
                       <span>
                         {replyMode === 'reply' && `Replying to ${selectedMessage.senderName}`}
                         {replyMode === 'replyAll' && `Replying to All (${[selectedMessage.senderName, ...(selectedMessage.recipients || [])].join(', ')})`}

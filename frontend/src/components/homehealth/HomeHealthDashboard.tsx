@@ -522,7 +522,6 @@ export const HomeHealthDashboard: React.FC<HomeHealthDashboardProps> = ({
         <div className="lg:col-span-7 flex flex-col rounded-2xl glass-panel border border-pearl-200 dark:border-charcoal-700 bg-white dark:bg-charcoal-850 shadow-xs overflow-hidden">
           <div className="p-3.5 px-4 border-b border-pearl-200 dark:border-charcoal-700 bg-pearl-50/70 dark:bg-charcoal-800/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Sparkles size={15} className="text-rose-600 shrink-0" />
               <h2 className="text-xs font-extrabold text-slate-900 dark:text-white">
                 News & Clinical Updates
               </h2>

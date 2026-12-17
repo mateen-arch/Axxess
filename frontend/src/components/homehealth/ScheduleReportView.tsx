@@ -927,7 +927,6 @@ export const ScheduleReportView: React.FC<ScheduleReportViewProps> = ({
           {/* Action Buttons: Generate Report & Export to Excel */}
           <div className="mt-5 pt-4 border-t border-pearl-100 dark:border-charcoal-750 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <Sparkles size={14} className="text-amber-500" />
               <span>Filters apply live to database queries</span>
             </div>
 

@@ -616,7 +616,6 @@ export const CareOrbitHomeHealthApp: React.FC = () => {
                           }}
                           className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-bold text-slate-700 hover:bg-rose-50 hover:text-rose-700 dark:text-slate-200 dark:hover:bg-rose-950/40 dark:hover:text-rose-300 cursor-pointer"
                         >
-                          <Sparkles size={15} className="text-rose-600 dark:text-rose-400" />
                           <span>New Episode</span>
                         </button>
                         <button

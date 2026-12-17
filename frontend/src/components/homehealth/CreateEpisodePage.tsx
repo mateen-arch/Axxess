@@ -570,7 +570,6 @@ export const CreateEpisodePage: React.FC<CreateEpisodePageProps> = ({ onBack, on
               </div>
 
               <div className="inline-flex items-center gap-2 rounded-xl border border-pearl-200 bg-pearl-50 px-3 py-1.5 text-xs font-bold text-slate-600 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-300">
-                <Sparkles size={14} className="text-rose-600 dark:text-rose-400" />
                 <span>60-Day Episode Standard</span>
               </div>
             </div>

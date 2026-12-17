@@ -140,7 +140,6 @@ export const HeroWelcome: React.FC = () => {
                 Unread Alerts
               </span>
               <div className="w-9 h-9 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400 flex items-center justify-center shrink-0 border border-amber-200 dark:border-amber-800 group-hover:scale-110 transition-transform">
-                <Sparkles size={18} className="stroke-[2.5]" />
               </div>
             </div>
 

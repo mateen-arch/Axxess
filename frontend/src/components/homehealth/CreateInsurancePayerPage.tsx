@@ -2104,7 +2104,6 @@ export const CreateInsurancePayerPage: React.FC<CreateInsurancePayerPageProps> =
                 <div className="flex items-center justify-between mb-4 border-b border-pearl-100 dark:border-charcoal-750 pb-3">
                   <div>
                     <h2 className="text-sm font-black uppercase tracking-wider text-slate-900 dark:text-white flex items-center gap-2">
-                      <Sparkles size={18} className="text-rose-600" />
                       Insurance / Payer Configuration Summary
                     </h2>
                     <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">

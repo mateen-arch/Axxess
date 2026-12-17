@@ -746,7 +746,6 @@ export const CareOrbitConnectView: React.FC = () => {
                 <div className="p-3 sm:p-4 border-t border-pearl-200 dark:border-charcoal-700 bg-white dark:bg-charcoal-850">
                   <div className="flex items-center gap-1.5 mb-2 overflow-x-auto no-scrollbar">
                     <span className="text-[10px] text-slate-400 font-bold uppercase shrink-0 flex items-center gap-1">
-                      <Sparkles size={11} className="text-amber-500" />
                       Quick:
                     </span>
                     {[

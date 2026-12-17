@@ -182,7 +182,6 @@ export const ConnectAndPlannerSuite: React.FC = () => {
           <div className="p-3 px-5 rounded-2xl bg-gradient-to-r from-rose-900 via-rose-800 to-rose-950 text-white flex flex-col sm:flex-row items-center justify-between gap-3 shadow-md animate-fadeIn">
             <div className="flex items-center gap-3">
               <div className="w-8 h-8 rounded-xl bg-white/10 flex items-center justify-center shrink-0">
-                <Sparkles size={16} className="text-amber-300" />
               </div>
               <div className="text-xs">
                 <span className="font-extrabold text-white mr-2">CareOrbit Central</span>
@@ -213,7 +212,6 @@ export const ConnectAndPlannerSuite: React.FC = () => {
           <div className="p-3 px-5 rounded-2xl bg-gradient-to-r from-purple-900 via-indigo-900 to-slate-900 text-white flex flex-col sm:flex-row items-center justify-between gap-3 shadow-md animate-fadeIn">
             <div className="flex items-center gap-3">
               <div className="w-8 h-8 rounded-xl bg-white/10 flex items-center justify-center shrink-0">
-                <Sparkles size={16} className="text-amber-300" />
               </div>
               <div className="text-xs">
                 <span className="font-extrabold text-amber-300 mr-2">CareOrbit intelligence</span>

@@ -23,7 +23,7 @@ export const NewsAndVideoCard: React.FC = () => {
         </div>
         <div className="flex items-center self-start sm:self-auto pl-9 sm:pl-0">
           <span className="badge badge-crimson text-xs">
-            <Sparkles size={11} /> AI Insights
+            AI Insights
           </span>
         </div>
       </div>
@@ -100,7 +100,6 @@ export const NewsAndVideoCard: React.FC = () => {
           {/* Quick CMS Insight Pill */}
           <div className="p-3 rounded-xl bg-gradient-to-r from-rose-50/70 to-pearl-50 dark:from-charcoal-850 dark:to-charcoal-800 border border-rose-100 dark:border-charcoal-700 flex items-center justify-between text-xs">
             <div className="flex items-center gap-2">
-              <Sparkles size={14} className="text-rose-600 dark:text-rose-400 shrink-0" />
               <span className="text-[11px] text-slate-700 dark:text-slate-300">
                 <strong>OASIS-E1 Guidance:</strong> New automated compliance engine is active.
               </span>
