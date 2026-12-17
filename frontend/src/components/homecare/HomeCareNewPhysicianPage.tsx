@@ -76,7 +76,7 @@ const SPECIALTIES = [
 ];
 
 const DELIVERY_METHODS = [
-  'Axxess Physician Portal',
+  'CareOrbit Physician Portal',
   'Fax',
   'Mail',
   'Courier',
@@ -121,7 +121,7 @@ export const HomeCareNewPhysicianPage: React.FC<HomeCareNewPhysicianPageProps> =
   const [postalCode2, setPostalCode2] = useState('');
   const [specialty, setSpecialty] = useState('');
 
-  const [deliveryMethod, setDeliveryMethod] = useState('Axxess Physician Portal');
+  const [deliveryMethod, setDeliveryMethod] = useState('CareOrbit Physician Portal');
   const [phoneType, setPhoneType] = useState('Work');
   const [phoneCountryCode, setPhoneCountryCode] = useState('+1');
   const [phoneNumber, setPhoneNumber] = useState('');

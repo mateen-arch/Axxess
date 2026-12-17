@@ -97,6 +97,7 @@ import { DeletedPatientsView } from '../homehealth/DeletedPatientsView';
 import { HospitalizationHistoryView } from '../homehealth/HospitalizationHistoryView';
 import { InpatientFacilityHoldListView } from '../homehealth/InpatientFacilityHoldListView';
 import { AppSwitcherModal } from '../portal/AppSwitcherModal';
+import { ProfileMenuButton } from '../layout/ProfileMenuButton';
 import { HOME_HEALTH_PAGE_TITLES } from '../homehealth/homeHealthNavigation';
 import type { MessageItem } from '../../types';
 
@@ -761,6 +762,7 @@ export const CareOrbitHomeHealthApp: React.FC = () => {
                 </span>
               )}
             </button>
+            <ProfileMenuButton onSwitchPanel={() => setIsAppSwitcherOpen(true)} />
           </div>
         </header>
 

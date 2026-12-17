@@ -63,7 +63,7 @@ export const PatientListView: React.FC<PatientListViewProps> = ({
   // State
   const [patientData, setPatientData] = useState<PatientListItem[]>([]);
   useEffect(() => {
-    setPatientData(patients.map((p: any) => {
+    setPatientData(patients.filter((p: any) => String(p.serviceLine || 'home_health').toLowerCase() === 'home_health').map((p: any) => {
       const address = typeof p.address === 'string' ? { street: p.address } : (p.address || {});
       const normalizedStatus = String(p.status || '').toLowerCase();
       return {

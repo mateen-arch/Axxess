@@ -11,6 +11,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { useAgencyBranches } from '../../hooks/useAgencyBranches';
 
 interface IncidentLogsListViewProps {
   onBack: () => void;
@@ -22,6 +23,7 @@ export const IncidentLogsListView: React.FC<IncidentLogsListViewProps> = ({
   onNewIncidentLog,
 }) => {
   const { organization, incidentLogs, refreshDashboardData } = useHealthcare();
+  const branches = useAgencyBranches();
 
   useEffect(() => {
     void refreshDashboardData();
@@ -173,8 +175,10 @@ export const IncidentLogsListView: React.FC<IncidentLogsListViewProps> = ({
                   onChange={(e) => setSelectedBranch(e.target.value)}
                   className="bg-transparent text-xs font-semibold text-slate-700 focus:outline-none dark:text-slate-200 cursor-pointer"
                 >
-                  <option value="Standards Home Care">Standards Home Care</option>
                   <option value="All Branches">All Branches</option>
+                  {branches.map((b) => (
+                    <option key={b} value={b}>{b}</option>
+                  ))}
                 </select>
               </div>
 

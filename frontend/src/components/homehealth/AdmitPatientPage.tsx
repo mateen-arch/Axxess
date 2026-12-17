@@ -858,7 +858,7 @@ export const AdmitPatientPage: React.FC<{
   const renderPharmacy = () => (
     <Panel title="Pharmacy Information" description="Select the patient’s preferred pharmacy and add others as needed.">
       <SectionGrid>
-        <Field label="Pharmacy" value={stringValue('pharmacy')} onChange={(value) => setValue('pharmacy', value)} options={['Select Pharmacy', 'CVS Pharmacy', 'Walgreens', 'Walmart Pharmacy', 'Other']} />
+        <Field label="Pharmacy" value={stringValue('pharmacy')} onChange={(value) => setValue('pharmacy', value)} options={['CVS Pharmacy', 'Walgreens', 'Walmart Pharmacy', 'Other']} />
         <div className="flex items-end">
           <button
             type="button"

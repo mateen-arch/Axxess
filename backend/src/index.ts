@@ -1709,15 +1709,21 @@ app.post('/api/messages', async (req: Request, res: Response) => {
     // Messages composed from the care team composer are delivered to the supplied
     // email addresses. Internal inbox copies remain available for non-email messages.
     let emailDelivery: { providerMessageId: string | null } | null = null;
+    let emailDeliveryError: string | null = null;
     if (emailRecipients.length) {
       const safeText = String(plainText || body || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
-      emailDelivery = await sendCareMessageEmail({
-        to: emailRecipients,
-        subject: String(subject || '').trim(),
-        html: String(body || ''),
-        text: safeText,
-        attachments: finalAttachments,
-      });
+      try {
+        emailDelivery = await sendCareMessageEmail({
+          to: emailRecipients,
+          subject: String(subject || '').trim(),
+          html: String(body || ''),
+          text: safeText,
+          attachments: finalAttachments,
+        });
+      } catch (smtpErr: any) {
+        emailDeliveryError = smtpErr?.message || 'SMTP delivery unavailable';
+        console.warn('Care message SMTP delivery failed (message still saved):', emailDeliveryError);
+      }
     }
 
     const senderRes = await pool.query('SELECT full_name, role, email FROM users WHERE id = $1 LIMIT 1', [req.auth!.id]);
@@ -4109,8 +4115,23 @@ app.post('/api/incident-logs', async (req: Request, res: Response) => {
 });
 
 // Patients Directory & Clinical EHR Records
+const isAgencyAdminRole = (role?: string | null) =>
+  ['agency_owner', 'admin', 'super_admin', 'director', 'owner'].includes(String(role || '').trim().toLowerCase());
+
 app.get('/api/patients', async (req: Request, res: Response) => {
   try {
+    const rawServiceLine = typeof req.query.serviceLine === 'string' ? req.query.serviceLine.trim().toLowerCase() : '';
+    const serviceLineFilter = rawServiceLine === 'home_care' || rawServiceLine === 'home_health' || rawServiceLine === 'hospice'
+      ? rawServiceLine
+      : '';
+    const queryParams: any[] = [req.auth!.organizationId];
+    const serviceLineClause = serviceLineFilter ? `AND p.service_line = $${queryParams.push(serviceLineFilter)}` : '';
+    let staffClause = '';
+    if (!isAgencyAdminRole(req.auth!.role)) {
+      const userIdIdx = queryParams.push(req.auth!.id);
+      const userNameIdx = queryParams.push(String(req.auth!.fullName || '').trim());
+      staffClause = `AND (p.assigned_clinician_id IN (SELECT id FROM clinicians WHERE organization_id = $1 AND user_id = $${userIdIdx}) OR ($${userNameIdx} <> '' AND (LOWER(COALESCE(p.clinical_manager, '')) = LOWER($${userNameIdx}) OR LOWER(COALESCE(p.case_manager, '')) = LOWER($${userNameIdx}))))`;
+    }
     const result = await pool.query(`
       SELECT 
         p.id,
@@ -4165,10 +4186,12 @@ app.get('/api/patients', async (req: Request, res: Response) => {
       LEFT JOIN clinicians c ON p.assigned_clinician_id = c.id AND c.organization_id = p.organization_id
       LEFT JOIN users u ON c.user_id = u.id AND u.organization_id = p.organization_id
       WHERE p.organization_id = $1
+        ${serviceLineClause}
+        ${staffClause}
       ORDER BY 
         CASE WHEN p.mrn = '1061' THEN 0 ELSE 1 END,
         p.last_name, p.first_name;
-    `, [req.auth!.organizationId]);
+    `, queryParams);
     res.json(result.rows);
   } catch (err: any) {
     console.error('Error fetching patients:', err);
@@ -5253,10 +5276,18 @@ app.get('/api/schedule/clinicians', async (req: Request, res: Response) => {
 // GET /api/schedule/visits - Assigned Employee & Patient Calendar Visits
 app.get('/api/schedule/visits', async (req: Request, res: Response) => {
   try {
+    const visitParams: any[] = [req.auth!.organizationId];
+    let staffVisitClause = '';
+    if (!isAgencyAdminRole(req.auth!.role)) {
+      const userIdIdx = visitParams.push(req.auth!.id);
+      const userNameIdx = visitParams.push(String(req.auth!.fullName || '').trim());
+      staffVisitClause = `AND (c.user_id = $${userIdIdx} OR ($${userNameIdx} <> '' AND LOWER(COALESCE(v.employee_name, c.name, '')) = LOWER($${userNameIdx})))`;
+    }
     const result = await pool.query(`
       SELECT 
         v.id,
         v.clinician_id as "employeeId",
+        c.user_id as "employeeUserId",
         COALESCE(v.employee_name, c.name, 'Unassigned') as "employeeName",
         v.patient_id as "patientId",
         COALESCE(v.patient_name, p.first_name || ' ' || p.last_name) as "patientName",
@@ -5278,8 +5309,9 @@ app.get('/api/schedule/visits', async (req: Request, res: Response) => {
       LEFT JOIN clinicians c ON v.clinician_id = c.id
       LEFT JOIN patients p ON v.patient_id = p.id
       WHERE v.organization_id = $1 AND v.status != 'unassigned' AND v.huv_sfv_type IS NULL
+        ${staffVisitClause}
       ORDER BY v.scheduled_start ASC;
-    `, [req.auth!.organizationId]);
+    `, visitParams);
     res.json(result.rows);
   } catch (err: any) {
     console.error('Error fetching schedule visits:', err);

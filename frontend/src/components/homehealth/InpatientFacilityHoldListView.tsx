@@ -16,6 +16,7 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { useAgencyBranches } from '../../hooks/useAgencyBranches';
 import { api } from '../../services/api';
 
 interface InpatientFacilityHoldListViewProps {
@@ -45,6 +46,7 @@ export const InpatientFacilityHoldListView: React.FC<InpatientFacilityHoldListVi
   onSelectPatient,
 }) => {
   const { organization } = useHealthcare();
+  const branches = useAgencyBranches();
 
   const [holdList, setHoldList] = useState<InpatientHoldRecord[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -246,7 +248,9 @@ export const InpatientFacilityHoldListView: React.FC<InpatientFacilityHoldListVi
                   className="bg-transparent text-xs font-semibold text-slate-700 focus:outline-none dark:text-slate-200 cursor-pointer"
                 >
                   <option value="All">All</option>
-                  <option value="Standards Home Care">Standards Home Care</option>
+                  {branches.map((b) => (
+                    <option key={b} value={b}>{b}</option>
+                  ))}
                 </select>
               </div>
 

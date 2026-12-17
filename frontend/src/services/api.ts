@@ -759,8 +759,9 @@ export const api = {
 
   // Face-to-Face Encounters
 
-  async getPatients() {
-    const res = await authorizedFetch(`${API_BASE_URL}/api/patients`);
+  async getPatients(serviceLine?: 'home_care' | 'home_health' | 'hospice') {
+    const query = serviceLine ? `?serviceLine=${encodeURIComponent(serviceLine)}` : '';
+    const res = await authorizedFetch(`${API_BASE_URL}/api/patients${query}`);
     if (!res.ok) throw new Error('Failed to fetch patients');
     return res.json();
   },

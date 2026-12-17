@@ -158,11 +158,17 @@ export const EmployeeCalendarView: React.FC = () => {
           (v.address && v.address.toLowerCase().includes(term))
         );
 
-      // Credential multi-select filter
-      const matchesCred = selectedCredentials.length === 0 || selectedCredentials.includes(c.credentials);
+      // Credential multi-select filter (when all are selected or none selected, show all clinicians)
+      const matchesCred =
+        selectedCredentials.length === 0 ||
+        selectedCredentials.length >= allCredentials.length ||
+        selectedCredentials.includes(c.credentials);
 
-      // User Title multi-select filter
-      const matchesTitle = selectedUserTitles.length === 0 || selectedUserTitles.includes(c.title);
+      // User Title multi-select filter (when all are selected or none selected, show all clinicians)
+      const matchesTitle =
+        selectedUserTitles.length === 0 ||
+        selectedUserTitles.length >= allTitles.length ||
+        selectedUserTitles.includes(c.title);
 
       // Schedule filter (all vs assigned vs unassigned)
       const hasVisits = clinicianVisits.length > 0;

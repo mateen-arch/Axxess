@@ -15,10 +15,12 @@ import {
   UserPlus
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { useAgencyBranches } from '../../hooks/useAgencyBranches';
 import { Referral } from '../../types';
 import { IntakeEntryModal } from './IntakeEntryModal';
 
 export const ReferralsView: React.FC = () => {
+  const branches = useAgencyBranches();
   const {
     referrals,
     inquiries,
@@ -229,10 +231,9 @@ export const ReferralsView: React.FC = () => {
             className="h-9 px-3 rounded-xl bg-white/70 dark:bg-charcoal-800/80 border border-pearl-200 dark:border-charcoal-700 text-xs font-semibold text-slate-700 dark:text-slate-300 focus:outline-none"
           >
             <option value="all">All Branches</option>
-            <option value="Standards Home Care">Standards Home Care</option>
-            <option value="Dallas Main Branch">Dallas Main Branch</option>
-            <option value="Plano Regional Branch">Plano Regional Branch</option>
-            <option value="Fort Worth Branch">Fort Worth Branch</option>
+            {branches.map((b) => (
+              <option key={b} value={b}>{b}</option>
+            ))}
           </select>
         </div>
 

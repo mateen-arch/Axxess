@@ -9,11 +9,13 @@ interface HomeCareNewInquiryPageProps {
 
 const PHONE_TYPES = ['Home', 'Mobile', 'Work', 'Facility'];
 import { ALL_COUNTRIES as COUNTRY_CODES } from './countryData';
+import { useAgencyBranches } from '../../hooks/useAgencyBranches';
 
 export const HomeCareNewInquiryPage: React.FC<HomeCareNewInquiryPageProps> = ({
   onCancel,
   onSuccess,
 }) => {
+  const branches = useAgencyBranches();
   const todayStr = new Date().toISOString().slice(0, 10);
 
   const [templates, setTemplates] = useState<any[]>([]);
@@ -322,7 +324,9 @@ export const HomeCareNewInquiryPage: React.FC<HomeCareNewInquiryPageProps> = ({
                 onChange={(e) => setBranch(e.target.value)}
                 className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
               >
-                <option value="Standard Home Care">Standard Home Care</option>
+                {branches.map((b) => (
+                  <option key={b} value={b}>{b}</option>
+                ))}
               </select>
             </div>
             <div>

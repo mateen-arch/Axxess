@@ -10,10 +10,12 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { api } from '../../services/api';
+import { useAgencyBranches } from '../../hooks/useAgencyBranches';
 
 const ITEMS_PER_PAGE = 10;
 
 export const HomeCareOasisReadyForExportPage: React.FC = () => {
+  const branches = useAgencyBranches();
   const [assessments, setAssessments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [branch, setBranch] = useState('All Branches');
@@ -184,7 +186,9 @@ export const HomeCareOasisReadyForExportPage: React.FC = () => {
             className="px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
           >
             <option value="All Branches">All Branches</option>
-            <option value="Standard Home Care">Standard Home Care</option>
+            {branches.map((b) => (
+              <option key={b} value={b}>{b}</option>
+            ))}
           </select>
           <button
             type="button"

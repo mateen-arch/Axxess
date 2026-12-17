@@ -296,6 +296,78 @@ textarea:focus-visible {
 }
 
 @media print {
+  @page {
+    size: auto;
+    margin: 12mm;
+  }
+
+  html,
+  body,
+  #root {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* Hide app navigation chrome and action buttons */
+  header,
+  nav,
+  aside,
+  [role="navigation"],
+  .app-switcher-modal,
+  button:not(.print-keep),
+  .print\:hidden {
+    display: none !important;
+  }
+
+  /* Expand scrollable/fixed-height containers so all rows/pages print */
+  .h-screen,
+  .min-h-screen,
+  .overflow-auto,
+  .overflow-x-auto,
+  .overflow-y-auto,
+  .overflow-hidden {
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  /* Clean table template for all list/report/schedule views */
+  table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+    font-size: 9pt !important;
+  }
+
+  thead {
+    display: table-header-group !important;
+  }
+
+  tr {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  th,
+  td {
+    border-bottom: 1px solid #cbd5e1 !important;
+    padding: 5pt 6pt !important;
+    color: #0f172a !important;
+    background: transparent !important;
+    text-align: left !important;
+  }
+
+  th {
+    font-weight: 700 !important;
+    background: #f8fafc !important;
+    border-top: 1px solid #cbd5e1 !important;
+  }
+
   .homecare-app .homecare-print-header {
     display: block !important;
   }

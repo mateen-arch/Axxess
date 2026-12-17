@@ -19,6 +19,7 @@ import {
   FileSpreadsheet
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { useAgencyBranches } from '../../hooks/useAgencyBranches';
 import { api } from '../../services/api';
 import { Patient, PatientChartTask } from '../../types';
 import { TaskDetailsModal } from './TaskDetailsModal';
@@ -48,6 +49,7 @@ export const PatientChartsView: React.FC<PatientChartsViewProps> = ({
   onEditPatient
 }) => {
   const { patients, setIsNewPatientModalOpen } = useHealthcare();
+  const branches = useAgencyBranches();
 
   // Filter States (Left Panel)
   const [selectedOrg, setSelectedOrg] = useState('All');
@@ -87,6 +89,7 @@ export const PatientChartsView: React.FC<PatientChartsViewProps> = ({
   // Filter Patients
   const filteredPatients = useMemo(() => {
     return patients.filter((p) => {
+      if (String(p.serviceLine || 'home_health').toLowerCase() !== 'home_health') return false;
       // Status filter
       if (selectedStatus !== 'All') {
         const pStatus = (p.status || 'Active').toLowerCase();
@@ -381,8 +384,9 @@ export const PatientChartsView: React.FC<PatientChartsViewProps> = ({
               className="w-full px-2.5 py-1.5 text-xs rounded border border-slate-300 dark:border-charcoal-700 bg-white dark:bg-charcoal-900 text-slate-800 dark:text-slate-200 focus:outline-none focus:border-red-600"
             >
               <option value="All">Branches: All</option>
-              <option value="Main Office">Main Office (Dallas)</option>
-              <option value="North Branch">North Branch (Beverly, MA)</option>
+              {branches.map((b) => (
+                <option key={b} value={b}>{b}</option>
+              ))}
             </select>
           </div>
 

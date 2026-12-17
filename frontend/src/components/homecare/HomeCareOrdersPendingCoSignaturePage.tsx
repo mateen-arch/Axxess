@@ -8,6 +8,7 @@ import {
   ArrowUpDown,
 } from 'lucide-react';
 import { api } from '../../services/api';
+import { useAgencyBranches } from '../../hooks/useAgencyBranches';
 
 interface HomeCareOrdersPendingCoSignaturePageProps {
   onNavigate?: (tabId: string) => void;
@@ -26,6 +27,7 @@ type SortKey =
 export const HomeCareOrdersPendingCoSignaturePage: React.FC<
   HomeCareOrdersPendingCoSignaturePageProps
 > = ({ onNavigate }) => {
+  const branches = useAgencyBranches();
   const [orders, setOrders] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -191,7 +193,9 @@ export const HomeCareOrdersPendingCoSignaturePage: React.FC<
               className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
             >
               <option value="All Branches">All Branches</option>
-              <option value="Standard Home Care">Standard Home Care</option>
+              {branches.map((b) => (
+                <option key={b} value={b}>{b}</option>
+              ))}
             </select>
           </div>
 

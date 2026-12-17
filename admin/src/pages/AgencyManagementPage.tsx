@@ -172,12 +172,37 @@ export const AgencyManagementPage: React.FC = () => {
 
   const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
-      if (typeof reader.result === 'string') {
+      if (typeof reader.result !== 'string') return;
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 512;
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          const scale = Math.min(maxDim / width, maxDim / height);
+          width = Math.round(width * scale);
+          height = Math.round(height * scale);
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, width, height);
+          const outputType = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+          const compressed = canvas.toDataURL(outputType, 0.85);
+          setForm(prev => ({ ...prev, logoUrl: compressed }));
+        } else {
+          setForm(prev => ({ ...prev, logoUrl: reader.result as string }));
+        }
+      };
+      img.onerror = () => {
         setForm(prev => ({ ...prev, logoUrl: reader.result as string }));
-      }
+      };
+      img.src = reader.result;
     };
     reader.readAsDataURL(file);
   };

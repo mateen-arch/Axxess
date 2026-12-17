@@ -69,6 +69,7 @@ export const NonAdmittedPatientsView: React.FC<NonAdmittedPatientsViewProps> = (
   // Live non-admitted patients from database
   const nonAdmittedPatientsList: NonAdmittedPatient[] = useMemo(() => {
     return patients
+      .filter((p: any) => String(p.serviceLine || 'home_health').toLowerCase() === 'home_health')
       .filter((p) => (p.status || '').toLowerCase() === 'non_admit' || (p.status || '').toLowerCase() === 'non-admit')
       .map((p) => {
         const addr = p.street

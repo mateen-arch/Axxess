@@ -96,6 +96,7 @@ export async function initializeTenantIsolation() {
                'active', ARRAY['home_health']::TEXT[]
         FROM public.users u
         WHERE LOWER(u.role) = 'clinician'
+          AND u.organization_id IS NOT NULL
           AND u.status = 'active' AND u.is_active = true
           AND NOT EXISTS (
             SELECT 1 FROM public.clinicians existing
