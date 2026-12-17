@@ -60,7 +60,7 @@ export async function sendCareMessageEmail(input: {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          from: mailOptions.from,
+          from: String(process.env.RESEND_FROM || 'CareOrbit <onboarding@resend.dev>').trim(),
           to: mailOptions.to,
           subject: mailOptions.subject,
           html: mailOptions.html,
