@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { User, LayoutGrid, LogOut, X, Mail, Shield, Building2 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
 
@@ -10,11 +11,17 @@ export const ProfileMenuButton: React.FC<ProfileMenuButtonProps> = ({ onSwitchPa
   const { authUser: currentUser, organization, logoutAuth } = useHealthcare();
   const [isOpen, setIsOpen] = useState(false);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
+  const [menuPos, setMenuPos] = useState<{ top: number; right: number }>({ top: 56, right: 16 });
   const menuRef = useRef<HTMLDivElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (
+        menuRef.current && !menuRef.current.contains(target) &&
+        (!dropdownRef.current || !dropdownRef.current.contains(target))
+      ) {
         setIsOpen(false);
       }
     };
@@ -45,7 +52,16 @@ export const ProfileMenuButton: React.FC<ProfileMenuButtonProps> = ({ onSwitchPa
       <div className="relative z-[9999]" ref={menuRef}>
         <button
           type="button"
-          onClick={() => setIsOpen((prev) => !prev)}
+          onClick={() => {
+            if (!isOpen && menuRef.current) {
+              const rect = menuRef.current.getBoundingClientRect();
+              setMenuPos({
+                top: rect.bottom + 8,
+                right: Math.max(8, window.innerWidth - rect.right),
+              });
+            }
+            setIsOpen((prev) => !prev);
+          }}
           title="Account & Panel Menu"
           aria-label="Profile menu"
           aria-expanded={isOpen}
@@ -54,8 +70,12 @@ export const ProfileMenuButton: React.FC<ProfileMenuButtonProps> = ({ onSwitchPa
           {initials}
         </button>
 
-        {isOpen && (
-          <div className="absolute right-0 mt-2 w-60 rounded-xl bg-white dark:bg-charcoal-900 border border-pearl-200 dark:border-charcoal-700 shadow-xl py-1.5 z-[9999]">
+        {isOpen && createPortal(
+          <div
+            ref={dropdownRef}
+            style={{ top: `${menuPos.top}px`, right: `${menuPos.right}px` }}
+            className="fixed w-60 rounded-xl bg-white dark:bg-charcoal-900 border border-pearl-200 dark:border-charcoal-700 shadow-xl py-1.5 z-[9999]"
+          >
             <div className="px-3.5 py-2.5 border-b border-pearl-100 dark:border-charcoal-800">
               <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{fullName}</p>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{currentUser?.email || ''}</p>
@@ -98,7 +118,8 @@ export const ProfileMenuButton: React.FC<ProfileMenuButtonProps> = ({ onSwitchPa
               <LogOut size={14} />
               Logout
             </button>
-          </div>
+          </div>,
+          document.body
         )}
       </div>
 
