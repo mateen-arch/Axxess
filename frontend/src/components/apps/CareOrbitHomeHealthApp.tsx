@@ -490,6 +490,12 @@ export const CareOrbitHomeHealthApp: React.FC = () => {
     'deleted-patients',
     'hospitalization-history',
     'inpatient-facility-hold-list',
+    'schedule-center',
+    'episode-manager',
+    'schedule-manager',
+    'authorizations',
+    'thirty-day-calendar',
+    'completed-reports',
   ].includes(currentTab);
 
   return (
