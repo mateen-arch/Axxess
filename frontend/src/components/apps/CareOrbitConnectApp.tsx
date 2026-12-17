@@ -3,7 +3,6 @@ import {
   Search,
   Sun,
   Moon,
-  Bell,
   LayoutGrid,
   Plus,
 } from 'lucide-react';
@@ -12,6 +11,8 @@ import { ModuleNavbar, type ModuleNavItem } from '../layout/ModuleNavbar';
 import { CareOrbitConnectView } from '../connect/CareOrbitConnectView';
 import { CareOrbitPlannerView } from '../planner/CareOrbitPlannerView';
 import { AppSwitcherModal } from '../portal/AppSwitcherModal';
+import { ProfileMenuButton } from '../layout/ProfileMenuButton';
+import { NotificationBellButton } from '../layout/NotificationBellButton';
 
 export const CareOrbitConnectApp: React.FC = () => {
   const {
@@ -20,7 +21,6 @@ export const CareOrbitConnectApp: React.FC = () => {
     conversations,
     theme,
     toggleTheme,
-    unreadCount,
     setIsCommandPaletteOpen,
     setIsNewPatientModalOpen,
   } = useHealthcare();
@@ -95,20 +95,8 @@ export const CareOrbitConnectApp: React.FC = () => {
               )}
             </button>
 
-            {/* Notification Bell with Clean Badge */}
-            <button
-              type="button"
-              onClick={() => setIsCommandPaletteOpen(true)}
-              className="theme-btn-control relative h-9 w-9 rounded-xl flex items-center justify-center transition-colors shadow-2xs shrink-0 text-slate-700 dark:text-slate-200 cursor-pointer"
-              title={`${unreadCount} Unread Notifications`}
-            >
-              <Bell size={16} className="stroke-[2.2]" />
-              {unreadCount > 0 && (
-                <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white font-black text-[9px] flex items-center justify-center ring-2 ring-white dark:ring-charcoal-900 shadow-2xs font-mono">
-                  {unreadCount > 99 ? '99+' : unreadCount}
-                </span>
-              )}
-            </button>
+            {/* Dynamic Notification Bell */}
+            <NotificationBellButton />
 
             {/* New Patient CTA Button */}
             <button
@@ -120,6 +108,9 @@ export const CareOrbitConnectApp: React.FC = () => {
               <Plus size={15} className="stroke-[2.8]" />
               <span className="hidden sm:inline whitespace-nowrap">New Patient</span>
             </button>
+
+            {/* Profile & Logout Menu */}
+            <ProfileMenuButton onSwitchPanel={() => setIsAppSwitcherOpen(true)} />
           </div>
         </header>
 

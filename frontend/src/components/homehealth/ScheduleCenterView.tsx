@@ -36,6 +36,7 @@ import {
 } from 'lucide-react';
 import { api } from '../../services/api';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { useAgencyBranches } from '../../hooks/useAgencyBranches';
 
 interface ScheduleCenterViewProps {
   onBack?: () => void;
@@ -105,7 +106,8 @@ export const ScheduleCenterView: React.FC<ScheduleCenterViewProps> = ({
   onCloseSubTab,
   setHomeHealthTab: propSetHomeHealthTab,
 }) => {
-  const { patients: globalPatients, setHomeHealthTab: contextSetHomeHealthTab } = useHealthcare();
+  const { patients: globalPatients, setHomeHealthTab: contextSetHomeHealthTab, refreshDashboardData } = useHealthcare();
+  const agencyBranches = useAgencyBranches();
   const setHomeHealthTab = propSetHomeHealthTab || contextSetHomeHealthTab;
   const patientPayers = Array.from(new Set((globalPatients || []).map((patient: any) => patient.insuranceName).filter(Boolean)));
 
@@ -211,9 +213,11 @@ export const ScheduleCenterView: React.FC<ScheduleCenterViewProps> = ({
     setTimeout(() => setToastMessage(null), 4000);
   };
 
-  // 1. Initialize patient roster from this agency's backend-loaded patients
+  // 1. Initialize patient roster from this agency's Home Health patients
   useEffect(() => {
-    const list: PatientListItem[] = (globalPatients || []).map((p: any) => ({
+    const list: PatientListItem[] = (globalPatients || [])
+      .filter((p: any) => String(p.serviceLine || 'home_health').toLowerCase() === 'home_health')
+      .map((p: any) => ({
       id: p.id,
       mrn: p.mrn,
       firstName: p.firstName || p.name?.split(' ')[0] || '',
@@ -310,13 +314,14 @@ export const ScheduleCenterView: React.FC<ScheduleCenterViewProps> = ({
   // Filtered Patient List
   const filteredPatients = useMemo(() => {
     return patients.filter(p => {
-      const matchesBranch = selectedBranch === 'All' || p.branch.toLowerCase().includes(selectedBranch.toLowerCase());
+      const matchesBranch = selectedBranch === 'All' || (p.branch || '').toLowerCase() === selectedBranch.toLowerCase();
+      const st = String(p.status || 'active').toLowerCase();
       const matchesStatus =
         selectedStatus === 'All' ||
-        (selectedStatus === 'Active Patients' && (p.status === 'active' || p.status === 'Active Patients' || !p.status)) ||
-        (selectedStatus === 'Discharged Patients' && p.status === 'discharged') ||
-        (selectedStatus === 'Pending Patients' && p.status === 'pending') ||
-        (selectedStatus === 'Non-Admitted Patients' && p.status === 'non-admitted');
+        (selectedStatus === 'Active Patients' && (st === 'active' || st === 'active patients')) ||
+        (selectedStatus === 'Discharged Patients' && st === 'discharged') ||
+        (selectedStatus === 'Pending Patients' && (st === 'pending' || st === 'pending admission' || st === 'pending_admission')) ||
+        (selectedStatus === 'Non-Admitted Patients' && (st === 'non-admitted' || st === 'non-admit' || st === 'non_admit'));
 
       const matchesPayer =
         selectedPayer === 'All' ||
@@ -398,6 +403,7 @@ export const ScheduleCenterView: React.FC<ScheduleCenterViewProps> = ({
       showToast(`Tasks from ${reassignDateFrom} to ${reassignDateTo} reassigned to ${reassignToUser}.`);
       setIsReassignTasksModalOpen(false);
       fetchScheduleCenterData(selectedPatientId);
+      void refreshDashboardData();
     } catch (err: any) {
       showToast(`Failed to reassign: ${err.message}`);
     } finally {
@@ -426,6 +432,7 @@ export const ScheduleCenterView: React.FC<ScheduleCenterViewProps> = ({
       showToast(`Scheduled ${trayVisitType} on ${trayDate}`);
       setTrayVisitType('');
       fetchScheduleCenterData(selectedPatientId);
+      void refreshDashboardData();
     } catch (err: any) {
       showToast(`Error scheduling: ${err.message}`);
     } finally {
@@ -632,7 +639,7 @@ export const ScheduleCenterView: React.FC<ScheduleCenterViewProps> = ({
                 className="flex-1 py-1 px-2 rounded border border-pearl-200 dark:border-charcoal-700 bg-white dark:bg-charcoal-900 text-xs font-semibold"
               >
                 <option value="All">All</option>
-                {Array.from(new Set(patients.map((patient) => patient.branch).filter(Boolean))).map((branch) => <option key={branch} value={branch}>{branch}</option>)}
+                {agencyBranches.map((branch) => <option key={branch} value={branch}>{branch}</option>)}
               </select>
             </div>
 
@@ -784,10 +791,9 @@ export const ScheduleCenterView: React.FC<ScheduleCenterViewProps> = ({
             {/* Centered LUPA Risk Badge */}
             <div className="flex items-center space-x-2">
               <div
-                className="px-4 py-1.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 font-black text-xs tracking-wide flex items-center space-x-1.5 border border-emerald-200 dark:border-emerald-900/50 shadow-2xs cursor-help"
+                className="px-4 py-1.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 font-black text-xs tracking-wide flex items-center border border-emerald-200 dark:border-emerald-900/50 shadow-2xs cursor-help"
                 title={lupaRisk?.description || 'Patient visits exceed CMS LUPA threshold.'}
               >
-                <Shield size={14} className="text-emerald-600 dark:text-emerald-400" />
                 <span>{lupaRisk?.riskLevel || 'Low LUPA Risk'}</span>
               </div>
             </div>
@@ -803,7 +809,11 @@ export const ScheduleCenterView: React.FC<ScheduleCenterViewProps> = ({
                   }}
                   className="py-1.5 px-3 rounded-xl border border-pearl-200 dark:border-charcoal-700 bg-white dark:bg-charcoal-900 font-extrabold text-xs text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-rose-500 outline-none"
                 >
-                  {episodeList.map((episode, index) => <option key={episode.id || index} value={index === 0 ? 'current' : 'prev'}>{currentPatientName} {episode.episodeStartDate || '—'} - {episode.episodeEndDate || '—'}</option>)}
+                  {episodeList.length > 0 ? (
+                    episodeList.map((episode, index) => <option key={episode.id || index} value={index === 0 ? 'current' : 'prev'}>{currentPatientName} {episode.episodeStartDate || '—'} - {episode.episodeEndDate || '—'}</option>)
+                  ) : (
+                    <option value="current">{currentPatientName} {patientDetail?.episodeStart || 'Current'} - {patientDetail?.episodeEnd || 'Episode'}</option>
+                  )}
                 </select>
               </div>
 

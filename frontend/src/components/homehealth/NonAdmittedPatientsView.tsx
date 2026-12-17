@@ -12,6 +12,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { useAgencyBranches } from '../../hooks/useAgencyBranches';
 import { api } from '../../services/api';
 
 interface NonAdmittedPatientsViewProps {
@@ -42,6 +43,7 @@ export const NonAdmittedPatientsView: React.FC<NonAdmittedPatientsViewProps> = (
   onSelectPatient,
 }) => {
   const { organization, patients, refreshDashboardData } = useHealthcare();
+  const branches = useAgencyBranches();
 
   const [selectedBranch, setSelectedBranch] = useState('All');
   const [selectedTag, setSelectedTag] = useState('Select Option');
@@ -257,6 +259,9 @@ export const NonAdmittedPatientsView: React.FC<NonAdmittedPatientsViewProps> = (
                   className="bg-transparent text-xs font-semibold text-slate-700 focus:outline-none dark:text-slate-200 cursor-pointer"
                 >
                   <option value="All">All Branches</option>
+                  {branches.map((b) => (
+                    <option key={b} value={b}>{b}</option>
+                  ))}
                 </select>
               </div>
 

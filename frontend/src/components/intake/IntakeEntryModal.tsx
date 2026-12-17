@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
 import { useAgencyBranches } from '../../hooks/useAgencyBranches';
+import { isValidPhone } from '../../utils/validation';
 import { ServiceLine, PriorityLevel, Referral, Inquiry } from '../../types';
 
 interface IntakeEntryModalProps {
@@ -181,6 +182,10 @@ export const IntakeEntryModal: React.FC<IntakeEntryModalProps> = ({
     e.preventDefault();
     if (!firstName.trim() || !lastName.trim()) {
       setError('Please provide both First Name and Last Name.');
+      return;
+    }
+    if (phone.trim() && !isValidPhone(phone, 10, 15)) {
+      setError('Please enter a valid 10 to 15-digit phone number.');
       return;
     }
 

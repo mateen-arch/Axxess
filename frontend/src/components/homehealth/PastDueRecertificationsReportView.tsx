@@ -12,6 +12,7 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { useAgencyBranches } from '../../hooks/useAgencyBranches';
 
 interface PastDueRecertificationsReportViewProps {
   onBack: () => void;
@@ -112,9 +113,10 @@ export const PastDueRecertificationsReportView: React.FC<PastDueRecertifications
     () => Array.from(new Set(reportData.map((item) => item.payer))).sort((a, b) => a.localeCompare(b)),
     [reportData],
   );
+  const agencyBranches = useAgencyBranches();
   const branchOptions = useMemo(
-    () => Array.from(new Set(reportData.map((item) => item.branch))).sort((a, b) => a.localeCompare(b)),
-    [reportData],
+    () => Array.from(new Set([...agencyBranches, ...reportData.map((item) => item.branch).filter((b) => b && b !== 'Unassigned')])).sort((a, b) => a.localeCompare(b)),
+    [agencyBranches, reportData],
   );
 
   const showToast = (msg: string) => {

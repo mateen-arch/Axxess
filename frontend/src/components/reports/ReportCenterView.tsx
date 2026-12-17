@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { api } from '../../services/api';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { useAgencyBranches } from '../../hooks/useAgencyBranches';
 
 interface ReportCenterViewProps {
   onBack?: () => void;
@@ -125,14 +126,14 @@ export const ReportCenterView: React.FC<ReportCenterViewProps> = ({
     setTimeout(() => setToastMessage(null), 3500);
   };
 
+  const agencyBranches = useAgencyBranches();
   const branches = useMemo(() => {
-    const set = new Set<string>();
-    if (organization?.name) set.add(organization.name);
+    const set = new Set<string>(agencyBranches);
     ctxPatients.forEach((p) => {
       if (p.branch) set.add(p.branch);
     });
     return Array.from(set).sort();
-  }, [ctxPatients, organization?.name]);
+  }, [agencyBranches, ctxPatients]);
 
   const filteredCatalog = useMemo(() => {
     return REPORT_CATALOG.filter((r) => {

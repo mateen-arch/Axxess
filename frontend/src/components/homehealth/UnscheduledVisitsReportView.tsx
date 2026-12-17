@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { api } from '../../services/api';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { useAgencyBranches } from '../../hooks/useAgencyBranches';
 
 interface UnscheduledVisitsReportViewProps {
   onBack?: () => void;
@@ -46,6 +47,7 @@ export const UnscheduledVisitsReportView: React.FC<UnscheduledVisitsReportViewPr
   onNavigateToSchedule,
 }) => {
   const { organization, setHomeHealthTab, patients: agencyPatients } = useHealthcare();
+  const branches = useAgencyBranches();
 
   // Filters State
   const [selectedBranch, setSelectedBranch] = useState<string>('All Branches');
@@ -318,6 +320,9 @@ export const UnscheduledVisitsReportView: React.FC<UnscheduledVisitsReportViewPr
                     className="w-full py-1.5 px-3 rounded-xl border border-pearl-200 dark:border-charcoal-700 bg-pearl-50/50 dark:bg-charcoal-900 text-xs font-semibold focus:ring-2 focus:ring-rose-500 outline-none"
                   >
                       <option value="All Branches">All Branches</option>
+                      {branches.map((b) => (
+                        <option key={b} value={b}>{b}</option>
+                      ))}
                   </select>
                 </div>
               </div>

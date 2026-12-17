@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
 import { api } from '../../services/api';
+import { isValidEmail, isValidNpi, isValidZip } from '../../utils/validation';
 
 interface CreatePhysicianPageProps {
   onBack: () => void;
@@ -193,6 +194,33 @@ export const CreatePhysicianPage: React.FC<CreatePhysicianPageProps> = ({
           ? `${missing.join(', ')} ${missing.length === 1 ? 'is' : 'are'} required by this agency’s physician creation settings.`
           : 'Please complete all required fields before saving.'
       );
+      return;
+    }
+    const combinedPhone = `${phone1}${phone2}${phone3}`;
+    const combinedFax = `${fax1}${fax2}${fax3}`;
+    if (isFieldShown('npiNo') && npiNo.trim() && !isValidNpi(npiNo)) {
+      setShowErrors(true);
+      setLookupError('NPI No must be an exact 10-digit number.');
+      return;
+    }
+    if (isFieldShown('zip') && zip.trim() && !isValidZip(zip)) {
+      setShowErrors(true);
+      setLookupError('ZIP Code must be a valid 5-digit US ZIP code.');
+      return;
+    }
+    if (isFieldShown('phone') && (combinedPhone.length > 0 || physicianRequired('phone', true)) && combinedPhone.replace(/\D/g, '').length !== 10) {
+      setShowErrors(true);
+      setLookupError('Phone number must be a complete 10-digit number (XXX-XXX-XXXX).');
+      return;
+    }
+    if (isFieldShown('fax') && combinedFax.length > 0 && combinedFax.replace(/\D/g, '').length !== 10) {
+      setShowErrors(true);
+      setLookupError('Fax number must be a complete 10-digit number (XXX-XXX-XXXX).');
+      return;
+    }
+    if (isFieldShown('email') && email.trim() && !isValidEmail(email)) {
+      setShowErrors(true);
+      setLookupError('Please enter a valid physician email address.');
       return;
     }
     setLookupError('');

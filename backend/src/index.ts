@@ -284,7 +284,7 @@ app.post('/api/auth/accept-invitation', async (req: Request, res: Response) => {
       RETURNING id
     `, [hashPassword(password), accepted.target_user_id, accepted.organization_id]);
     if (!updated.rows.length) throw new Error('Invitation account state changed');
-    if (String(accepted.role || '').toLowerCase() === 'clinician' && accepted.organization_id) {
+    if (['clinician', 'staff'].includes(String(accepted.role || '').toLowerCase()) && accepted.organization_id) {
       await client.query(`
         INSERT INTO clinicians (
           organization_id, user_id, name, title, credentials, discipline,
@@ -2746,6 +2746,18 @@ app.post('/api/physicians', async (req: Request, res: Response) => {
         return res.status(400).json({ error: `${field} is required by this agency’s physician creation settings.` });
       }
     }
+    if (String(npi || '').trim() && !/^\d{10}$/.test(String(npi).trim())) {
+      return res.status(400).json({ error: 'NPI must be an exact 10-digit number.' });
+    }
+    if (String(phone || '').trim()) {
+      const phoneDigits = (String(phone).match(/\d/g) || []).length;
+      if (!/^\+?[\d\s().-]+(?:x\d+)?$/i.test(String(phone).trim()) || phoneDigits < 10 || phoneDigits > 15) {
+        return res.status(400).json({ error: 'Phone number must contain between 10 and 15 digits.' });
+      }
+    }
+    if (String(email || '').trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(email).trim())) {
+      return res.status(400).json({ error: 'Please enter a valid physician email address.' });
+    }
 
     const insRes = await pool.query(`
       INSERT INTO physicians (
@@ -4204,6 +4216,15 @@ app.get('/api/patients', async (req: Request, res: Response) => {
 app.get('/api/patients/:id/tasks', async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
+    // Clean up legacy auto-seeded placeholder rows for this patient/agency
+    await pool.query(`
+      DELETE FROM patient_tasks
+      WHERE patient_id = $1
+        AND organization_id = $2
+        AND assigned_to IN ('Admission Coordinator', 'Clinical Supervisor', 'Attending Physician')
+        AND COALESCE(comments, '') IN ('Initial intake documentation completed.', 'Not Available', 'Physician sign-off secured.')
+    `, [id, req.auth!.organizationId]);
+
     const result = await pool.query(`
       SELECT 
         t.id,
@@ -4369,21 +4390,6 @@ app.post('/api/patients', async (req: Request, res: Response) => {
       console.warn('Non-fatal warning enqueuing patient approval:', approvalErr);
     }
 
-    // Auto-create initial chart tasks for newly admitted patient
-    try {
-      await pool.query(`
-        INSERT INTO patient_tasks (
-          organization_id, patient_id, task_name, discipline, status,
-          schedule_start, schedule_end, assigned_to, comments
-        ) VALUES 
-        ($1, $2, 'Communication Note', 'Nursing', 'Completed', CURRENT_DATE, CURRENT_DATE, 'Admission Coordinator', 'Initial intake documentation completed.'),
-        ($1, $2, 'Coordination of Care', 'Nursing', 'Not Yet Due', CURRENT_DATE + INTERVAL '7 days', CURRENT_DATE + INTERVAL '7 days', 'Clinical Supervisor', 'Not Available'),
-        ($1, $2, 'Face-to-Face Encounter', 'Physician Liaison', 'Returned w/ Physician Signature', CURRENT_DATE, CURRENT_DATE, 'Attending Physician', 'Physician sign-off secured.');
-      `, [orgId, String(p.id)]);
-    } catch (taskErr) {
-      console.warn('Non-fatal warning creating initial patient tasks:', taskErr);
-    }
-
     res.status(201).json({
       id: p.id,
       mrn: p.mrn,
@@ -4435,10 +4441,34 @@ app.post('/api/patients/:patientId/tasks', async (req: Request, res: Response) =
     const { task, discipline, status, scheduleStart, scheduleEnd, assignedTo, comments } = req.body;
     const orgId = req.auth!.organizationId!;
     const patient = await pool.query(
-      'SELECT id FROM patients WHERE id::text = $1 AND organization_id = $2 LIMIT 1',
+      `SELECT id, first_name, last_name, service_line, branch, address_street, address_city
+       FROM patients WHERE id::text = $1 AND organization_id = $2 LIMIT 1`,
       [patientId, orgId]
     );
     if (patient.rows.length === 0) return res.status(404).json({ error: 'Patient not found' });
+    const patRow = patient.rows[0];
+    const effectiveDate = scheduleStart || new Date().toISOString().split('T')[0];
+    const cleanAssigned = String(assignedTo || '').trim();
+
+    let resolvedClinicianId: string | null = null;
+    let resolvedClinicianName = cleanAssigned || 'Unassigned Clinician';
+    if (cleanAssigned) {
+      const clinLookup = await pool.query(
+        `SELECT id, name FROM clinicians
+         WHERE organization_id = $1
+           AND (
+             LOWER(BTRIM(name)) = LOWER($2)
+             OR LOWER(BTRIM(name || CASE WHEN COALESCE(credentials, '') = '' THEN '' ELSE ', ' || credentials END)) = LOWER($2)
+             OR id::text = $2
+           )
+         LIMIT 1`,
+        [orgId, cleanAssigned]
+      );
+      if (clinLookup.rows[0]) {
+        resolvedClinicianId = clinLookup.rows[0].id;
+        resolvedClinicianName = clinLookup.rows[0].name;
+      }
+    }
 
     const result = await pool.query(`
       INSERT INTO patient_tasks (
@@ -4461,11 +4491,54 @@ app.post('/api/patients/:patientId/tasks', async (req: Request, res: Response) =
       task || 'Communication Note',
       discipline || 'Nursing',
       status || 'Not Yet Due',
-      scheduleStart || new Date().toISOString().split('T')[0],
-      scheduleEnd || new Date().toISOString().split('T')[0],
-      assignedTo || 'Unassigned Clinician',
+      effectiveDate,
+      scheduleEnd || effectiveDate,
+      resolvedClinicianName,
       comments || 'Not Available'
     ]);
+
+    // Sync scheduled task to visits table so it appears on Employee & Patient Calendars
+    try {
+      const visitStatus = String(status || '').toLowerCase() === 'completed'
+        ? 'completed'
+        : resolvedClinicianId
+        ? 'scheduled'
+        : 'unassigned';
+      const dateObj = new Date(`${effectiveDate}T00:00:00`);
+      const dayOfWeek = Number.isNaN(dateObj.getDay()) ? 1 : dateObj.getDay();
+      const patientFullName = `${patRow.first_name || ''} ${patRow.last_name || ''}`.trim() || 'Patient';
+      const patAddr = [patRow.address_street, patRow.address_city].filter(Boolean).join(', ');
+      await pool.query(
+        `INSERT INTO visits (
+           organization_id, patient_id, clinician_id, patient_name, employee_name,
+           service_line, branch, visit_type, task, status, priority, time_slot,
+           scheduled_date, day_of_week, scheduled_start, scheduled_end,
+           evv_verified, evv_status, address, clinical_notes
+         ) VALUES (
+           $1, $2, $3, $4, $5,
+           $6, $7, $8, $8, $9, 'routine', '09:00 AM - 10:00 AM',
+           $10::date, $11, ($10 || ' 09:00:00')::timestamptz, ($10 || ' 10:00:00')::timestamptz,
+           false, 'pending', $12, $13
+         )`,
+        [
+          orgId,
+          patRow.id,
+          resolvedClinicianId,
+          patientFullName,
+          resolvedClinicianId ? resolvedClinicianName : null,
+          patRow.service_line || 'home_health',
+          patRow.branch || null,
+          task || 'Communication Note',
+          visitStatus,
+          effectiveDate,
+          dayOfWeek,
+          patAddr,
+          comments || '',
+        ]
+      );
+    } catch (visitSyncErr) {
+      console.warn('Non-fatal warning syncing chart task to visits:', visitSyncErr);
+    }
 
     res.status(201).json(result.rows[0]);
   } catch (err: any) {
@@ -5240,18 +5313,40 @@ app.post('/api/recipients', async (req: Request, res: Response) => {
 
 app.get('/api/schedule/clinicians', async (req: Request, res: Response) => {
   try {
+    // Self-heal clinician roster for any active agency staff/clinician users not yet in clinicians
+    await pool.query(`
+      INSERT INTO clinicians (
+        organization_id, user_id, name, title, credentials, discipline,
+        phone, status, service_lines
+      )
+      SELECT u.organization_id, u.id, u.full_name,
+             COALESCE(NULLIF(BTRIM(u.title), ''), 'Clinical Staff'), '',
+             COALESCE(NULLIF(BTRIM(u.department), ''), 'Nursing'),
+             COALESCE(NULLIF(u.mobile_phone, ''), NULLIF(u.phone, '')),
+             'active', ARRAY['home_health', 'home_care']::TEXT[]
+      FROM users u
+      WHERE u.organization_id = $1
+        AND LOWER(u.role) IN ('clinician', 'staff')
+        AND u.status = 'active' AND u.is_active = true
+        AND NOT EXISTS (
+          SELECT 1 FROM clinicians existing
+          WHERE existing.user_id = u.id AND existing.organization_id = u.organization_id
+        )
+    `, [req.auth!.organizationId]);
+
     const result = await pool.query(`
       SELECT 
         c.id,
         c.user_id as "userId",
-        COALESCE(c.name, u.full_name) as name,
-        c.title as title,
-        c.credentials as credentials,
+        COALESCE(c.name, u.full_name, 'Clinician') as name,
+        COALESCE(NULLIF(BTRIM(c.title), ''), NULLIF(BTRIM(u.title), ''), 'Clinical Staff') as title,
+        COALESCE(c.credentials, '') as credentials,
+        COALESCE(NULLIF(BTRIM(c.discipline), ''), 'Nursing') as discipline,
         c.license_number as "licenseNumber",
         c.specialty,
         c.max_daily_visits as "maxDailyVisits",
         c.territory,
-        c.service_lines as "serviceLines",
+        COALESCE(c.service_lines, ARRAY['home_health']::text[]) as "serviceLines",
         c.latitude::float as latitude,
         c.longitude::float as longitude,
         c.current_address as "currentAddress",
@@ -5701,8 +5796,8 @@ app.get('/api/schedule/unassigned-patient-detail/:patientId', async (req: Reques
         p.first_name || ' ' || p.last_name as name,
         p.mrn,
         p.branch,
-        TO_CHAR(p.episode_start, 'MM/DD/YYYY') as "episodeStart",
-        TO_CHAR(p.episode_end, 'MM/DD/YYYY') as "episodeEnd"
+        TO_CHAR(COALESCE(p.episode_start, p.start_of_care_date, p.admission_date), 'MM/DD/YYYY') as "episodeStart",
+        TO_CHAR(COALESCE(p.episode_end, COALESCE(p.episode_start, p.start_of_care_date, p.admission_date) + INTERVAL '59 days'), 'MM/DD/YYYY') as "episodeEnd"
       FROM patients p
       WHERE (p.id::text = $1 OR p.mrn = $1) AND p.organization_id = $2
       LIMIT 1;
@@ -5748,8 +5843,19 @@ app.get('/api/schedule/unassigned-patient-detail/:patientId', async (req: Reques
       disciplineStats[d] = { ordered: 0, scheduled: 0, underOver: 0 };
     });
 
+    const resolveVisitDiscipline = (rawDisc?: string | null, rawType?: string | null): string => {
+      const hay = `${rawDisc || ''} ${rawType || ''}`.toLowerCase();
+      if (/\b(pt|physical therap)/.test(hay)) return 'PT';
+      if (/\b(ot|occupational therap)/.test(hay)) return 'OT';
+      if (/\b(st|speech|slp)/.test(hay)) return 'ST';
+      if (/\b(hha|aide|companion|attendant)/.test(hay)) return 'HHA';
+      if (/\b(msw|social work)/.test(hay)) return 'MSW';
+      return 'Nursing';
+    };
+
     visitsRes.rows.forEach(v => {
-      const disc = disciplines.find(d => v.discipline?.toLowerCase().includes(d.toLowerCase())) || 'Nursing';
+      const disc = resolveVisitDiscipline(v.discipline, v.visitType);
+      v.discipline = disc;
       if (disciplineStats[disc]) {
         disciplineStats[disc].scheduled += 1;
       }
@@ -5763,6 +5869,8 @@ app.get('/api/schedule/unassigned-patient-detail/:patientId', async (req: Reques
 
     res.json({
       patient,
+      episodeStart: patient.episodeStart,
+      episodeEnd: patient.episodeEnd,
       visits,
       orders: ordersRes.rows,
       disciplineStats,

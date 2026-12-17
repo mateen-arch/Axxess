@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Bell,
   ChevronDown,
   FileCheck,
   FileText,
@@ -98,6 +97,7 @@ import { HospitalizationHistoryView } from '../homehealth/HospitalizationHistory
 import { InpatientFacilityHoldListView } from '../homehealth/InpatientFacilityHoldListView';
 import { AppSwitcherModal } from '../portal/AppSwitcherModal';
 import { ProfileMenuButton } from '../layout/ProfileMenuButton';
+import { NotificationBellButton } from '../layout/NotificationBellButton';
 import { HOME_HEALTH_PAGE_TITLES } from '../homehealth/homeHealthNavigation';
 import type { MessageItem } from '../../types';
 
@@ -106,7 +106,6 @@ export const CareOrbitHomeHealthApp: React.FC = () => {
     organization,
     theme,
     toggleTheme,
-    messages,
     patients,
     addNewPatient,
     markReferralAdmitted,
@@ -254,11 +253,6 @@ export const CareOrbitHomeHealthApp: React.FC = () => {
     customPageTitles[currentTab] ||
     HOME_HEALTH_PAGE_TITLES[currentTab] ||
     'Home Health Workspace';
-
-  const unreadHomeHealthMessages = messages.filter(
-    (message) => message.serviceLine === 'home_health' && !message.isRead
-  );
-  const latestHomeHealthMessage = messages.find((message) => message.serviceLine === 'home_health');
 
   const saveAdmissionDraft = () => setAdmissionDraftSaved(true);
   const exitAdmissionDraft = () => setCurrentTab('dashboard');
@@ -743,25 +737,8 @@ export const CareOrbitHomeHealthApp: React.FC = () => {
               {theme === 'dark' ? <Sun size={16} className="text-amber-400" /> : <Moon size={16} />}
             </button>
 
-            {/* Notification Bell */}
-            <button
-              type="button"
-              onClick={() => setActiveMessage(unreadHomeHealthMessages[0] || latestHomeHealthMessage || null)}
-              className="relative flex h-9 w-9 items-center justify-center rounded-xl border border-pearl-200 bg-pearl-100 text-slate-600 transition hover:text-rose-600 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-300 cursor-pointer"
-              aria-label={
-                unreadHomeHealthMessages.length
-                  ? `${unreadHomeHealthMessages.length} unread Home Health messages`
-                  : 'Open Home Health messages'
-              }
-              title="Open Home Health messages"
-            >
-              <Bell size={16} />
-              {unreadHomeHealthMessages.length > 0 && (
-                <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 font-mono text-[9px] font-black text-white">
-                  {unreadHomeHealthMessages.length > 9 ? '9+' : unreadHomeHealthMessages.length}
-                </span>
-              )}
-            </button>
+            {/* Dynamic Notification Bell */}
+            <NotificationBellButton />
             <ProfileMenuButton onSwitchPanel={() => setIsAppSwitcherOpen(true)} />
           </div>
         </header>

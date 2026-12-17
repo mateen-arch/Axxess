@@ -48,7 +48,7 @@ export const PatientChartsView: React.FC<PatientChartsViewProps> = ({
   onNewPatient,
   onEditPatient
 }) => {
-  const { patients, setIsNewPatientModalOpen } = useHealthcare();
+  const { patients, clinicians, organization, refreshDashboardData, setIsNewPatientModalOpen } = useHealthcare();
   const branches = useAgencyBranches();
 
   // Filter States (Left Panel)
@@ -82,7 +82,7 @@ export const PatientChartsView: React.FC<PatientChartsViewProps> = ({
   const [newTaskScheduleEnd, setNewTaskScheduleEnd] = useState(
     new Date().toISOString().split('T')[0]
   );
-  const [newTaskAssignedTo, setNewTaskAssignedTo] = useState('Kristin Siegel');
+  const [newTaskAssignedTo, setNewTaskAssignedTo] = useState('');
   const [newTaskComments, setNewTaskComments] = useState('Not Available');
   const [isSubmittingTask, setIsSubmittingTask] = useState(false);
 
@@ -90,6 +90,7 @@ export const PatientChartsView: React.FC<PatientChartsViewProps> = ({
   const filteredPatients = useMemo(() => {
     return patients.filter((p) => {
       if (String(p.serviceLine || 'home_health').toLowerCase() !== 'home_health') return false;
+      if (selectedBranch !== 'All' && (p.branch || '') !== selectedBranch) return false;
       // Status filter
       if (selectedStatus !== 'All') {
         const pStatus = (p.status || 'Active').toLowerCase();
@@ -109,7 +110,7 @@ export const PatientChartsView: React.FC<PatientChartsViewProps> = ({
 
       return true;
     });
-  }, [patients, selectedStatus, searchQuery]);
+  }, [patients, selectedBranch, selectedStatus, searchQuery]);
 
   // Set initial selected patient if none selected
   useEffect(() => {
@@ -219,6 +220,7 @@ export const PatientChartsView: React.FC<PatientChartsViewProps> = ({
 
       setTasks((prev) => [created, ...prev]);
       setIsAddTaskModalOpen(false);
+      void refreshDashboardData();
     } catch (err) {
       console.error('Failed to create task:', err);
       alert('Failed to create task. Please try again.');
@@ -369,7 +371,7 @@ export const PatientChartsView: React.FC<PatientChartsViewProps> = ({
               className="w-full px-2.5 py-1.5 text-xs rounded border border-slate-300 dark:border-charcoal-700 bg-white dark:bg-charcoal-900 text-slate-800 dark:text-slate-200 focus:outline-none focus:border-red-600"
             >
               <option value="All">Organizations: All</option>
-              <option value="Standards Home Care">Standards Home Care</option>
+              <option value={organization?.name || 'CareOrbit'}>{organization?.name || 'CareOrbit'}</option>
             </select>
           </div>
 
@@ -503,7 +505,7 @@ export const PatientChartsView: React.FC<PatientChartsViewProps> = ({
                   {/* Left Avatar & Status */}
                   <div className="flex flex-col items-center justify-center shrink-0 pr-4 md:border-r border-slate-200 dark:border-charcoal-700 min-w-[130px]">
                     <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-2">
-                      Standards Home Care
+                      {organization?.name || 'CareOrbit'}
                     </span>
                     <div className="w-16 h-16 rounded-full bg-[#2d3142] flex items-center justify-center text-white shadow-inner mb-1.5">
                       <User size={36} className="text-slate-300" />
@@ -983,13 +985,18 @@ export const PatientChartsView: React.FC<PatientChartsViewProps> = ({
                 <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Assigned To
                 </label>
-                <input
-                  type="text"
+                <select
                   value={newTaskAssignedTo}
                   onChange={(e) => setNewTaskAssignedTo(e.target.value)}
-                  placeholder="e.g. Mary Kyalikunda"
                   className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-charcoal-700 bg-white dark:bg-charcoal-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-red-600"
-                />
+                >
+                  <option value="">-- Select Staff / Clinician --</option>
+                  {(clinicians || []).map((c: any) => (
+                    <option key={c.id} value={c.name}>
+                      {c.name}{c.credentials ? `, ${c.credentials}` : ''}{c.title ? ` • ${c.title}` : ''}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div>

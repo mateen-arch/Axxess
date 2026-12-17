@@ -65,6 +65,8 @@ import { HomeCareCompletedReportsPage } from '../homecare/HomeCareCompletedRepor
 import { HomeCareEvvExceptionCenterPage } from '../homecare/HomeCareEvvExceptionCenterPage';
 import { HomeCareEvvLegacyVisitMaintenancePage } from '../homecare/HomeCareEvvLegacyVisitMaintenancePage';
 import { AppSwitcherModal } from '../portal/AppSwitcherModal';
+import { ProfileMenuButton } from '../layout/ProfileMenuButton';
+import { NotificationBellButton } from '../layout/NotificationBellButton';
 
 export const CareOrbitHomeCareApp: React.FC = () => {
   const {
@@ -148,7 +150,6 @@ export const CareOrbitHomeCareApp: React.FC = () => {
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
-
             <button
               type="button"
               onClick={toggleTheme}
@@ -157,6 +158,8 @@ export const CareOrbitHomeCareApp: React.FC = () => {
             >
               {theme === 'dark' ? <Sun size={16} className="text-amber-400" /> : <Moon size={16} />}
             </button>
+            <NotificationBellButton />
+            <ProfileMenuButton onSwitchPanel={() => setIsAppSwitcherOpen(true)} />
           </div>
         </header>
 

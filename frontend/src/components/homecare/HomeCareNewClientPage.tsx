@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
 import { api } from '../../services/api';
+import { isValidEmail, isValidPhone, isValidZip } from '../../utils/validation';
 
 interface HomeCareNewClientPageProps {
   clientType?: 'non-medical' | 'medical';
@@ -425,6 +426,22 @@ export const HomeCareNewClientPage: React.FC<HomeCareNewClientPageProps> = ({
       showToast('error', 'Please fill in all required fields marked with *.');
       return;
     }
+    if (!isValidPhone(primaryPhone, 10, primaryCountryCode === '+1' ? 10 : 12)) {
+      showToast('error', `Please enter a valid ${primaryCountryCode === '+1' ? '10-digit' : '10 to 12-digit'} primary phone number.`);
+      return;
+    }
+    if (!isValidZip(postalCode1, country)) {
+      showToast('error', 'Please enter a valid postal / ZIP code.');
+      return;
+    }
+    if (emails.trim() && emails.split(/[;,]+/).some((em) => em.trim() && !isValidEmail(em))) {
+      showToast('error', 'Please enter a valid email address.');
+      return;
+    }
+    if (evacPhone.trim() && !isValidPhone(evacPhone, 10, 15)) {
+      showToast('error', 'Please enter a valid 10 to 15-digit evacuation phone number.');
+      return;
+    }
     if (createCarePeriod && !carePeriodStartDate) {
       showToast('error', 'Care Period Start Date is required when Create Care Period is checked.');
       return;
@@ -440,6 +457,7 @@ export const HomeCareNewClientPage: React.FC<HomeCareNewClientPageProps> = ({
         lastName: lastName.trim(),
         dob: dobFormatted,
         gender: sex,
+        serviceLine: 'home_care',
         mrn: mrn.trim(),
         phone: `${primaryCountryCode} ${primaryPhone.trim()}`,
         email: emails.trim(),

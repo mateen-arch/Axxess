@@ -27,6 +27,7 @@ import {
   ChevronLeft
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { useAgencyBranches } from '../../hooks/useAgencyBranches';
 import { api } from '../../services/api';
 
 interface PatientSummary {
@@ -68,13 +69,14 @@ const DISCIPLINES = ['Nursing', 'OT', 'PT', 'ST', 'HHA', 'MSW', 'All Disciplines
 type DisciplineType = typeof DISCIPLINES[number];
 
 export const ScheduleUnassignedVisitsView: React.FC<ScheduleUnassignedVisitsViewProps> = ({ onBack }) => {
-  const { patients: globalPatients, clinicians: globalClinicians } = useHealthcare();
+  const { patients: globalPatients, clinicians: globalClinicians, refreshDashboardData } = useHealthcare();
+  const agencyBranches = useAgencyBranches();
 
   // State: Patients & Selection
   const [patientsList, setPatientsList] = useState<PatientSummary[]>([]);
   const [selectedPatientId, setSelectedPatientId] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState('');
-  const [branchFilter, setBranchFilter] = useState('');
+  const [branchFilter, setBranchFilter] = useState('All Branches');
   const [statusFilter, setStatusFilter] = useState<'all' | 'unassigned' | 'discrepancy'>('all');
   const [selectedDiscipline, setSelectedDiscipline] = useState<DisciplineType>('Nursing');
 
@@ -103,9 +105,11 @@ export const ScheduleUnassignedVisitsView: React.FC<ScheduleUnassignedVisitsView
     setTimeout(() => setToastMessage(null), 4000);
   };
 
-  // 1. Initialize Patient Roster from global patients or API
+  // 1. Initialize Patient Roster from global Home Health patients
   useEffect(() => {
-    const list: PatientSummary[] = (globalPatients || []).map((p: any) => ({
+    const list: PatientSummary[] = (globalPatients || [])
+      .filter((p: any) => String(p.serviceLine || 'home_health').toLowerCase() === 'home_health')
+      .map((p: any) => ({
       id: p.id,
       firstName: p.firstName || (p.name ? p.name.split(' ')[0] : 'Unknown'),
       lastName: p.lastName || (p.name ? p.name.split(' ').slice(1).join(' ') : 'Patient'),
@@ -164,7 +168,7 @@ export const ScheduleUnassignedVisitsView: React.FC<ScheduleUnassignedVisitsView
   // Filtered Patient Roster for Left Table
   const filteredPatients = useMemo(() => {
     return patientsList.filter(p => {
-      if (branchFilter && p.branch !== branchFilter) return false;
+      if (branchFilter && branchFilter !== 'All Branches' && p.branch !== branchFilter) return false;
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         const fullName = `${p.lastName} ${p.firstName}`.toLowerCase();
@@ -183,12 +187,21 @@ export const ScheduleUnassignedVisitsView: React.FC<ScheduleUnassignedVisitsView
     return {};
   }, [patientDetail]);
 
+  const resolveVisitDiscipline = useCallback((rawDisc?: string, rawType?: string): string => {
+    const hay = `${rawDisc || ''} ${rawType || ''}`.toLowerCase();
+    if (/\b(pt|physical therap)/.test(hay)) return 'PT';
+    if (/\b(ot|occupational therap)/.test(hay)) return 'OT';
+    if (/\b(st|speech|slp)/.test(hay)) return 'ST';
+    if (/\b(hha|aide|companion|attendant)/.test(hay)) return 'HHA';
+    if (/\b(msw|social work)/.test(hay)) return 'MSW';
+    return 'Nursing';
+  }, []);
+
   // Filtered Visits based on Selected Discipline Tab
   const activeDisciplineVisits = useMemo(() => {
     if (selectedDiscipline === 'All Disciplines') return visitsList;
-    const directMatches = visitsList.filter(v => v.discipline?.toLowerCase().includes(selectedDiscipline.toLowerCase()));
-    return directMatches;
-  }, [visitsList, selectedDiscipline]);
+    return visitsList.filter(v => resolveVisitDiscipline(v.discipline, v.visitType).toLowerCase() === selectedDiscipline.toLowerCase());
+  }, [visitsList, selectedDiscipline, resolveVisitDiscipline]);
 
   // Dynamic Discipline Bars for Chart
   const currentDisciplineBars = useMemo(() => {
@@ -223,22 +236,29 @@ export const ScheduleUnassignedVisitsView: React.FC<ScheduleUnassignedVisitsView
     ];
   }, [selectedDiscipline, disciplineStats]);
 
-  // Calendar range comes from the selected patient's actual episode dates.
+  // Calendar range comes from the selected patient's episode dates, falling back to a 60-day active window so scheduling always works.
   const episodeMonths = useMemo(() => {
-    const start = patientDetail?.episodeStart ? new Date(patientDetail.episodeStart) : null;
-    const end = patientDetail?.episodeEnd ? new Date(patientDetail.episodeEnd) : null;
-    if (!start || !end || Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || start > end) return [];
+    const rawStart = patientDetail?.episodeStart || patientDetail?.patient?.episodeStart || currentPatient?.episodeStart;
+    const rawEnd = patientDetail?.episodeEnd || patientDetail?.patient?.episodeEnd || currentPatient?.episodeEnd;
+    let start = rawStart ? new Date(rawStart) : null;
+    let end = rawEnd ? new Date(rawEnd) : null;
+    if (!start || !end || Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || start > end) {
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      start = today;
+      end = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 59);
+    }
     const months: { year: number; month: number; name: string; startDay: number; endDay: number; daysInMonth: number }[] = [];
     const cursor = new Date(start.getFullYear(), start.getMonth(), 1);
     while (cursor <= end) {
       const year = cursor.getFullYear();
       const month = cursor.getMonth();
       const daysInMonth = new Date(year, month + 1, 0).getDate();
-      months.push({ year, month, name: cursor.toLocaleDateString(undefined, { month: 'short', year: 'numeric' }), startDay: year === start.getFullYear() && month === start.getMonth() ? start.getDate() : 1, endDay: year === end.getFullYear() && month === end.getMonth() ? end.getDate() : daysInMonth, daysInMonth });
+      months.push({ year, month, name: cursor.toLocaleDateString('en-US', { month: 'short', year: 'numeric' }), startDay: year === start.getFullYear() && month === start.getMonth() ? start.getDate() : 1, endDay: year === end.getFullYear() && month === end.getMonth() ? end.getDate() : daysInMonth, daysInMonth });
       cursor.setMonth(cursor.getMonth() + 1);
     }
     return months;
-  }, [patientDetail?.episodeStart, patientDetail?.episodeEnd]);
+  }, [patientDetail?.episodeStart, patientDetail?.episodeEnd, patientDetail?.patient?.episodeStart, patientDetail?.patient?.episodeEnd, currentPatient?.episodeStart, currentPatient?.episodeEnd]);
 
   // Toggle Date Selection in Calendar
   const toggleDate = (dateStr: string) => {
@@ -305,6 +325,7 @@ export const ScheduleUnassignedVisitsView: React.FC<ScheduleUnassignedVisitsView
 
       showToast(`Successfully scheduled ${datesArray.length} visits for ${currentPatient.lastName}, ${currentPatient.firstName}`);
       await fetchPatientData(currentPatient.id);
+      void refreshDashboardData();
 
       if (closeAfter) {
         setIsQuickSchedulerOpen(false);
@@ -328,6 +349,7 @@ export const ScheduleUnassignedVisitsView: React.FC<ScheduleUnassignedVisitsView
       setIsAssignmentCompleted(true);
       showToast(`Visit Assignment Complete marked for ${currentPatient.lastName}, ${currentPatient.firstName}`);
       await fetchPatientData(currentPatient.id);
+      void refreshDashboardData();
     } catch (err) {
       console.error('Error completing assignments:', err);
       setIsAssignmentCompleted(true);
@@ -404,6 +426,9 @@ export const ScheduleUnassignedVisitsView: React.FC<ScheduleUnassignedVisitsView
               className="h-8 px-2.5 rounded-xl text-xs font-semibold bg-pearl-100 dark:bg-charcoal-800 border border-pearl-200 dark:border-charcoal-700 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-rose-500"
             >
               <option value="All Branches">All Branches</option>
+              {agencyBranches.map((b) => (
+                <option key={b} value={b}>{b}</option>
+              ))}
             </select>
           </div>
 
@@ -756,7 +781,7 @@ export const ScheduleUnassignedVisitsView: React.FC<ScheduleUnassignedVisitsView
                     const stat = (disciplineStats as any)[disc] || { ordered: 0, scheduled: 0, underOver: 0 };
                     const isExpanded = expandedRows.has(`${disc.toLowerCase()}-extra`);
                     const visitsForDisc = selectedDiscipline === 'All Disciplines'
-                      ? visitsList.filter((visit) => visit.discipline?.toLowerCase().includes(String(disc).toLowerCase()))
+                      ? visitsList.filter((visit) => resolveVisitDiscipline(visit.discipline, visit.visitType).toLowerCase() === String(disc).toLowerCase())
                       : activeDisciplineVisits;
 
                     return (

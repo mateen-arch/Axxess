@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
 import { api } from '../../services/api';
+import { isValidEmail, isValidPhone, isValidZip } from '../../utils/validation';
 
 interface HomeCareNewMedicalClientPageProps {
   onCancel?: () => void;
@@ -360,6 +361,22 @@ export const HomeCareNewMedicalClientPage: React.FC<HomeCareNewMedicalClientPage
       showToast('error', 'Please fill in all required fields marked with * (including Case Manager, Assigned Clinician, and Emergency Triage).');
       return;
     }
+    if (!isValidPhone(primaryPhone, 10, primaryCountryCode === '+1' ? 10 : 12)) {
+      showToast('error', `Please enter a valid ${primaryCountryCode === '+1' ? '10-digit' : '10 to 12-digit'} primary phone number.`);
+      return;
+    }
+    if (!isValidZip(postalCode1, country)) {
+      showToast('error', 'Please enter a valid postal / ZIP code.');
+      return;
+    }
+    if (emails.trim() && emails.split(/[;,]+/).some((em) => em.trim() && !isValidEmail(em))) {
+      showToast('error', 'Please enter a valid email address.');
+      return;
+    }
+    if (evacPhone.trim() && !isValidPhone(evacPhone, 10, 15)) {
+      showToast('error', 'Please enter a valid 10 to 15-digit evacuation phone number.');
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -371,6 +388,7 @@ export const HomeCareNewMedicalClientPage: React.FC<HomeCareNewMedicalClientPage
         lastName: lastName.trim(),
         dob: dobFormatted,
         gender: sex,
+        serviceLine: 'home_care',
         mrn: mrn.trim(),
         phone: `${primaryCountryCode} ${primaryPhone.trim()}`,
         email: emails.trim(),

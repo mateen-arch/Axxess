@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, Search, Phone, User, Calendar, Building2, FileText, CheckCircle2, ChevronDown, Sparkles } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
 import { useAgencyBranches } from '../../hooks/useAgencyBranches';
+import { isValidPhone } from '../../utils/validation';
 import { ServiceLine, PriorityLevel } from '../../types';
 
 export const AddInquiryModal: React.FC = () => {
@@ -61,8 +62,12 @@ export const AddInquiryModal: React.FC = () => {
       alert('Please fill out the contact name.');
       return;
     }
-    if (!contactPhone.trim()) {
-      alert('Please enter a contact phone number.');
+    if (!contactPhone.trim() || !isValidPhone(contactPhone, 10, 15)) {
+      alert('Please enter a valid 10 to 15-digit contact phone number.');
+      return;
+    }
+    if (clientPhone.trim() && !isValidPhone(clientPhone, 10, 15)) {
+      alert('Please enter a valid 10 to 15-digit client phone number.');
       return;
     }
 

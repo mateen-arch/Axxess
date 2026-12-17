@@ -104,6 +104,29 @@ export const CreatePharmacyPage: React.FC<CreatePharmacyPageProps> = ({
     e.preventDefault();
     if (!isValid) {
       setShowErrors(true);
+      setSaveError('Please complete all required pharmacy fields.');
+      return;
+    }
+    const rawPhone = `${phone1}${phone2}${phone3}`;
+    const rawFax = `${fax1}${fax2}${fax3}`;
+    if (rawPhone.length > 0 && rawPhone.replace(/\D/g, '').length !== 10) {
+      setShowErrors(true);
+      setSaveError('Pharmacy phone number must be a complete 10-digit number.');
+      return;
+    }
+    if (rawFax.length > 0 && rawFax.replace(/\D/g, '').length !== 10) {
+      setShowErrors(true);
+      setSaveError('Pharmacy fax number must be a complete 10-digit number.');
+      return;
+    }
+    if (zip.trim() && !/^\d{5}(-\d{4})?$/.test(zip.trim())) {
+      setShowErrors(true);
+      setSaveError('Pharmacy ZIP code must be a valid 5-digit ZIP code.');
+      return;
+    }
+    if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) {
+      setShowErrors(true);
+      setSaveError('Please enter a valid pharmacy email address.');
       return;
     }
 

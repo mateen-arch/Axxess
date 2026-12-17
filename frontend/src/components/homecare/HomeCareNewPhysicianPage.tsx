@@ -12,6 +12,7 @@ import {
   Award,
 } from 'lucide-react';
 import { api } from '../../services/api';
+import { isValidEmail, isValidNpi, isValidPhone, isValidZip, sanitizePhoneInput } from '../../utils/validation';
 
 interface HomeCareNewPhysicianPageProps {
   onExit?: () => void;
@@ -184,6 +185,31 @@ export const HomeCareNewPhysicianPage: React.FC<HomeCareNewPhysicianPageProps> =
     e.preventDefault();
     if (!firstName.trim() || !lastName.trim() || !npiNumber.trim() || !country || !addressLine1.trim() || !city.trim() || !stateVal || !postalCode1.trim() || !specialty || !deliveryMethod || !phoneNumber.trim()) {
       showToast('error', 'Please fill in all required fields marked with *.');
+      return;
+    }
+    if (!isValidNpi(npiNumber)) {
+      showToast('error', 'Please enter a valid 10-digit NPI number.');
+      return;
+    }
+    if (!isValidZip(postalCode1, country)) {
+      showToast('error', 'Please enter a valid postal / ZIP code.');
+      return;
+    }
+    const maxLocalDigits = phoneCountryCode === '+1' ? 10 : 12;
+    if (!isValidPhone(phoneNumber, 10, maxLocalDigits)) {
+      showToast('error', `Please enter a valid ${phoneCountryCode === '+1' ? '10-digit' : '10 to 12-digit'} primary phone number.`);
+      return;
+    }
+    if (faxNumber.trim() && !isValidPhone(faxNumber, 10, faxCountryCode === '+1' ? 10 : 12)) {
+      showToast('error', 'Please enter a valid fax number (10 digits).');
+      return;
+    }
+    if (altPhones.some((ap) => ap.number.trim() && !isValidPhone(ap.number, 10, 15))) {
+      showToast('error', 'Please enter a valid 10 to 15-digit alternate phone number.');
+      return;
+    }
+    if (email.trim() && !isValidEmail(email)) {
+      showToast('error', 'Please enter a valid email address.');
       return;
     }
 
@@ -435,7 +461,7 @@ export const HomeCareNewPhysicianPage: React.FC<HomeCareNewPhysicianPageProps> =
                 </select>
               </div>
               <div className="sm:col-span-3">
-                <input type="tel" required placeholder="(555) 000-0000" value={phoneNumber} onChange={(e) => setPhoneNumber(e.target.value)} className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" />
+                <input type="tel" required placeholder="(555) 000-0000" value={phoneNumber} onChange={(e) => setPhoneNumber(sanitizePhoneInput(e.target.value, phoneCountryCode === '+1' ? 10 : 12))} className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" />
               </div>
               <div className="sm:col-span-2">
                 <input type="text" placeholder="Ext" value={phoneExt} onChange={(e) => setPhoneExt(e.target.value)} className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" />
@@ -448,7 +474,7 @@ export const HomeCareNewPhysicianPage: React.FC<HomeCareNewPhysicianPageProps> =
             </div>
             {altPhones.map((ap, idx) => (
               <div key={idx} className="flex items-center gap-2">
-                <input type="tel" placeholder="Alternate phone" value={ap.number} onChange={(e) => setAltPhones((p) => p.map((x, i) => (i === idx ? { ...x, number: e.target.value } : x)))} className="px-3 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50" />
+                <input type="tel" placeholder="Alternate phone" value={ap.number} onChange={(e) => setAltPhones((p) => p.map((x, i) => (i === idx ? { ...x, number: sanitizePhoneInput(e.target.value, 15) } : x)))} className="px-3 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50" />
                 <button type="button" onClick={() => setAltPhones((p) => p.filter((_, i) => i !== idx))} className="text-xs text-rose-600 hover:underline">Remove</button>
               </div>
             ))}

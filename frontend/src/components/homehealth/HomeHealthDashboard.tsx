@@ -250,7 +250,7 @@ export const HomeHealthDashboard: React.FC<HomeHealthDashboardProps> = ({
             </div>
           </div>
 
-          <div className="flex-1 p-3.5 divide-y divide-pearl-100 dark:divide-charcoal-750 min-h-[140px] flex flex-col justify-center">
+          <div className={`flex-1 p-3.5 divide-y divide-pearl-100 dark:divide-charcoal-750 min-h-[140px] flex flex-col ${unreadMessages.length > 0 ? 'justify-start' : 'justify-center'}`}>
             {unreadMessages.length > 0 ? (
               unreadMessages.slice(0, 3).map((msg) => (
                 <div

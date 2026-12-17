@@ -95,7 +95,7 @@ export async function initializeTenantIsolation() {
                COALESCE(NULLIF(u.mobile_phone, ''), NULLIF(u.phone, '')),
                'active', ARRAY['home_health']::TEXT[]
         FROM public.users u
-        WHERE LOWER(u.role) = 'clinician'
+        WHERE LOWER(u.role) IN ('clinician', 'staff')
           AND u.organization_id IS NOT NULL
           AND u.status = 'active' AND u.is_active = true
           AND NOT EXISTS (

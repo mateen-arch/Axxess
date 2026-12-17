@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Calendar as CalendarIcon,
   ChevronLeft,
@@ -27,7 +27,11 @@ import { ScheduleNewVisitModal } from './ScheduleNewVisitModal';
 import { SearchableMultiSelect } from '../common/SearchableMultiSelect';
 
 export const EmployeeCalendarView: React.FC = () => {
-  const { clinicians, employeeVisits } = useHealthcare();
+  const { clinicians, employeeVisits, organization, refreshDashboardData } = useHealthcare();
+
+  useEffect(() => {
+    void refreshDashboardData();
+  }, [refreshDashboardData]);
 
   // Navigation State
   const [weekOffset, setWeekOffset] = useState<number>(0);
@@ -65,10 +69,11 @@ export const EmployeeCalendarView: React.FC = () => {
   const [selectedScheduleType, setSelectedScheduleType] = useState<'all' | 'assigned' | 'unassigned'>('all');
 
   // Options for SearchableMultiSelect
+  const orgLabel = organization?.name || 'CareOrbit';
   const orgOptions = useMemo(() => [
-    { id: 'org-hh', label: 'Standards Home Care', category: 'Home Health' },
-    { id: 'org-hc', label: 'Standards Home Care', category: 'Home Care' }
-  ], []);
+    { id: 'org-hh', label: orgLabel, category: 'Home Health' },
+    { id: 'org-hc', label: orgLabel, category: 'Home Care' }
+  ], [orgLabel]);
 
   const agencyBranches = useAgencyBranches();
   const branchOptions = useMemo(() =>
@@ -151,16 +156,23 @@ export const EmployeeCalendarView: React.FC = () => {
     const term = searchTerm.toLowerCase().trim();
 
     return clinicians.filter(c => {
-      const clinicianVisits = employeeVisits.filter(v => v.employeeId === c.id);
+      const cName = String(c.name || '').trim().toLowerCase();
+      const cTitle = String(c.title || '');
+      const cCreds = String(c.credentials || '');
+      const clinicianVisits = employeeVisits.filter(
+        v =>
+          v.employeeId === c.id ||
+          (!v.employeeId && cName && String(v.employeeName || '').trim().toLowerCase() === cName)
+      );
 
       // Search matches: clinician name, credentials, title, or assigned patient name, or visit type
       const matchesSearch = !term ||
-        c.name.toLowerCase().includes(term) ||
-        c.title.toLowerCase().includes(term) ||
-        c.credentials.toLowerCase().includes(term) ||
+        cName.includes(term) ||
+        cTitle.toLowerCase().includes(term) ||
+        cCreds.toLowerCase().includes(term) ||
         clinicianVisits.some(v =>
-          v.patientName.toLowerCase().includes(term) ||
-          v.visitType.toLowerCase().includes(term) ||
+          String(v.patientName || '').toLowerCase().includes(term) ||
+          String(v.visitType || '').toLowerCase().includes(term) ||
           (v.address && v.address.toLowerCase().includes(term))
         );
 
@@ -168,13 +180,13 @@ export const EmployeeCalendarView: React.FC = () => {
       const matchesCred =
         selectedCredentials.length === 0 ||
         selectedCredentials.length >= allCredentials.length ||
-        selectedCredentials.includes(c.credentials);
+        selectedCredentials.includes(cCreds);
 
       // User Title multi-select filter (when all are selected or none selected, show all clinicians)
       const matchesTitle =
         selectedUserTitles.length === 0 ||
         selectedUserTitles.length >= allTitles.length ||
-        selectedUserTitles.includes(c.title);
+        selectedUserTitles.includes(cTitle);
 
       // Schedule filter (all vs assigned vs unassigned)
       const hasVisits = clinicianVisits.length > 0;
@@ -545,9 +557,14 @@ export const EmployeeCalendarView: React.FC = () => {
                 </tr>
               ) : (
                 filteredClinicians.map(clinician => {
-                  const clinicianVisits = employeeVisits.filter(v => v.employeeId === clinician.id);
+                  const clinNameLower = String(clinician.name || '').trim().toLowerCase();
+                  const clinicianVisits = employeeVisits.filter(
+                    v =>
+                      v.employeeId === clinician.id ||
+                      (!v.employeeId && clinNameLower && String(v.employeeName || '').trim().toLowerCase() === clinNameLower)
+                  );
                   const weekVisits = clinicianVisits.filter(v => currentWeekDays.some(d => d.fullDate === v.date));
-                  const primaryService = clinician.serviceLines[0] || 'home_health';
+                  const primaryService = clinician.serviceLines?.[0] || 'home_health';
 
                   return (
                     <tr

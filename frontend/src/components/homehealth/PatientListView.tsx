@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { useAgencyBranches } from '../../hooks/useAgencyBranches';
 import type { Patient } from '../../types';
 
 interface PatientListViewProps {
@@ -140,7 +141,11 @@ export const PatientListView: React.FC<PatientListViewProps> = ({
       });
   }, [patientData, selectedBranch, selectedStatus, searchQuery, sortField, sortOrder]);
 
-  const branches = useMemo(() => Array.from(new Set(patientData.map((patient) => patient.branch).filter(Boolean))).sort(), [patientData]);
+  const agencyBranches = useAgencyBranches();
+  const branches = useMemo(() => {
+    const merged = new Set<string>([...agencyBranches, ...patientData.map((patient) => patient.branch).filter(Boolean)]);
+    return Array.from(merged).sort();
+  }, [agencyBranches, patientData]);
 
   const totalResults = filteredPatients.length;
   const totalPages = Math.ceil(totalResults / pageSize);

@@ -13,6 +13,7 @@ import {
   Check,
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { useAgencyBranches } from '../../hooks/useAgencyBranches';
 import { api } from '../../services/api';
 
 interface PrintQueueViewProps {
@@ -38,20 +39,29 @@ export const PrintQueueView: React.FC<PrintQueueViewProps> = ({
   onSelectPatient,
 }) => {
   const { organization, orders, patients, refreshDashboardData } = useHealthcare();
+  const agencyBranches = useAgencyBranches();
   const [patientTasks, setPatientTasks] = useState<PrintQueueItem[]>([]);
   const [isLoadingTasks, setIsLoadingTasks] = useState(false);
 
+  const homeHealthPatients = useMemo(
+    () => (patients || []).filter((pat: any) => String(pat.serviceLine || 'home_health').toLowerCase() === 'home_health'),
+    [patients]
+  );
+
   const loadPatientTasks = useCallback(async () => {
-    if (!patients || patients.length === 0) {
+    if (homeHealthPatients.length === 0) {
       setPatientTasks([]);
       return;
     }
     try {
       setIsLoadingTasks(true);
+      const placeholderAssignees = new Set(['admission coordinator', 'clinical supervisor', 'attending physician']);
       const results = await Promise.allSettled(
-        patients.map(async (pat) => {
+        homeHealthPatients.map(async (pat) => {
           const tasks = await api.getPatientTasks(pat.id);
-          return (Array.isArray(tasks) ? tasks : []).map((t: any) => ({
+          return (Array.isArray(tasks) ? tasks : [])
+            .filter((t: any) => !placeholderAssignees.has(String(t.assignedTo || '').trim().toLowerCase()))
+            .map((t: any) => ({
             id: `task-${pat.id}-${t.id}`,
             sourceType: 'task' as const,
             patientName: `${pat.lastName}, ${pat.firstName}`,
@@ -77,15 +87,21 @@ export const PrintQueueView: React.FC<PrintQueueViewProps> = ({
     } finally {
       setIsLoadingTasks(false);
     }
-  }, [patients, organization?.name]);
+  }, [homeHealthPatients, organization?.name]);
 
   useEffect(() => {
     void loadPatientTasks();
   }, [loadPatientTasks]);
 
   const itemsList = useMemo<PrintQueueItem[]>(() => {
+    const hhPatientIds = new Set(homeHealthPatients.flatMap((p) => [String(p.id), String(p.mrn)]));
     const orderItems: PrintQueueItem[] = orders
-      .filter((order) => order.status === 'Created' && order.printStatus !== 'Printed')
+      .filter(
+        (order) =>
+          order.status === 'Created' &&
+          order.printStatus !== 'Printed' &&
+          (!order.patientId || hhPatientIds.has(String(order.patientId)))
+      )
       .map((order) => ({
         id: order.id,
         sourceType: 'order' as const,
@@ -95,22 +111,15 @@ export const PrintQueueView: React.FC<PrintQueueViewProps> = ({
         status: order.status,
         userName: order.clinicianSignature || 'Unassigned',
         branch:
-          patients.find((patient) => patient.id === order.patientId || patient.mrn === order.patientId)
+          homeHealthPatients.find((patient) => patient.id === order.patientId || patient.mrn === order.patientId)
             ?.branch ||
           organization?.name ||
           'Main Branch',
       }));
     return [...orderItems, ...patientTasks];
-  }, [orders, patients, patientTasks, organization?.name]);
+  }, [orders, homeHealthPatients, patientTasks, organization?.name]);
 
-  const branches = useMemo(() => {
-    const set = new Set<string>();
-    if (organization?.name) set.add(organization.name);
-    itemsList.forEach((i) => {
-      if (i.branch) set.add(i.branch);
-    });
-    return Array.from(set).sort();
-  }, [itemsList, organization?.name]);
+  const branches = agencyBranches;
 
   const [selectedBranch, setSelectedBranch] = useState('All');
   const [startDate, setStartDate] = useState('');
@@ -395,7 +404,7 @@ export const PrintQueueView: React.FC<PrintQueueViewProps> = ({
                   <th className="py-3 px-3">Event Date</th>
                   <th className="py-3 px-3">Task</th>
                   <th className="py-3 px-3">Status</th>
-                  <th className="py-3 px-3">User Name</th>
+                  <th className="py-3 px-3">Assigned To</th>
                   <th className="py-3 px-3 text-center">Print</th>
                 </tr>
               </thead>

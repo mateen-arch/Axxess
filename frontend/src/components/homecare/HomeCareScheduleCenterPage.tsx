@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   CalendarDays,
   Search,
@@ -63,6 +63,24 @@ export const HomeCareScheduleCenterPage: React.FC<HomeCareScheduleCenterPageProp
   const [selectedId, setSelectedId] = useState<string>('');
 
   const [openMenu, setOpenMenu] = useState<string | null>(null);
+  const menuBarRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handlePointerDown = (e: MouseEvent) => {
+      if (menuBarRef.current && !menuBarRef.current.contains(e.target as Node)) {
+        setOpenMenu(null);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenMenu(null);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
   const [viewMode, setViewMode] = useState<'Month' | 'Week' | 'Day'>('Month');
   const [showListTasks, setShowListTasks] = useState(false);
   const [currentDate, setCurrentDate] = useState(() => new Date());
@@ -83,8 +101,9 @@ export const HomeCareScheduleCenterPage: React.FC<HomeCareScheduleCenterPageProp
     return raw
       .filter((p: any) => {
         if (selectorMode === 'Client') {
-          if (branch !== 'All Branches' && (p.branch || 'Standard Home Care') !== branch) return false;
-          if (statusFilter !== 'All' && (p.status || 'Active') !== statusFilter) return false;
+          if (!['home_care', 'home care', 'homecare'].includes(String(p.serviceLine || '').toLowerCase())) return false;
+          if (branch !== 'All Branches' && (p.branch || '') !== branch) return false;
+          if (statusFilter !== 'All' && String(p.status || 'Active').toLowerCase() !== statusFilter.toLowerCase()) return false;
           if (typeFilter === 'Medical' && p.clientType !== 'medical') return false;
           if (typeFilter === 'Non-Medical' && p.clientType === 'medical') return false;
           if (payerFilter !== 'All' && (p.primaryInsurance || 'Private (Self) Pay') !== payerFilter) return false;
@@ -179,7 +198,7 @@ export const HomeCareScheduleCenterPage: React.FC<HomeCareScheduleCenterPageProp
         </div>
 
         {/* 3. TOP MENU BAR */}
-        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+        <div ref={menuBarRef} className="flex flex-wrap items-center gap-1.5 text-xs">
           {[
             { id: 'new', label: 'New', hasSub: true },
             { id: 'care-period', label: 'Care Period', hasSub: true },
@@ -203,7 +222,7 @@ export const HomeCareScheduleCenterPage: React.FC<HomeCareScheduleCenterPageProp
                 {item.hasSub && <ChevronDown className="w-3 h-3" />}
               </button>
               {openMenu === item.id && item.hasSub && (
-                <div className="absolute right-0 mt-1 w-44 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-lg z-30 py-1">
+                <div className="absolute right-0 mt-1 w-44 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-lg z-20 py-1">
                   <button
                     type="button"
                     onClick={() => {

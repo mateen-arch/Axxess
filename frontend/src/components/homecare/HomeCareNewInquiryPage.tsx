@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { ClipboardList, CheckCircle2, AlertTriangle, Phone } from 'lucide-react';
 import { api } from '../../services/api';
+import { isValidPhone } from '../../utils/validation';
 
 interface HomeCareNewInquiryPageProps {
   onCancel?: () => void;
@@ -74,6 +75,14 @@ export const HomeCareNewInquiryPage: React.FC<HomeCareNewInquiryPageProps> = ({
     e.preventDefault();
     if (!contactFirstName.trim() || !contactLastName.trim() || !contactPhone.trim() || !branch || !inquiryDate) {
       showToast('error', 'Please fill in all required fields marked with *.');
+      return;
+    }
+    if (!isValidPhone(contactPhone, 10, contactCountryCode === '+1' ? 10 : 12)) {
+      showToast('error', 'Please enter a valid 10-digit contact phone number.');
+      return;
+    }
+    if (clientPhone.trim() && !isValidPhone(clientPhone, 10, clientCountryCode === '+1' ? 10 : 12)) {
+      showToast('error', 'Please enter a valid 10-digit client phone number.');
       return;
     }
 
