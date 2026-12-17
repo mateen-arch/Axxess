@@ -44,8 +44,31 @@ export async function sendCareMessageEmail(input: {
     return { providerMessageId: sent.messageId || null };
   } catch (err: any) {
     if (port === 465 && /timeout|ETIMEDOUT|ECONNREFUSED/i.test(String(err?.message || err?.code || ''))) {
-      const sent = await sendWithPort(587);
-      return { providerMessageId: sent.messageId || null };
+      try {
+        const sent = await sendWithPort(587);
+        return { providerMessageId: sent.messageId || null };
+      } catch (err587: any) {
+        err = err587;
+      }
+    }
+    const resendKey = String(process.env.RESEND_API_KEY || '').trim();
+    if (resendKey) {
+      const res = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${resendKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: mailOptions.from,
+          to: mailOptions.to,
+          subject: mailOptions.subject,
+          html: mailOptions.html,
+          text: mailOptions.text,
+        }),
+      });
+      const json: any = await res.json().catch(() => ({}));
+      if (res.ok) return { providerMessageId: json.id || null };
     }
     throw err;
   }
