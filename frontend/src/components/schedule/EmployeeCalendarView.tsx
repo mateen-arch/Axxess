@@ -558,7 +558,7 @@ export const EmployeeCalendarView: React.FC = () => {
                       <td className="py-3.5 px-4 w-[240px] shrink-0 border-r border-pearl-200/80 dark:border-charcoal-700 bg-white/70 dark:bg-charcoal-850/80 align-top">
                         <div className="space-y-2">
                           <div className="flex items-start gap-2.5">
-                            <div className={`w-9 h-9 rounded-xl flex items-center justify-center font-black text-xs shrink-0 shadow-2xs ${clinician.credentials === 'RN'
+                            <div className={`min-w-9 h-9 px-1.5 rounded-xl flex items-center justify-center font-black text-[9px] leading-tight text-center shrink-0 shadow-2xs ${clinician.credentials === 'RN'
                                 ? 'bg-rose-100 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800'
                                 : clinician.credentials === 'OT' || clinician.credentials === 'PT'
                                   ? 'bg-purple-100 dark:bg-purple-950/70 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800'
