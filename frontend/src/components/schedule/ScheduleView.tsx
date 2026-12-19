@@ -21,9 +21,17 @@ import { PatientMapView } from './PatientMapView';
 import { UnassignedVisitsView } from './UnassignedVisitsView';
 import { HuvSfvStatusReportView } from './HuvSfvStatusReportView';
 
-export const ScheduleView: React.FC = () => {
+interface ScheduleViewProps {
+  initialSubTab?: 'employee' | 'patient' | 'unassigned' | 'huv_sfv';
+}
+
+export const ScheduleView: React.FC<ScheduleViewProps> = ({ initialSubTab = 'employee' }) => {
   const { scheduleMode, setScheduleMode, employeeVisits, unassignedVisits, clinicians, huvSfvRecords, scheduleStats } = useHealthcare();
-  const [scheduleSubTab, setScheduleSubTab] = useState<'employee' | 'patient' | 'unassigned' | 'huv_sfv'>('employee');
+  const [scheduleSubTab, setScheduleSubTab] = useState<'employee' | 'patient' | 'unassigned' | 'huv_sfv'>(initialSubTab);
+
+  React.useEffect(() => {
+    setScheduleSubTab(initialSubTab);
+  }, [initialSubTab]);
 
   const totalWeeklyVisits = scheduleStats?.totalWeeklyVisits ?? employeeVisits.length;
   const completedVisits = scheduleStats?.completedVisits ?? employeeVisits.filter(v => v.status === 'completed' || v.evvStatus === 'verified').length;

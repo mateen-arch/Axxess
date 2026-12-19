@@ -3,8 +3,18 @@ import { useHealthcare } from '../../context/HealthcareContext';
 import { InquiriesTableView } from './InquiriesTableView';
 import { ReferralsView } from './ReferralsView';
 
-export const IntakeView: React.FC = () => {
-  const { intakeSubTab } = useHealthcare();
+interface IntakeViewProps {
+  initialSubTab?: 'inquiries' | 'referrals';
+}
+
+export const IntakeView: React.FC<IntakeViewProps> = ({ initialSubTab }) => {
+  const { intakeSubTab, setIntakeSubTab } = useHealthcare();
+
+  React.useEffect(() => {
+    if (initialSubTab) {
+      setIntakeSubTab(initialSubTab);
+    }
+  }, [initialSubTab, setIntakeSubTab]);
 
   return (
     <div className="w-full">

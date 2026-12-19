@@ -64,12 +64,15 @@ export const CareOrbitCentralApp: React.FC = () => {
       case 'patients':
         return <PatientChartsView onNewPatient={() => { setHomeHealthTab('create-patient'); setCurrentWebsite('home_health'); }} />;
       case 'schedule':
+        return <ScheduleView initialSubTab="employee" />;
       case 'schedule-patient':
+        return <ScheduleView initialSubTab="patient" />;
       case 'schedule-unassigned':
-        return <ScheduleView />;
+        return <ScheduleView initialSubTab="unassigned" />;
       case 'intake':
+        return <IntakeView initialSubTab="inquiries" />;
       case 'intake-referrals':
-        return <IntakeView />;
+        return <IntakeView initialSubTab="referrals" />;
       case 'messages':
       case 'connect':
       case 'planner':
