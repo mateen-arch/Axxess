@@ -44,7 +44,7 @@ export const MyScheduleTasksView: React.FC<MyScheduleTasksViewProps> = ({
   onBack,
   onOpenPlanner,
 }) => {
-  const { organization } = useHealthcare();
+  const { organization, setCurrentWebsite, setConnectModule } = useHealthcare();
   const [groupBy, setGroupBy] = useState<'patient' | 'date' | 'task' | 'tag'>('patient');
   const [tasks, setTasks] = useState<ScheduleTaskRow[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -88,10 +88,10 @@ export const MyScheduleTasksView: React.FC<MyScheduleTasksViewProps> = ({
   };
 
   const handleOpenPlanner = () => {
+    setConnectModule('planner');
+    setCurrentWebsite('connect');
     if (onOpenPlanner) {
       onOpenPlanner();
-    } else {
-      showToast('Opening CareOrbit Planner...');
     }
   };
 
