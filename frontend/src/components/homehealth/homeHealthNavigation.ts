@@ -51,41 +51,6 @@ export const HOME_HEALTH_NAV_SECTIONS: HomeHealthNavNode[] = [
     ],
   },
   {
-    id: 'patients',
-    label: 'Patients',
-    children: [
-      { id: 'patient-charts', label: 'Patient Charts' },
-      { id: 'pending-admissions', label: 'Pending Admissions' },
-      { id: 'non-admissions', label: 'Non-Admissions' },
-      { id: 'deleted-patients', label: 'Deleted Patients' },
-      { id: 'hospitalization-history', label: 'Hospitalization History' },
-      { id: 'inpatient-facility-hold-list', label: 'Inpatient Facility and Hold List' },
-    ],
-  },
-  {
-    id: 'schedule',
-    label: 'Schedule',
-    children: [
-      { id: 'my-schedule-tasks', label: 'My Schedule / Tasks' },
-      { id: 'schedule-unassigned-visits', label: 'Schedule Unassigned Visits' },
-      {
-        id: 'schedule-center-group',
-        label: 'Schedule Center',
-        children: [
-          { id: 'schedule-center', label: 'Schedule Center' },
-          { id: 'episode-manager', label: 'Episode Manager' },
-          { id: 'schedule-manager', label: 'Schedule Manager' },
-          { id: 'authorizations', label: 'Authorizations' },
-          { id: 'thirty-day-calendar', label: '30-Day Calendar' },
-        ],
-      },
-      { id: 'reassign-schedule', label: 'Reassign Schedule' },
-      { id: 'unscheduled-visits-report', label: 'Unscheduled Visits Report' },
-      { id: 'schedule-report', label: 'Schedule Report' },
-      { id: 'schedule-deviation-report', label: 'Schedule Deviation Report' },
-    ],
-  },
-  {
     id: 'view',
     label: 'View',
     children: [
@@ -130,6 +95,41 @@ export const HOME_HEALTH_NAV_SECTIONS: HomeHealthNavNode[] = [
         ],
       },
       { id: 'print-queue', label: 'Print Queue' },
+    ],
+  },
+  {
+    id: 'patients',
+    label: 'Patients',
+    children: [
+      { id: 'patient-charts', label: 'Patient Charts' },
+      { id: 'pending-admissions', label: 'Pending Admissions' },
+      { id: 'non-admissions', label: 'Non-Admissions' },
+      { id: 'deleted-patients', label: 'Deleted Patients' },
+      { id: 'hospitalization-history', label: 'Hospitalization History' },
+      { id: 'inpatient-facility-hold-list', label: 'Inpatient Facility and Hold List' },
+    ],
+  },
+  {
+    id: 'schedule',
+    label: 'Schedule',
+    children: [
+      { id: 'my-schedule-tasks', label: 'My Schedule / Tasks' },
+      { id: 'schedule-unassigned-visits', label: 'Schedule Unassigned Visits' },
+      {
+        id: 'schedule-center-group',
+        label: 'Schedule Center',
+        children: [
+          { id: 'schedule-center', label: 'Schedule Center' },
+          { id: 'episode-manager', label: 'Episode Manager' },
+          { id: 'schedule-manager', label: 'Schedule Manager' },
+          { id: 'authorizations', label: 'Authorizations' },
+          { id: 'thirty-day-calendar', label: '30-Day Calendar' },
+        ],
+      },
+      { id: 'reassign-schedule', label: 'Reassign Schedule' },
+      { id: 'unscheduled-visits-report', label: 'Unscheduled Visits Report' },
+      { id: 'schedule-report', label: 'Schedule Report' },
+      { id: 'schedule-deviation-report', label: 'Schedule Deviation Report' },
     ],
   },
   {

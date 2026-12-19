@@ -30,7 +30,15 @@ export const ScheduleNewVisitModal: React.FC<ScheduleNewVisitModalProps> = ({
 }) => {
   const { clinicians, patients, addEmployeeVisit, employeeVisits, refreshDashboardData } = useHealthcare();
   const [fetchedPatients, setFetchedPatients] = useState<any[]>([]);
-  const availablePatients = patients.length > 0 ? patients : fetchedPatients;
+  const rawPatients = patients.length > 0 ? patients : fetchedPatients;
+  const isHomeCarePath = typeof window !== 'undefined' && window.location.pathname.includes('/home-care');
+  const isHomeHealthPath = typeof window !== 'undefined' && window.location.pathname.includes('/home-health');
+  const availablePatients = rawPatients.filter((p) => {
+    const sl = String(p.serviceLine || 'home_health').toLowerCase();
+    if (isHomeCarePath) return sl === 'home_care';
+    if (isHomeHealthPath) return sl === 'home_health';
+    return true;
+  });
 
   useEffect(() => {
     if (!isOpen || patients.length > 0) return;
