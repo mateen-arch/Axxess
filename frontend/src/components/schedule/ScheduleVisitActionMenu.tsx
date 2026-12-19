@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { MoreHorizontal, X, Trash2, UserCheck, FileText, User, ClipboardList } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
 import { api } from '../../services/api';
@@ -178,7 +179,7 @@ export const ScheduleVisitActionMenu: React.FC<ScheduleVisitActionMenuProps> = (
         </div>
       )}
 
-      {modal === 'reassign' && (
+      {modal === 'reassign' && createPortal(
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <div className="bg-white dark:bg-charcoal-900 rounded-xl shadow-xl border border-slate-200 dark:border-charcoal-700 w-full max-w-md p-5 space-y-4">
             <div className="flex items-center justify-between">
@@ -228,10 +229,11 @@ export const ScheduleVisitActionMenu: React.FC<ScheduleVisitActionMenuProps> = (
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
-      {modal === 'details' && (
+      {modal === 'details' && createPortal(
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <div className="bg-white dark:bg-charcoal-900 rounded-xl shadow-xl border border-slate-200 dark:border-charcoal-700 w-full max-w-md p-5 space-y-4">
             <div className="flex items-center justify-between">
@@ -288,10 +290,11 @@ export const ScheduleVisitActionMenu: React.FC<ScheduleVisitActionMenuProps> = (
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
-      {modal === 'delete' && (
+      {modal === 'delete' && createPortal(
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <div className="bg-white dark:bg-charcoal-900 rounded-xl shadow-xl border border-slate-200 dark:border-charcoal-700 w-full max-w-sm p-5 space-y-4">
             <h3 className="text-base font-bold text-slate-900 dark:text-white">Delete Visit</h3>
@@ -317,7 +320,8 @@ export const ScheduleVisitActionMenu: React.FC<ScheduleVisitActionMenuProps> = (
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
