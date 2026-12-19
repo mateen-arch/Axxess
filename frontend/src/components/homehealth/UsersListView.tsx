@@ -33,7 +33,7 @@ export interface UserListItem {
 }
 
 export const UsersListView: React.FC<UsersListViewProps> = ({ onBack }) => {
-  const { organization, authUser, refreshDashboardData } = useHealthcare();
+  const { organization, authUser, refreshDashboardData, clinicians } = useHealthcare();
   const isAgencyAdmin = ['admin', 'agency_admin', 'administrator'].includes((authUser?.role || '').toLowerCase());
 
   const [users, setUsers] = useState<UserListItem[]>([]);
