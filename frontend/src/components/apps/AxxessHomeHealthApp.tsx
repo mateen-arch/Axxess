@@ -56,7 +56,7 @@ import { ReassignScheduleView } from '../homehealth/ReassignScheduleView';
 import { UnscheduledVisitsReportView } from '../homehealth/UnscheduledVisitsReportView';
 import { ScheduleReportView } from '../homehealth/ScheduleReportView';
 import { ScheduleDeviationReportView } from '../homehealth/ScheduleDeviationReportView';
-import { ReportCenterView } from '../reports/ReportCenterView';
+import { HomeHealthReportCenterView as ReportCenterView } from '../homehealth/HomeHealthReportCenterView';
 import { CompletedReportsView } from '../reports/CompletedReportsView';
 import { MyMonthlyCalendarView } from '../homehealth/MyMonthlyCalendarView';
 import { QualityAssuranceCenterView } from '../homehealth/QualityAssuranceCenterView';
