@@ -757,6 +757,7 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   }, []);
 
   const refreshConnectConversations = useCallback(async () => {
+    if (authUser?.moduleAccess && !authUser.moduleAccess.includes('connect')) return;
     const requestedAccountId = authUserIdRef.current;
     try {
       const convs = await api.getConnectConversations();
@@ -777,11 +778,14 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       setActiveConversationId(null);
       setMessagesMap({});
       setCallLogs([]);
-      void Promise.allSettled([api.getConnectConversations(), api.getConnectCallLogs()]).then(([convs, calls]) => {
-        if (!isCurrentAccount) return;
-        if (convs.status === 'fulfilled' && Array.isArray(convs.value)) setConversations(convs.value);
-        if (calls.status === 'fulfilled' && Array.isArray(calls.value)) setCallLogs(calls.value);
-      });
+      const hasConnectAccess = !authUser.moduleAccess || authUser.moduleAccess.includes('connect');
+      if (hasConnectAccess) {
+        void Promise.allSettled([api.getConnectConversations(), api.getConnectCallLogs()]).then(([convs, calls]) => {
+          if (!isCurrentAccount) return;
+          if (convs.status === 'fulfilled' && Array.isArray(convs.value)) setConversations(convs.value);
+          if (calls.status === 'fulfilled' && Array.isArray(calls.value)) setCallLogs(calls.value);
+        });
+      }
     } else {
       setConversations([]);
       setActiveConversationId(null);
