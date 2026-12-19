@@ -152,13 +152,20 @@ export const CreateEpisodePage: React.FC<CreateEpisodePageProps> = ({ onBack, on
 
   // Dynamic Physician options from agency physicians directory and patient charts
   const physicianList = useMemo(() => {
-    const list: string[] = [...agencyPhysicianNames];
-    patients.forEach((p) => {
-      if (p.attendingPhysician && !list.includes(p.attendingPhysician)) {
-        list.push(p.attendingPhysician);
+    const map = new Map<string, string>();
+    const addName = (raw: string) => {
+      const trimmed = raw.trim();
+      if (!trimmed) return;
+      const key = trimmed.replace(/^dr\.?\s+/i, '').toLowerCase();
+      if (!map.has(key)) {
+        map.set(key, trimmed);
       }
+    };
+    agencyPhysicianNames.forEach(addName);
+    patients.forEach((p) => {
+      if (p.attendingPhysician) addName(p.attendingPhysician);
     });
-    return list;
+    return Array.from(map.values());
   }, [agencyPhysicianNames, patients]);
 
   const filteredPhysicians = useMemo(() => {
