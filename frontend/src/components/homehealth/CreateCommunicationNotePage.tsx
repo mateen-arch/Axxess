@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { useAgencyPhysicians } from '../../hooks/useAgencyPhysicians';
 import { AgencyTemplateSelector } from './AgencyTemplateSelector';
 import type { Patient } from '../../types';
 
@@ -201,22 +202,18 @@ export const CreateCommunicationNotePage: React.FC<CreateCommunicationNotePagePr
     }
   };
 
+  const agencyPhysicianNames = useAgencyPhysicians();
+
   // Physician directory list
   const physicianList = useMemo(() => {
-    const set = new Set<string>();
+    const set = new Set<string>(agencyPhysicianNames);
     patients.forEach((p) => {
       if (p.attendingPhysician && p.attendingPhysician.trim()) {
         set.add(p.attendingPhysician.trim());
       }
     });
-    clinicians.forEach((c) => {
-      const cred = (c.credentials || c.title || '').toUpperCase();
-      if (cred.includes('MD') || cred.includes('DO') || cred.includes('PHYSICIAN')) {
-        set.add(`${c.name}, ${c.credentials || 'MD'}`.trim());
-      }
-    });
     return Array.from(set);
-  }, [patients, clinicians]);
+  }, [agencyPhysicianNames, patients]);
 
   const filteredPhysicians = useMemo(() => {
     const query = (physicianSearchQuery || physician).trim().toLowerCase();

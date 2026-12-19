@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
 import { api } from '../../services/api';
+import { useAgencyPhysicians } from '../../hooks/useAgencyPhysicians';
 
 export type AdmissionValue = string | boolean | string[];
 export type PatientAdmissionFormData = Record<string, AdmissionValue>;
@@ -332,6 +333,7 @@ export const AdmitPatientPage: React.FC<{
 }> = ({ values, existingMrns, onChange, onCancel, onSaveAndExit, onSaveDraft, onAdmit, draftSaved, lastMrnUsed }) => {
   const { organization, clinicians } = useHealthcare();
   const [agencyBranchNames, setAgencyBranchNames] = useState<string[]>([]);
+  const agencyPhysicianNames = useAgencyPhysicians();
   const [agencyFieldConfig, setAgencyFieldConfig] = useState<{ hiddenFields: string[]; requiredFields: string[]; configured: boolean }>({ hiddenFields: [], requiredFields: [], configured: false });
   useEffect(() => { api.getAgencyBranches().then(result => setAgencyBranchNames(result.branches.filter(branch => branch.isActive).map(branch => branch.name))).catch(() => setAgencyBranchNames([])); }, []);
   useEffect(() => { api.getAgencyFormConfig('patient').then(result => setAgencyFieldConfig({ ...result.configuration, configured: result.configured })).catch(() => setAgencyFieldConfig({ hiddenFields: [], requiredFields: [], configured: false })); }, []);
@@ -758,7 +760,7 @@ export const AdmitPatientPage: React.FC<{
         </SectionGrid>
       </div>
       <SectionGrid>
-        {field('attendingPhysician', 'Attending Physician', { required: true, invalid: isInvalid('attendingPhysician'), options: ['Select Physician', ...clinicanOptions, 'New Physician'] })}
+        {field('attendingPhysician', 'Attending Physician', { required: true, invalid: isInvalid('attendingPhysician'), options: [...agencyPhysicianNames, 'New Physician'] })}
         {field('certifyingPhysician', 'Certifying Physician', { options: ['Same as Attending Physician', ...clinicanOptions] })}
       </SectionGrid>
       {stringValue('attendingPhysician') === 'New Physician' && (

@@ -17,6 +17,7 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { useAgencyPhysicians } from '../../hooks/useAgencyPhysicians';
 import type { Patient } from '../../types';
 
 interface CreateEpisodePageProps {
@@ -147,20 +148,18 @@ export const CreateEpisodePage: React.FC<CreateEpisodePageProps> = ({ onBack, on
     setEpisodeEndDate(computeStandardEpisodeEndDate(newStart));
   };
 
-  // Dynamic Physician options from actual clinicians and patient charts (no hardcoded dummy doctors)
+  const agencyPhysicianNames = useAgencyPhysicians();
+
+  // Dynamic Physician options from agency physicians directory and patient charts
   const physicianList = useMemo(() => {
-    const list: string[] = [];
-    clinicians.forEach((c) => {
-      const entry = `${c.name} · ${c.credentials}`;
-      if (!list.includes(entry)) list.push(entry);
-    });
+    const list: string[] = [...agencyPhysicianNames];
     patients.forEach((p) => {
       if (p.attendingPhysician && !list.includes(p.attendingPhysician)) {
         list.push(p.attendingPhysician);
       }
     });
     return list;
-  }, [clinicians, patients]);
+  }, [agencyPhysicianNames, patients]);
 
   const filteredPhysicians = useMemo(() => {
     if (!physicianSearchQuery.trim()) return physicianList;
