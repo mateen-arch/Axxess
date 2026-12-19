@@ -295,7 +295,7 @@ function downloadCsvReport(filename: string, headers: string[], rows: string[][]
 }
 
 export const ReportCenterView: React.FC<ReportCenterViewProps> = () => {
-  const { organization, patients, clinicians, visits } = useHealthcare();
+  const { organization, patients, clinicians, visits, employeeVisits } = useHealthcare();
   const branches = useAgencyBranches();
 
   const [activeRoute, setActiveRoute] = useState<ReportRoute>('center');
@@ -402,7 +402,20 @@ export const ReportCenterView: React.FC<ReportCenterViewProps> = () => {
     };
     const reportTitle = titleMap[activeRoute as Exclude<ReportRoute, 'center'>];
 
-    const rows = visits.slice(0, 50).map((v) => [
+    const allVisits = (employeeVisits && employeeVisits.length > 0) ? employeeVisits : (visits || []);
+    const filtered = allVisits.filter((v) => {
+      if (selectedPeople.length > 0) {
+        const matchId = activeRoute === 'employee-schedule' ? v.clinicianId : v.patientId;
+        if (!matchId || !selectedPeople.includes(matchId)) return false;
+      }
+      if (selectedStatuses.length > 0) {
+        const st = String(v.status || 'scheduled').toLowerCase();
+        if (!selectedStatuses.some((s) => s.toLowerCase() === st)) return false;
+      }
+      return true;
+    });
+
+    const rows = filtered.map((v) => [
       v.patientName || '',
       v.clinicianName || '',
       v.visitType || '',
