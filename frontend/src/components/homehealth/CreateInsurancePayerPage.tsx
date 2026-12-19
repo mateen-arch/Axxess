@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import {
   ArrowLeft,
   Shield,
@@ -228,8 +228,37 @@ export const CreateInsurancePayerPage: React.FC<CreateInsurancePayerPageProps> =
   const [hasContract, setHasContract] = useState<'Yes' | 'No'>('No');
   const [contractEffectiveDate, setContractEffectiveDate] = useState<string>('');
   const [contractExpirationDate, setContractExpirationDate] = useState<string>('');
-  const [contractDocsCount, setContractDocsCount] = useState<number>(0);
-  const [additionalDocsCount, setAdditionalDocsCount] = useState<number>(0);
+  const [contractDocuments, setContractDocuments] = useState<Array<{ name: string; size: number; type: string; dataUrl: string }>>([]);
+  const [additionalDocuments, setAdditionalDocuments] = useState<Array<{ name: string; size: number; type: string; dataUrl: string }>>([]);
+  const contractFileInputRef = useRef<HTMLInputElement>(null);
+  const additionalFileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleDocumentFilesSelected = (
+    e: React.ChangeEvent<HTMLInputElement>,
+    target: 'contract' | 'additional'
+  ) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (!files.length) return;
+    const maxBytes = 10 * 1024 * 1024;
+    files.forEach((file) => {
+      if (file.size > maxBytes) {
+        alert(`"${file.name}" exceeds the 10MB file size limit.`);
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result !== 'string') return;
+        const entry = { name: file.name, size: file.size, type: file.type, dataUrl: reader.result };
+        if (target === 'contract') {
+          setContractDocuments((prev) => [...prev, entry]);
+        } else {
+          setAdditionalDocuments((prev) => [...prev, entry]);
+        }
+      };
+      reader.readAsDataURL(file);
+    });
+  };
 
   // Account Manager
   const [accountManagerFirstName, setAccountManagerFirstName] = useState<string>('');
@@ -775,29 +804,78 @@ export const CreateInsurancePayerPage: React.FC<CreateInsurancePayerPageProps> =
 
                       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 pt-2">
                         <div className="rounded-xl border border-dashed border-pearl-300 dark:border-charcoal-700 p-4 text-center bg-pearl-50/50 dark:bg-charcoal-900/40">
+                          <input
+                            ref={contractFileInputRef}
+                            type="file"
+                            multiple
+                            accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                            onChange={(e) => handleDocumentFilesSelected(e, 'contract')}
+                            className="hidden"
+                          />
                           <Upload size={20} className="mx-auto mb-1 text-slate-400" />
                           <div className="text-xs font-bold text-slate-700 dark:text-slate-200">Contract Documents</div>
                           <div className="text-[11px] text-slate-400">10MB file size limit (PDF, DOCX)</div>
                           <button
                             type="button"
-                            onClick={() => setContractDocsCount((c) => c + 1)}
-                            className="mt-2 rounded-lg border border-pearl-200 bg-white px-3 py-1 text-xs font-bold text-rose-600 hover:bg-rose-50 dark:border-charcoal-700 dark:bg-charcoal-800"
+                            onClick={() => contractFileInputRef.current?.click()}
+                            className="mt-2 rounded-lg border border-pearl-200 bg-white px-3 py-1 text-xs font-bold text-rose-600 hover:bg-rose-50 dark:border-charcoal-700 dark:bg-charcoal-800 cursor-pointer"
                           >
-                            {contractDocsCount > 0 ? `${contractDocsCount} File Attached` : 'Choose File'}
+                            {contractDocuments.length > 0 ? `Choose File (${contractDocuments.length} attached)` : 'Choose File'}
                           </button>
+                          {contractDocuments.length > 0 && (
+                            <div className="mt-2.5 space-y-1 text-left">
+                              {contractDocuments.map((doc, idx) => (
+                                <div key={`${doc.name}-${idx}`} className="flex items-center justify-between gap-2 rounded-lg bg-white dark:bg-charcoal-800 border border-pearl-200 dark:border-charcoal-700 px-2.5 py-1 text-[11px]">
+                                  <span className="truncate font-medium text-slate-700 dark:text-slate-200">{doc.name}</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => setContractDocuments((prev) => prev.filter((_, i) => i !== idx))}
+                                    className="text-slate-400 hover:text-rose-600 shrink-0 cursor-pointer"
+                                    aria-label={`Remove ${doc.name}`}
+                                  >
+                                    <X size={12} />
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          )}
                         </div>
 
                         <div className="rounded-xl border border-dashed border-pearl-300 dark:border-charcoal-700 p-4 text-center bg-pearl-50/50 dark:bg-charcoal-900/40">
+                          <input
+                            ref={additionalFileInputRef}
+                            type="file"
+                            multiple
+                            onChange={(e) => handleDocumentFilesSelected(e, 'additional')}
+                            className="hidden"
+                          />
                           <Upload size={20} className="mx-auto mb-1 text-slate-400" />
                           <div className="text-xs font-bold text-slate-700 dark:text-slate-200">Additional Documents</div>
                           <div className="text-[11px] text-slate-400">10MB file size limit</div>
                           <button
                             type="button"
-                            onClick={() => setAdditionalDocsCount((c) => c + 1)}
-                            className="mt-2 rounded-lg border border-pearl-200 bg-white px-3 py-1 text-xs font-bold text-slate-700 hover:bg-pearl-50 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-200"
+                            onClick={() => additionalFileInputRef.current?.click()}
+                            className="mt-2 rounded-lg border border-pearl-200 bg-white px-3 py-1 text-xs font-bold text-slate-700 hover:bg-pearl-50 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-200 cursor-pointer"
                           >
-                            {additionalDocsCount > 0 ? `${additionalDocsCount} File Attached` : 'Choose File'}
+                            {additionalDocuments.length > 0 ? `Choose File (${additionalDocuments.length} attached)` : 'Choose File'}
                           </button>
+                          {additionalDocuments.length > 0 && (
+                            <div className="mt-2.5 space-y-1 text-left">
+                              {additionalDocuments.map((doc, idx) => (
+                                <div key={`${doc.name}-${idx}`} className="flex items-center justify-between gap-2 rounded-lg bg-white dark:bg-charcoal-800 border border-pearl-200 dark:border-charcoal-700 px-2.5 py-1 text-[11px]">
+                                  <span className="truncate font-medium text-slate-700 dark:text-slate-200">{doc.name}</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => setAdditionalDocuments((prev) => prev.filter((_, i) => i !== idx))}
+                                    className="text-slate-400 hover:text-rose-600 shrink-0 cursor-pointer"
+                                    aria-label={`Remove ${doc.name}`}
+                                  >
+                                    <X size={12} />
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          )}
                         </div>
                       </div>
                     </>
