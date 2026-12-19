@@ -826,5 +826,6 @@ textarea:focus-visible {
   right: 0 !important;
   bottom: 0 !important;
   left: 0 !important;
+  margin: 0 !important;
   z-index: 90;
 }
