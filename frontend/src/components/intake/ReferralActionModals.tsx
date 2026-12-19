@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Share2,
   Paperclip,
@@ -33,6 +34,15 @@ export const ReferralActionControls: React.FC<ReferralActionControlsProps> = ({
   const [nonAdmitReason, setNonAdmitReason] = useState('');
   const [nonAdmitComments, setNonAdmitComments] = useState('');
   const [nearbyModalOpen, setNearbyModalOpen] = useState(false);
+  const [docsModalOpen, setDocsModalOpen] = useState(false);
+  const [attachedDocs, setAttachedDocs] = useState<Array<{ id: string; name: string; size: string; addedAt: string }>>(() => {
+    try {
+      const raw = localStorage.getItem(`careorbit_ref_docs_${item.id}`);
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
   const [empSearch, setEmpSearch] = useState('');
   const [empDistance, setEmpDistance] = useState('15');
   const [empCredential, setEmpCredential] = useState('All');
@@ -72,6 +82,19 @@ export const ReferralActionControls: React.FC<ReferralActionControlsProps> = ({
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    const next = [
+      ...attachedDocs,
+      {
+        id: `${Date.now()}`,
+        name: file.name,
+        size: `${Math.max(1, Math.round(file.size / 1024))} KB`,
+        addedAt: new Date().toLocaleDateString(),
+      },
+    ];
+    setAttachedDocs(next);
+    try {
+      localStorage.setItem(`careorbit_ref_docs_${item.id}`, JSON.stringify(next));
+    } catch {}
     onToast(`Attached "${file.name}" to ${item.patientName}`);
     e.target.value = '';
   };
@@ -98,7 +121,7 @@ export const ReferralActionControls: React.FC<ReferralActionControlsProps> = ({
         type="button"
         onClick={(e) => {
           e.stopPropagation();
-          fileInputRef.current?.click();
+          setDocsModalOpen(true);
         }}
         className="p-1.5 rounded-xl text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition-colors"
         title="Attach document"
@@ -169,9 +192,9 @@ export const ReferralActionControls: React.FC<ReferralActionControlsProps> = ({
         )}
       </div>
 
-      {referModalOpen && (
+      {referModalOpen && createPortal(
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-4"
           onClick={(e) => e.stopPropagation()}
         >
           <div className="bg-white dark:bg-charcoal-900 rounded-xl shadow-xl border border-slate-200 dark:border-charcoal-700 w-full max-w-2xl p-6 space-y-5 text-left">
@@ -275,9 +298,9 @@ export const ReferralActionControls: React.FC<ReferralActionControlsProps> = ({
         </div>
       )}
 
-      {nonAdmitModalOpen && (
+      {nonAdmitModalOpen && createPortal(
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-4"
           onClick={(e) => e.stopPropagation()}
         >
           <div className="bg-white dark:bg-charcoal-900 rounded-xl shadow-xl border border-slate-200 dark:border-charcoal-700 w-full max-w-2xl p-6 space-y-5 text-left">
@@ -366,9 +389,9 @@ export const ReferralActionControls: React.FC<ReferralActionControlsProps> = ({
         </div>
       )}
 
-      {nearbyModalOpen && (
+      {nearbyModalOpen && createPortal(
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-4"
           onClick={(e) => e.stopPropagation()}
         >
           <div className="bg-white dark:bg-charcoal-900 rounded-xl shadow-2xl border border-slate-200 dark:border-charcoal-700 w-full max-w-5xl h-[540px] flex overflow-hidden text-left">
@@ -494,7 +517,63 @@ export const ReferralActionControls: React.FC<ReferralActionControlsProps> = ({
               />
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
+      )}
+
+      {docsModalOpen && createPortal(
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-4"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="bg-white dark:bg-charcoal-900 rounded-xl shadow-xl border border-slate-200 dark:border-charcoal-700 w-full max-w-lg p-5 space-y-4 text-left">
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-charcoal-700 pb-3">
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                Referral Documents — {item.patientName}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setDocsModalOpen(false)}
+                className="text-slate-400 hover:text-slate-600"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <div className="max-h-60 overflow-y-auto divide-y divide-slate-100 dark:divide-charcoal-800">
+              {attachedDocs.length === 0 ? (
+                <p className="text-xs text-slate-500 py-6 text-center">
+                  No documents attached to this referral yet.
+                </p>
+              ) : (
+                attachedDocs.map((doc) => (
+                  <div key={doc.id} className="py-2.5 flex items-center justify-between text-xs">
+                    <div>
+                      <p className="font-semibold text-slate-800 dark:text-slate-200">{doc.name}</p>
+                      <p className="text-slate-500">{doc.size} • Added {doc.addedAt}</p>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+            <div className="flex justify-between items-center pt-2 border-t border-slate-200 dark:border-charcoal-700">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="px-4 py-2 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-lg"
+              >
+                Add Document
+              </button>
+              <button
+                type="button"
+                onClick={() => setDocsModalOpen(false)}
+                className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
       )}
     </>
   );
