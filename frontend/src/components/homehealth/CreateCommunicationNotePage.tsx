@@ -204,15 +204,22 @@ export const CreateCommunicationNotePage: React.FC<CreateCommunicationNotePagePr
 
   const agencyPhysicianNames = useAgencyPhysicians();
 
-  // Physician directory list
+  // Physician directory list (deduplicated ignoring optional "Dr." prefix)
   const physicianList = useMemo(() => {
-    const set = new Set<string>(agencyPhysicianNames);
-    patients.forEach((p) => {
-      if (p.attendingPhysician && p.attendingPhysician.trim()) {
-        set.add(p.attendingPhysician.trim());
+    const map = new Map<string, string>();
+    const addName = (raw: string) => {
+      const trimmed = raw.trim();
+      if (!trimmed) return;
+      const key = trimmed.replace(/^dr\.?\s+/i, '').toLowerCase();
+      if (!map.has(key)) {
+        map.set(key, trimmed);
       }
+    };
+    agencyPhysicianNames.forEach(addName);
+    patients.forEach((p) => {
+      if (p.attendingPhysician) addName(p.attendingPhysician);
     });
-    return Array.from(set);
+    return Array.from(map.values());
   }, [agencyPhysicianNames, patients]);
 
   const filteredPhysicians = useMemo(() => {
