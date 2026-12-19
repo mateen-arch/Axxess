@@ -25,6 +25,7 @@ export const HomeCareInquiryListPage: React.FC<HomeCareInquiryListPageProps> = (
 }) => {
   const { inquiries: inquiryRecords, updateInquiry } = useHealthcare();
   const [editingInquiry, setEditingInquiry] = useState<any | null>(null);
+  const [convertingInquiry, setConvertingInquiry] = useState<any | null>(null);
   const [branches, setBranches] = useState<string[]>([]);
   const [selectedBranches, setSelectedBranches] = useState<string[]>([]);
   const [startDate, setStartDate] = useState('');
@@ -247,6 +248,13 @@ export const HomeCareInquiryListPage: React.FC<HomeCareInquiryListPageProps> = (
                     <td className="py-3 px-4 max-w-[200px] truncate">{inq.comments || '—'}</td>
                     <td className="py-3 px-4 text-right">
                       <div className="inline-flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setConvertingInquiry(inq)}
+                          className="px-2 py-1 text-[11px] font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded"
+                        >
+                          Convert to Referral
+                        </button>
                         <button type="button" onClick={() => setEditingInquiry(inq)} title="Edit" className="text-slate-500 hover:text-rose-600">
                           <Pencil className="w-3.5 h-3.5" />
                         </button>
@@ -263,6 +271,54 @@ export const HomeCareInquiryListPage: React.FC<HomeCareInquiryListPageProps> = (
         </div>
         <TablePagination page={page} totalPages={totalPages} totalItems={totalItems} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={setPageSize} />
       </div>
+      {convertingInquiry && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="bg-white dark:bg-charcoal-900 rounded-xl shadow-xl border border-slate-200 dark:border-charcoal-700 w-full max-w-sm p-5 space-y-4">
+            <h3 className="text-base font-bold text-slate-900 dark:text-white">Convert to Referral</h3>
+            <p className="text-xs text-slate-600 dark:text-slate-300">
+              Select the referral type for{' '}
+              <span className="font-semibold">
+                {convertingInquiry.contactName || `${convertingInquiry.firstName || ''} ${convertingInquiry.lastName || ''}`.trim()}
+              </span>:
+            </p>
+            <div className="flex flex-col sm:flex-row gap-2 justify-end pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  try {
+                    sessionStorage.setItem('careorbit_prefill_referral', JSON.stringify(convertingInquiry));
+                  } catch {}
+                  setConvertingInquiry(null);
+                  onNavigate?.('new-medical-referral');
+                }}
+                className="px-4 py-2 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-lg"
+              >
+                Medical
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  try {
+                    sessionStorage.setItem('careorbit_prefill_referral', JSON.stringify(convertingInquiry));
+                  } catch {}
+                  setConvertingInquiry(null);
+                  onNavigate?.('new-non-medical-referral');
+                }}
+                className="px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg"
+              >
+                Non-Medical
+              </button>
+              <button
+                type="button"
+                onClick={() => setConvertingInquiry(null)}
+                className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {editingInquiry && <HomeCareEditRecordModal title="Edit Inquiry" record={editingInquiry} onClose={() => setEditingInquiry(null)} fields={[
         { key: 'clientFirstName', label: 'Client first name' }, { key: 'clientLastName', label: 'Client last name' },
         { key: 'clientPhone', label: 'Client phone' }, { key: 'contactFirstName', label: 'Contact first name' },

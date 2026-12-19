@@ -18,6 +18,7 @@ import { useHealthcare } from '../../context/HealthcareContext';
 import { useAgencyBranches } from '../../hooks/useAgencyBranches';
 import { Referral } from '../../types';
 import { IntakeEntryModal } from './IntakeEntryModal';
+import { ReferralActionControls } from './ReferralActionModals';
 
 export const ReferralsView: React.FC = () => {
   const branches = useAgencyBranches();
@@ -266,11 +267,13 @@ export const ReferralsView: React.FC = () => {
             {/* Table Header with Aligned Column Layout */}
             <thead>
               <tr className="border-b border-pearl-200 dark:border-charcoal-700 bg-pearl-50/80 dark:bg-charcoal-800 text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 select-none whitespace-nowrap">
-                <th className="py-3.5 px-4 min-w-[220px]">Patient Information</th>
-                <th className="py-3.5 px-4 min-w-[120px]">DOB & Gender</th>
-                <th className="py-3.5 px-4 min-w-[160px]">Service & Source</th>
+                <th className="py-3.5 px-4 min-w-[120px]">Referral Date</th>
                 <th className="py-3.5 px-4 min-w-[130px]">Requested SOC</th>
-                <th className="py-3.5 px-4 min-w-[200px]">Status</th>
+                <th className="py-3.5 px-4 min-w-[200px]">Patient Information</th>
+                <th className="py-3.5 px-4 min-w-[170px]">Transfer From Line of Service</th>
+                <th className="py-3.5 px-4 min-w-[140px]">Line of Service</th>
+                <th className="py-3.5 px-4 min-w-[140px]">Branch</th>
+                <th className="py-3.5 px-4 min-w-[140px]">Referral Type</th>
                 <th className="py-3.5 px-4 min-w-[120px] text-right">Actions</th>
               </tr>
             </thead>
@@ -279,7 +282,7 @@ export const ReferralsView: React.FC = () => {
             <tbody className="divide-y divide-pearl-100 dark:divide-charcoal-750 text-xs">
               {filteredReferrals.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-12 text-center text-slate-400">
+                  <td colSpan={8} className="py-12 text-center text-slate-400">
                     <div className="space-y-1">
                       <div className="font-bold text-slate-700 dark:text-slate-300">No referrals found</div>
                       <div className="text-xs text-slate-400">Try adjusting your search terms or filters</div>
@@ -298,48 +301,39 @@ export const ReferralsView: React.FC = () => {
                       onClick={() => handleOpenEdit(item)}
                       className="hover:bg-pearl-50/60 dark:hover:bg-charcoal-800/40 transition-colors cursor-pointer group"
                     >
-                      {/* Column 1: Patient Information */}
+                      {/* Column 1: Referral Date */}
+                      <td className="py-3.5 px-4 whitespace-nowrap font-mono text-xs text-slate-700 dark:text-slate-300">
+                        {item.referralDate || '—'}
+                      </td>
+
+                      {/* Column 2: Requested SOC */}
+                      <td className="py-3.5 px-4 whitespace-nowrap font-mono text-xs text-slate-700 dark:text-slate-300">
+                        {item.requestedSoc || '—'}
+                      </td>
+
+                      {/* Column 3: Patient Information */}
                       <td className="py-3.5 px-4">
-                        <div className="flex items-center gap-3">
-                          <div
-                            className={`w-10 h-10 rounded-2xl flex items-center justify-center font-black text-xs shrink-0 shadow-2xs ${isHospice
-                                ? 'bg-purple-100 dark:bg-purple-950/70 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800'
-                                : isHomeHealth
-                                  ? 'bg-rose-100 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800'
-                                  : 'bg-blue-100 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800'
-                              }`}
-                          >
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-8 h-8 rounded-xl bg-rose-100 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 flex items-center justify-center font-black text-xs shrink-0">
                             {initials || 'PT'}
                           </div>
-
                           <div className="min-w-0">
                             <div className="font-extrabold text-sm text-slate-950 dark:text-white group-hover:text-rose-600 dark:group-hover:text-rose-400 transition-colors truncate">
                               {item.patientName}
                             </div>
-
-                            <div className="flex items-center gap-1.5 mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                              <span className="flex items-center gap-1 font-mono text-[11px] font-semibold text-slate-700 dark:text-slate-300">
-                                <Phone size={11} className="text-slate-400 shrink-0" />
-                                {item.patientPhone}
-                              </span>
+                            <div className="text-[11px] font-mono text-slate-500">
+                              {item.patientPhone || '—'}
                             </div>
                           </div>
                         </div>
                       </td>
 
-                      {/* Column 2: DOB & Gender */}
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        <div className="text-xs font-mono font-bold text-slate-800 dark:text-slate-200">
-                          {item.dob || '—'}
-                        </div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 flex items-center gap-1">
-                          <span className="px-1.5 py-0.2 rounded-md bg-pearl-200/70 dark:bg-charcoal-700 text-[10px] font-bold">
-                            {item.sex || 'Female'}
-                          </span>
-                        </div>
+                      {/* Column 4: Transfer From Line of Service */}
+                      <td className="py-3.5 px-4 text-xs text-slate-700 dark:text-slate-300">
+                        {(item as any).transferFrom || '—'}
                       </td>
 
-                      {/* Column 3: Service & Source */}
+                      {/* Column 5: Line of Service */}
                       <td className="py-3.5 px-4">
                         <span
                           className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-black ${isHospice
@@ -404,20 +398,11 @@ export const ReferralsView: React.FC = () => {
                             <Edit2 size={14} />
                           </button>
 
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              if (window.confirm(`Delete referral for ${item.patientName}?`)) {
-                                deleteReferral(item.id);
-                                showToast('Referral removed');
-                              }
-                            }}
-                            className="p-1.5 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
-                            title="Delete referral"
-                          >
-                            <Trash2 size={14} />
-                          </button>
+                          <ReferralActionControls
+                            item={item}
+                            onDelete={deleteReferral}
+                            onToast={showToast}
+                          />
 
                           <div className="p-1 text-slate-300 dark:text-slate-600 group-hover:text-slate-600 dark:group-hover:text-slate-300 transition-colors">
                             <ChevronRight size={15} />

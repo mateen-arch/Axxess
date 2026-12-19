@@ -1,0 +1,8 @@
+node_modules/
+postgres-data/
+postgres.log
+playwright-report/
+test-results/
+coverage/
+../coverage/
+*.local.log

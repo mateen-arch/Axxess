@@ -1,0 +1,58 @@
+{
+  "totalChecks": 51,
+  "exposedCount": 7,
+  "properlyDeniedCount": 42,
+  "missingRoutesCount": 2,
+  "unauthorizedWritePersisted": true,
+  "exposed": [
+    {
+      "module": "home_health",
+      "method": "GET",
+      "path": "/api/patients",
+      "userKey": "hcOnly",
+      "status": 200
+    },
+    {
+      "module": "home_health",
+      "method": "PATCH",
+      "path": "/api/patients/c693f3ca-ef47-4e71-b7a7-50d0d3c23f93/status",
+      "userKey": "hcOnly",
+      "status": 200
+    },
+    {
+      "module": "home_health",
+      "method": "GET",
+      "path": "/api/episodes",
+      "userKey": "hcOnly",
+      "status": 200
+    },
+    {
+      "module": "home_health",
+      "method": "GET",
+      "path": "/api/orders",
+      "userKey": "hcOnly",
+      "status": 200
+    },
+    {
+      "module": "home_health",
+      "method": "GET",
+      "path": "/api/communication-notes",
+      "userKey": "hcOnly",
+      "status": 200
+    },
+    {
+      "module": "central",
+      "method": "GET",
+      "path": "/api/physicians",
+      "userKey": "hhOnly",
+      "status": 200
+    },
+    {
+      "module": "central",
+      "method": "GET",
+      "path": "/api/physicians",
+      "userKey": "hcOnly",
+      "status": 200
+    }
+  ]
+}

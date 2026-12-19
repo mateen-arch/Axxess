@@ -4955,7 +4955,7 @@ app.post('/api/intake/inquiries/:id/convert', async (req: Request, res: Response
         received_at, tags, details
       ) VALUES (
         $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
-        $17, 'referral', 'pending', $18, COALESCE($19::date, CURRENT_DATE + INTERVAL '2 days'),
+        $17, COALESCE($26, ''), 'referral', 'pending', $18, COALESCE($19::date, CURRENT_DATE + INTERVAL '2 days'),
         COALESCE($20::date, '1952-04-15'::date), COALESCE($21, 'Female'),
         'MRN-' || FLOOR(RANDOM() * 90000 + 10000)::text, 'Central Intake Transition',
         'Converted from Inquiry (' || $22 || '). ' || COALESCE($23, 'Ready for Start of Care intake review.'),
@@ -4987,7 +4987,8 @@ app.post('/api/intake/inquiries/:id/convert', async (req: Request, res: Response
       inq.id,
       inq.clinical_summary || '',
       inq.tags || inq.service_requested || 'Skilled Nursing',
-      JSON.stringify(inq.details || {})
+      JSON.stringify(inq.details || {}),
+      inq.clinical_summary || ''
     ]);
 
     await client.query("UPDATE intake_referrals SET status = 'converted' WHERE id = $1 AND organization_id = $2", [id, req.auth!.organizationId]);

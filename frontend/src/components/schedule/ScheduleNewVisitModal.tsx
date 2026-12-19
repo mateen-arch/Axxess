@@ -29,6 +29,17 @@ export const ScheduleNewVisitModal: React.FC<ScheduleNewVisitModalProps> = ({
   onSuccess
 }) => {
   const { clinicians, patients, addEmployeeVisit, employeeVisits, refreshDashboardData } = useHealthcare();
+  const [fetchedPatients, setFetchedPatients] = useState<any[]>([]);
+  const availablePatients = patients.length > 0 ? patients : fetchedPatients;
+
+  useEffect(() => {
+    if (!isOpen || patients.length > 0) return;
+    import('../../services/api').then(({ api }) => {
+      api.getPatients().then((list) => {
+        if (Array.isArray(list)) setFetchedPatients(list);
+      }).catch(() => {});
+    });
+  }, [isOpen, patients.length]);
 
   // All fields start without pre-filled default values per user instruction
   const [selectedClinicianId, setSelectedClinicianId] = useState<string>('');
@@ -274,7 +285,7 @@ export const ScheduleNewVisitModal: React.FC<ScheduleNewVisitModalProps> = ({
                 <span>Patient *</span>
               </span>
               <span className="text-[10px] text-slate-400 font-normal">
-                {patients.length} active patients
+                {availablePatients.length} active patients
               </span>
             </label>
             <select
@@ -283,7 +294,7 @@ export const ScheduleNewVisitModal: React.FC<ScheduleNewVisitModalProps> = ({
               className="w-full h-10 px-3 rounded-xl bg-pearl-50 dark:bg-charcoal-800 border border-pearl-200 dark:border-charcoal-700 text-xs text-slate-900 dark:text-white font-medium focus:outline-none focus:ring-2 focus:ring-rose-500/20 cursor-pointer"
             >
               <option value="">-- Select Patient --</option>
-              {patients.map(p => (
+              {availablePatients.map(p => (
                 <option key={p.id} value={p.id}>
                   {p.lastName}, {p.firstName} (MRN: {p.mrn}) — {p.primaryDiagnosis || 'Clinical Care'}
                 </option>

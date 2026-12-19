@@ -56,6 +56,21 @@ export const IntakeEntryModal: React.FC<IntakeEntryModalProps> = ({
   const [sourceOrService, setSourceOrService] = useState('Hospital Discharge');
   const [targetDate, setTargetDate] = useState('2026-11-04');
   const [assignedClinician, setAssignedClinician] = useState('Unassigned');
+  const [fallbackStaff, setFallbackStaff] = useState<Array<{ id: string; name: string; title?: string }>>([]);
+
+  useEffect(() => {
+    if (!isOpen || clinicians.length > 0) return;
+    import('../../services/api').then(({ api }) => {
+      Promise.all([api.getClinicians().catch(() => []), api.getAgencyUsers().catch(() => ({ users: [] }))]).then(([cList, uRes]) => {
+        const uList = (uRes as any)?.users || [];
+        const merged = [
+          ...(Array.isArray(cList) ? cList : []),
+          ...(Array.isArray(uList) ? uList.map((u: any) => ({ id: u.id, name: u.full_name || u.email, title: u.title || u.role })) : []),
+        ].filter((x) => x.name);
+        setFallbackStaff(merged);
+      });
+    });
+  }, [isOpen, clinicians.length]);
 
   // Tags & Notes
   const [selectedServices, setSelectedServices] = useState<string[]>(['Skilled Nursing']);
@@ -502,6 +517,14 @@ export const IntakeEntryModal: React.FC<IntakeEntryModalProps> = ({
                 className="w-full h-9 px-3 rounded-xl bg-pearl-50 dark:bg-charcoal-800 border border-pearl-200 dark:border-charcoal-700 text-xs font-medium text-slate-900 dark:text-white"
               >
                 <option value="Unassigned">Unassigned</option>
+                {(clinicians.length > 0 ? clinicians : fallbackStaff).map((person) => {
+                  const label = `${person.name}${person.title ? ` (${person.title})` : ''}`;
+                  return (
+                    <option key={person.id} value={label}>
+                      {label}
+                    </option>
+                  );
+                })}
                 {assignedClinician !== 'Unassigned' && !clinicians.some((person) => `${person.name}${person.credentials ? ` · ${person.credentials}` : ''}` === assignedClinician) && <option value={assignedClinician}>{assignedClinician} (current)</option>}
                 {clinicians.filter((person) => person.status === 'active').map((person) => {
                   const label = `${person.name}${person.credentials ? ` · ${person.credentials}` : ''}`;

@@ -20,6 +20,7 @@ import {
   X
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
+import { ScheduleVisitActionMenu } from './ScheduleVisitActionMenu';
 import { useAgencyBranches } from '../../hooks/useAgencyBranches';
 import { EmployeeClinician, EmployeeVisit, ServiceLine } from '../../types';
 import { VisitDetailModal } from './VisitDetailModal';
@@ -647,11 +648,14 @@ export const EmployeeCalendarView: React.FC = () => {
                                             : 'bg-white dark:bg-charcoal-800 border-pearl-200 dark:border-charcoal-700 hover:border-rose-300 dark:hover:border-rose-700'
                                       }`}
                                   >
-                                    {/* Top Row: Time + Status Pill */}
+                                    {/* Top Row: Time + Status Pill + Actions */}
                                     <div className="flex items-center justify-between gap-1 mb-1.5">
                                       <span className="text-[10px] font-mono font-bold text-slate-500 dark:text-slate-400">
                                         {visit.timeSlot}
                                       </span>
+                                      <ScheduleVisitActionMenu visit={visit} contextType="employee" />
+                                    </div>
+                                    <div className="mb-1">
                                       <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-extrabold ${isCompleted
                                           ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                                           : isInProgress

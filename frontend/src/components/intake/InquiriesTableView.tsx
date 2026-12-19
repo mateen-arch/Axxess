@@ -8,6 +8,7 @@ import {
   HeartPulse,
   CheckCircle2,
   Sparkles,
+  TrendingUp,
   ChevronRight,
   Trash2,
   Edit2,
@@ -202,6 +203,7 @@ export const InquiriesTableView: React.FC = () => {
             </div>
           </div>
           <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold">
+            <TrendingUp className="w-5 h-5" />
           </div>
         </div>
       </div>
@@ -276,10 +278,13 @@ export const InquiriesTableView: React.FC = () => {
             {/* Table Header with Aligned Column Layout */}
             <thead>
               <tr className="border-b border-pearl-200 dark:border-charcoal-700 bg-pearl-50/80 dark:bg-charcoal-800 text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 select-none whitespace-nowrap">
-                <th className="py-3.5 px-4 min-w-[210px]">Client / Lead</th>
-                <th className="py-3.5 px-4 min-w-[190px]">Service & Request</th>
+                <th className="py-3.5 px-4 min-w-[120px]">Inquiry Date</th>
+                <th className="py-3.5 px-4 min-w-[190px]">Patient Information</th>
+                <th className="py-3.5 px-4 min-w-[170px]">Contact Information</th>
+                <th className="py-3.5 px-4 min-w-[140px]">Branch</th>
+                <th className="py-3.5 px-4 min-w-[160px]">Service Requested</th>
+                <th className="py-3.5 px-4 min-w-[160px]">Assigned Team Member</th>
                 <th className="py-3.5 px-4 min-w-[130px]">Follow-Up Date</th>
-                <th className="py-3.5 px-4 min-w-[210px]">Status</th>
                 <th className="py-3.5 px-4 min-w-[130px] text-right">Actions</th>
               </tr>
             </thead>
@@ -288,7 +293,7 @@ export const InquiriesTableView: React.FC = () => {
             <tbody className="divide-y divide-pearl-100 dark:divide-charcoal-750 text-xs">
               {filteredInquiries.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-12 text-center text-slate-400">
+                  <td colSpan={8} className="py-12 text-center text-slate-400">
                     <div className="space-y-1">
                       <div className="font-bold text-slate-700 dark:text-slate-300">No inquiries found</div>
                       <div className="text-xs text-slate-400">Try adjusting your search terms or filters</div>
@@ -309,36 +314,40 @@ export const InquiriesTableView: React.FC = () => {
                       onClick={() => handleOpenEdit(item)}
                       className="hover:bg-pearl-50/60 dark:hover:bg-charcoal-800/40 transition-colors cursor-pointer group"
                     >
-                      {/* Column 1: Client Information */}
+                      {/* Column 1: Inquiry Date */}
+                      <td className="py-3.5 px-4 whitespace-nowrap font-mono text-xs text-slate-700 dark:text-slate-300">
+                        {item.inquiryDate || '—'}
+                      </td>
+
+                      {/* Column 2: Patient Information */}
                       <td className="py-3.5 px-4">
-                        <div className="flex items-center gap-3">
-                          <div
-                            className={`w-10 h-10 rounded-2xl flex items-center justify-center font-black text-xs shrink-0 shadow-2xs ${isHospice
-                              ? 'bg-purple-100 dark:bg-purple-950/70 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800'
-                              : isHomeHealth
-                                ? 'bg-rose-100 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800'
-                                : 'bg-blue-100 dark:bg-blue-950/70 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800'
-                              }`}
-                          >
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-8 h-8 rounded-xl bg-rose-100 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 flex items-center justify-center font-black text-xs shrink-0">
                             {initials}
                           </div>
-
-                          <div className="min-w-0">
-                            <div className="font-extrabold text-sm text-slate-950 dark:text-white group-hover:text-rose-600 dark:group-hover:text-rose-400 transition-colors truncate">
-                              {item.clientFirstName} {item.clientLastName}
-                            </div>
-
-                            <div className="flex items-center gap-1.5 mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                              <span className="flex items-center gap-1 font-mono text-[11px] font-semibold text-slate-700 dark:text-slate-300">
-                                <Phone size={11} className="text-slate-400 shrink-0" />
-                                {item.contactPhone}
-                              </span>
-                            </div>
+                          <div className="font-extrabold text-sm text-slate-950 dark:text-white group-hover:text-rose-600 dark:group-hover:text-rose-400 transition-colors truncate">
+                            {item.clientFirstName} {item.clientLastName}
                           </div>
                         </div>
                       </td>
 
-                      {/* Column 2: Service & Request (Capitalized Tags!) */}
+                      {/* Column 3: Contact Information */}
+                      <td className="py-3.5 px-4">
+                        <div className="flex items-center gap-1 font-mono text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                          <Phone size={11} className="text-slate-400 shrink-0" />
+                          {item.contactPhone || '—'}
+                        </div>
+                        {(item as any).contactEmail && (
+                          <div className="text-[11px] text-slate-500 truncate max-w-[170px]">{(item as any).contactEmail}</div>
+                        )}
+                      </td>
+
+                      {/* Column 4: Branch */}
+                      <td className="py-3.5 px-4 text-xs text-slate-700 dark:text-slate-300">
+                        {item.branch || '—'}
+                      </td>
+
+                      {/* Column 5: Service Requested */}
                       <td className="py-3.5 px-4">
                         <span
                           className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-black ${isHospice

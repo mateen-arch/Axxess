@@ -1,0 +1,303 @@
+{
+  "results": [
+    {
+      "engine": "chromium",
+      "target": "frontend",
+      "width": 375,
+      "status": "FAIL",
+      "http": 200,
+      "title": "CareOrbit Central • Standards Home Care",
+      "renderedRoots": 1,
+      "consoleErrors": 2,
+      "pageErrors": 0,
+      "failedRequests": 2,
+      "blockedExternalOrigins": [
+        "https://fonts.googleapis.com"
+      ]
+    },
+    {
+      "engine": "chromium",
+      "target": "frontend",
+      "width": 768,
+      "status": "FAIL",
+      "http": 200,
+      "title": "CareOrbit Central • Standards Home Care",
+      "renderedRoots": 1,
+      "consoleErrors": 2,
+      "pageErrors": 0,
+      "failedRequests": 2,
+      "blockedExternalOrigins": [
+        "https://fonts.googleapis.com"
+      ]
+    },
+    {
+      "engine": "chromium",
+      "target": "frontend",
+      "width": 1366,
+      "status": "FAIL",
+      "http": 200,
+      "title": "CareOrbit Central • Standards Home Care",
+      "renderedRoots": 1,
+      "consoleErrors": 3,
+      "pageErrors": 0,
+      "failedRequests": 3,
+      "blockedExternalOrigins": [
+        "https://fonts.googleapis.com"
+      ]
+    },
+    {
+      "engine": "chromium",
+      "target": "frontend",
+      "width": 1920,
+      "status": "FAIL",
+      "http": 200,
+      "title": "CareOrbit Central • Standards Home Care",
+      "renderedRoots": 1,
+      "consoleErrors": 2,
+      "pageErrors": 0,
+      "failedRequests": 2,
+      "blockedExternalOrigins": [
+        "https://fonts.googleapis.com"
+      ]
+    },
+    {
+      "engine": "chromium",
+      "target": "admin",
+      "width": 375,
+      "status": "FAIL",
+      "http": 200,
+      "title": "CareOrbit Super Admin Portal | Enterprise Platform Control",
+      "renderedRoots": 1,
+      "consoleErrors": 1,
+      "pageErrors": 0,
+      "failedRequests": 1,
+      "blockedExternalOrigins": [
+        "https://fonts.googleapis.com"
+      ]
+    },
+    {
+      "engine": "chromium",
+      "target": "admin",
+      "width": 768,
+      "status": "FAIL",
+      "http": 200,
+      "title": "CareOrbit Super Admin Portal | Enterprise Platform Control",
+      "renderedRoots": 1,
+      "consoleErrors": 1,
+      "pageErrors": 0,
+      "failedRequests": 1,
+      "blockedExternalOrigins": [
+        "https://fonts.googleapis.com"
+      ]
+    },
+    {
+      "engine": "chromium",
+      "target": "admin",
+      "width": 1366,
+      "status": "FAIL",
+      "http": 200,
+      "title": "CareOrbit Super Admin Portal | Enterprise Platform Control",
+      "renderedRoots": 1,
+      "consoleErrors": 2,
+      "pageErrors": 0,
+      "failedRequests": 2,
+      "blockedExternalOrigins": [
+        "https://fonts.googleapis.com"
+      ]
+    },
+    {
+      "engine": "chromium",
+      "target": "admin",
+      "width": 1920,
+      "status": "FAIL",
+      "http": 200,
+      "title": "CareOrbit Super Admin Portal | Enterprise Platform Control",
+      "renderedRoots": 1,
+      "consoleErrors": 1,
+      "pageErrors": 0,
+      "failedRequests": 1,
+      "blockedExternalOrigins": [
+        "https://fonts.googleapis.com"
+      ]
+    },
+    {
+      "engine": "firefox",
+      "target": "frontend",
+      "width": 375,
+      "status": "FAIL",
+      "http": 200,
+      "title": "CareOrbit Central • Standards Home Care",
+      "renderedRoots": 0,
+      "consoleErrors": 0,
+      "pageErrors": 0,
+      "failedRequests": 1,
+      "blockedExternalOrigins": [
+        "https://fonts.googleapis.com"
+      ]
+    },
+    {
+      "engine": "firefox",
+      "target": "frontend",
+      "width": 768,
+      "status": "FAIL",
+      "http": 200,
+      "title": "CareOrbit Central • Standards Home Care",
+      "renderedRoots": 1,
+      "consoleErrors": 0,
+      "pageErrors": 0,
+      "failedRequests": 2,
+      "blockedExternalOrigins": [
+        "https://fonts.googleapis.com"
+      ]
+    },
+    {
+      "engine": "firefox",
+      "target": "frontend",
+      "width": 1366,
+      "status": "FAIL",
+      "http": 200,
+      "title": "CareOrbit Central • Standards Home Care",
+      "renderedRoots": 1,
+      "consoleErrors": 0,
+      "pageErrors": 0,
+      "failedRequests": 2,
+      "blockedExternalOrigins": [
+        "https://fonts.googleapis.com"
+      ]
+    },
+    {
+      "engine": "firefox",
+      "target": "frontend",
+      "width": 1920,
+      "status": "FAIL",
+      "http": 200,
+      "title": "CareOrbit Central • Standards Home Care",
+      "renderedRoots": 1,
+      "consoleErrors": 0,
+      "pageErrors": 0,
+      "failedRequests": 2,
+      "blockedExternalOrigins": [
+        "https://fonts.googleapis.com"
+      ]
+    },
+    {
+      "engine": "firefox",
+      "target": "admin",
+      "width": 375,
+      "status": "FAIL",
+      "http": 200,
+      "title": "CareOrbit Super Admin Portal | Enterprise Platform Control",
+      "renderedRoots": 1,
+      "consoleErrors": 0,
+      "pageErrors": 0,
+      "failedRequests": 1,
+      "blockedExternalOrigins": [
+        "https://fonts.googleapis.com"
+      ]
+    },
+    {
+      "engine": "firefox",
+      "target": "admin",
+      "width": 768,
+      "status": "FAIL",
+      "http": 200,
+      "title": "CareOrbit Super Admin Portal | Enterprise Platform Control",
+      "renderedRoots": 1,
+      "consoleErrors": 0,
+      "pageErrors": 0,
+      "failedRequests": 1,
+      "blockedExternalOrigins": [
+        "https://fonts.googleapis.com"
+      ]
+    },
+    {
+      "engine": "firefox",
+      "target": "admin",
+      "width": 1366,
+      "status": "FAIL",
+      "http": 200,
+      "title": "CareOrbit Super Admin Portal | Enterprise Platform Control",
+      "renderedRoots": 1,
+      "consoleErrors": 0,
+      "pageErrors": 0,
+      "failedRequests": 1,
+      "blockedExternalOrigins": [
+        "https://fonts.googleapis.com"
+      ]
+    },
+    {
+      "engine": "firefox",
+      "target": "admin",
+      "width": 1920,
+      "status": "FAIL",
+      "http": 200,
+      "title": "CareOrbit Super Admin Portal | Enterprise Platform Control",
+      "renderedRoots": 1,
+      "consoleErrors": 0,
+      "pageErrors": 0,
+      "failedRequests": 1,
+      "blockedExternalOrigins": [
+        "https://fonts.googleapis.com"
+      ]
+    },
+    {
+      "engine": "webkit",
+      "status": "BLOCKED",
+      "reason": "browserType.launch: Host system is missing dependencies!"
+    }
+  ],
+  "axe": [
+    {
+      "target": "frontend",
+      "violations": [
+        {
+          "id": "button-name",
+          "impact": "critical",
+          "count": 1,
+          "help": "Buttons must have discernible text"
+        },
+        {
+          "id": "landmark-one-main",
+          "impact": "moderate",
+          "count": 1,
+          "help": "Document should have one main landmark"
+        },
+        {
+          "id": "region",
+          "impact": "moderate",
+          "count": 15,
+          "help": "All page content should be contained by landmarks"
+        }
+      ]
+    },
+    {
+      "target": "admin",
+      "violations": [
+        {
+          "id": "button-name",
+          "impact": "critical",
+          "count": 1,
+          "help": "Buttons must have discernible text"
+        },
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "count": 1,
+          "help": "Elements must meet minimum color contrast ratio thresholds"
+        },
+        {
+          "id": "landmark-one-main",
+          "impact": "moderate",
+          "count": 1,
+          "help": "Document should have one main landmark"
+        },
+        {
+          "id": "region",
+          "impact": "moderate",
+          "count": 7,
+          "help": "All page content should be contained by landmarks"
+        }
+      ]
+    }
+  ]
+}

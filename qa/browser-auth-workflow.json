@@ -1,0 +1,18 @@
+{
+  "agency": {
+    "loginTokenStored": true,
+    "serverGrantsHomeCare": false,
+    "visibleHomeCareLabel": true,
+    "pageErrors": 0,
+    "logoutControlPresent": true,
+    "logoutWorks": true
+  },
+  "admin": {
+    "loginTokenStored": true,
+    "serverGrantsHomeCare": null,
+    "visibleHomeCareLabel": true,
+    "pageErrors": 0,
+    "logoutControlPresent": true,
+    "logoutWorks": true
+  }
+}

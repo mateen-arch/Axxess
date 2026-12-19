@@ -17,11 +17,40 @@ export const CareOrbitCentralApp: React.FC = () => {
   const [demoModalOpen, setDemoModalOpen] = useState(false);
 
   const navGroups: ModuleNavItem[] = [
-    { id: 'dashboard', label: 'My Dashboard' },
-    { id: 'intake', label: 'Central Intake', badge: (inquiries.length + referrals.length) > 0 ? `${inquiries.length + referrals.length}` : undefined },
-    { id: 'schedule', label: 'Schedule Center' },
-    { id: 'patients', label: 'Patient Charts', badge: `${census.total}` },
-    { id: 'reports', label: 'Reports & Census' },
+    {
+      id: 'home',
+      label: 'Home',
+      children: [{ id: 'dashboard', label: 'My Dashboard' }],
+    },
+    {
+      id: 'intake',
+      label: 'Central Intake',
+      badge: (inquiries.length + referrals.length) > 0 ? `${inquiries.length + referrals.length}` : undefined,
+      children: [
+        { id: 'intake', label: 'Inquiries' },
+        { id: 'intake-referrals', label: 'Referrals' },
+      ],
+    },
+    {
+      id: 'schedule',
+      label: 'Schedule Center',
+      children: [
+        { id: 'schedule', label: 'Employee Calendar' },
+        { id: 'schedule-patient', label: 'Patient Calendar' },
+        { id: 'schedule-unassigned', label: 'Unassigned Patient Visits' },
+      ],
+    },
+    {
+      id: 'patients-group',
+      label: 'Patients',
+      badge: `${census.total}`,
+      children: [{ id: 'patients', label: 'Patient Charts' }],
+    },
+    {
+      id: 'reports-group',
+      label: 'Reports',
+      children: [{ id: 'reports', label: 'Report Center' }],
+    },
     { id: 'support-tickets', label: 'Support Tickets' },
     ...(['admin', 'agency_admin', 'administrator'].includes((authUser?.role || '').toLowerCase())
       ? [{ id: 'agency-admin', label: 'Agency Administration' }]
@@ -35,8 +64,11 @@ export const CareOrbitCentralApp: React.FC = () => {
       case 'patients':
         return <PatientChartsView onNewPatient={() => { setHomeHealthTab('create-patient'); setCurrentWebsite('home_health'); }} />;
       case 'schedule':
+      case 'schedule-patient':
+      case 'schedule-unassigned':
         return <ScheduleView />;
       case 'intake':
+      case 'intake-referrals':
         return <IntakeView />;
       case 'messages':
       case 'connect':
@@ -65,29 +97,6 @@ export const CareOrbitCentralApp: React.FC = () => {
         <main className="flex-1 overflow-y-auto overflow-x-hidden content-body">
           {renderActiveView()}
 
-          {/* Modern Enterprise Status Footer */}
-          <footer className="app-footer no-print print:hidden mt-auto py-3.5 px-4 sm:px-8 flex flex-col md:flex-row items-center justify-between gap-2 text-[11px] text-center md:text-left transition-colors">
-            <div className="flex flex-wrap items-center justify-center md:justify-start gap-2 sm:gap-3">
-              <span className="font-extrabold text-slate-800 dark:text-slate-200">CareOrbit Central Healthcare</span>
-              <span className="hidden sm:inline">•</span>
-              <span>Release Version: {organization.releaseVersion}</span>
-              <span className="hidden sm:inline">•</span>
-              <span className="text-emerald-700 dark:text-emerald-400 font-bold flex items-center gap-1.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                Environment: {organization.environment}
-              </span>
-            </div>
-            <div className="flex flex-wrap items-center justify-center gap-3 font-medium text-slate-500 dark:text-slate-400">
-              <button
-                type="button"
-                onClick={() => setDemoModalOpen(true)}
-                className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 font-bold transition cursor-pointer"
-              >
-                Book a Demo
-              </button>
-              <span>Built with pride for {organization.name} • Dallas, Texas</span>
-            </div>
-          </footer>
         </main>
       </div>
       <BookDemoModal isOpen={demoModalOpen} onClose={() => setDemoModalOpen(false)} />

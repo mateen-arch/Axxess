@@ -1,0 +1,1706 @@
+[
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 31,
+    "method": "GET",
+    "path": "/"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 41,
+    "method": "POST",
+    "path": "/api/public/demo-inquiries"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 82,
+    "method": "POST",
+    "path": "/api/public/payments/webhook"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 151,
+    "method": "POST",
+    "path": "/api/auth/login"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 240,
+    "method": "POST",
+    "path": "/api/auth/register"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 247,
+    "method": "POST",
+    "path": "/api/auth/accept-invitation"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 325,
+    "method": "POST",
+    "path": "/api/auth/change-initial-password"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 377,
+    "method": "GET",
+    "path": "/api/auth/me"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 419,
+    "method": "GET",
+    "path": "/api/health"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 462,
+    "method": "GET",
+    "path": "/api/agency/audit-logs"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 482,
+    "method": "GET",
+    "path": "/api/agency/users"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 499,
+    "method": "POST",
+    "path": "/api/agency/clinicians"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 522,
+    "method": "GET",
+    "path": "/api/agency/branches"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 535,
+    "method": "GET",
+    "path": "/api/agency/form-configs/:entity"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 543,
+    "method": "PUT",
+    "path": "/api/agency/form-configs/:entity"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 563,
+    "method": "POST",
+    "path": "/api/agency/branches"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 577,
+    "method": "PATCH",
+    "path": "/api/agency/branches/:id/status"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 588,
+    "method": "GET",
+    "path": "/api/central/support-tickets"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 599,
+    "method": "POST",
+    "path": "/api/central/support-tickets"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 616,
+    "method": "GET",
+    "path": "/api/central/support-tickets/:id"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 627,
+    "method": "POST",
+    "path": "/api/central/support-tickets/:id/replies"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 644,
+    "method": "GET",
+    "path": "/api/agency/catalog/:type"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 674,
+    "method": "POST",
+    "path": "/api/agency/catalog/:type"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 698,
+    "method": "PUT",
+    "path": "/api/agency/catalog/:type/:id"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 717,
+    "method": "DELETE",
+    "path": "/api/agency/catalog/:type/:id"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 731,
+    "method": "GET",
+    "path": "/api/medications/search"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 827,
+    "method": "GET",
+    "path": "/api/patients/:id/medication-profile"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 946,
+    "method": "POST",
+    "path": "/api/patients/:id/medications"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 1009,
+    "method": "PATCH",
+    "path": "/api/patients/:id/medications/:medId"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 1047,
+    "method": "DELETE",
+    "path": "/api/patients/:id/medications/:medId"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 1065,
+    "method": "POST",
+    "path": "/api/agency/users"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 1115,
+    "method": "POST",
+    "path": "/api/agency/users/:id/invitation/resend"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 1136,
+    "method": "POST",
+    "path": "/api/agency/users/:id/reset-password"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 1157,
+    "method": "PATCH",
+    "path": "/api/agency/users/:id/status"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 1198,
+    "method": "GET",
+    "path": "/api/organization"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 1222,
+    "method": "GET",
+    "path": "/api/user/profile"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 1260,
+    "method": "PUT",
+    "path": "/api/user/profile"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 1357,
+    "method": "POST",
+    "path": "/api/user/reset-signature"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 1379,
+    "method": "GET",
+    "path": "/api/dashboard/metrics"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 1587,
+    "method": "GET",
+    "path": "/api/homecare/alerts/statuses"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 1600,
+    "method": "PUT",
+    "path": "/api/homecare/alerts/:id/status"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 1618,
+    "method": "GET",
+    "path": "/api/messages"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 1667,
+    "method": "POST",
+    "path": "/api/messages"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 1813,
+    "method": "DELETE",
+    "path": "/api/messages/:id"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 1836,
+    "method": "POST",
+    "path": "/api/messages/batch-delete"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 1852,
+    "method": "PATCH",
+    "path": "/api/messages/:id/read"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 1870,
+    "method": "GET",
+    "path": "/api/episodes"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 1909,
+    "method": "GET",
+    "path": "/api/oasis-assessments"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 1934,
+    "method": "POST",
+    "path": "/api/episodes"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 2058,
+    "method": "GET",
+    "path": "/api/communication-notes"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 2100,
+    "method": "POST",
+    "path": "/api/communication-notes"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 2229,
+    "method": "PUT",
+    "path": "/api/communication-notes/:id"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 2253,
+    "method": "GET",
+    "path": "/api/orders"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 2313,
+    "method": "POST",
+    "path": "/api/orders"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 2454,
+    "method": "PUT",
+    "path": "/api/orders/:id"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 2485,
+    "method": "GET",
+    "path": "/api/face-to-face-encounters"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 2520,
+    "method": "POST",
+    "path": "/api/face-to-face-encounters"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 2574,
+    "method": "GET",
+    "path": "/api/facilities"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 2594,
+    "method": "POST",
+    "path": "/api/facilities"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 2670,
+    "method": "PUT",
+    "path": "/api/facilities/:id"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 2681,
+    "method": "GET",
+    "path": "/api/physicians/npi/:npi"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 2701,
+    "method": "GET",
+    "path": "/api/physicians"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 2725,
+    "method": "POST",
+    "path": "/api/physicians"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 2809,
+    "method": "PUT",
+    "path": "/api/physicians/:id"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 2820,
+    "method": "GET",
+    "path": "/api/insurance-payers"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 2841,
+    "method": "POST",
+    "path": "/api/insurance-payers"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 2903,
+    "method": "PUT",
+    "path": "/api/insurance-payers/:id"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 2915,
+    "method": "GET",
+    "path": "/api/pharmacies"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 2933,
+    "method": "POST",
+    "path": "/api/pharmacies"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 3007,
+    "method": "PUT",
+    "path": "/api/pharmacies/:id"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 3018,
+    "method": "GET",
+    "path": "/api/infection-logs"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 3043,
+    "method": "POST",
+    "path": "/api/infection-logs"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 3102,
+    "method": "PUT",
+    "path": "/api/infection-logs/:id"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 3115,
+    "method": "GET",
+    "path": "/api/incident-logs"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 3141,
+    "method": "POST",
+    "path": "/api/incident-logs"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 3232,
+    "method": "PUT",
+    "path": "/api/incident-logs/:id"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 3261,
+    "method": "GET",
+    "path": "/api/orders"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 3317,
+    "method": "PATCH",
+    "path": "/api/orders/print-status"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 3326,
+    "method": "PATCH",
+    "path": "/api/orders/physician-signature-received"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 3336,
+    "method": "POST",
+    "path": "/api/orders"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 3486,
+    "method": "GET",
+    "path": "/api/face-to-face-encounters"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 3518,
+    "method": "POST",
+    "path": "/api/face-to-face-encounters"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 3579,
+    "method": "GET",
+    "path": "/api/facilities"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 3599,
+    "method": "POST",
+    "path": "/api/facilities"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 3659,
+    "method": "GET",
+    "path": "/api/physicians"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 3682,
+    "method": "POST",
+    "path": "/api/physicians"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 3751,
+    "method": "GET",
+    "path": "/api/insurance-payers"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 3772,
+    "method": "POST",
+    "path": "/api/insurance-payers"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 3823,
+    "method": "GET",
+    "path": "/api/pharmacies"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 3841,
+    "method": "POST",
+    "path": "/api/pharmacies"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 3900,
+    "method": "GET",
+    "path": "/api/infection-logs"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 3924,
+    "method": "POST",
+    "path": "/api/infection-logs"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 3992,
+    "method": "GET",
+    "path": "/api/incident-logs"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 4019,
+    "method": "POST",
+    "path": "/api/incident-logs"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 4112,
+    "method": "GET",
+    "path": "/api/patients"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 4180,
+    "method": "GET",
+    "path": "/api/patients/:id/tasks"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 4209,
+    "method": "POST",
+    "path": "/api/patients"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 4408,
+    "method": "POST",
+    "path": "/api/patients/:patientId/tasks"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 4454,
+    "method": "PUT",
+    "path": "/api/patients/:patientId/tasks/:taskId"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 4483,
+    "method": "DELETE",
+    "path": "/api/patients/:patientId/tasks/:taskId"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 4502,
+    "method": "GET",
+    "path": "/api/announcements"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 4526,
+    "method": "GET",
+    "path": "/api/intake/stats"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 4575,
+    "method": "GET",
+    "path": "/api/intake/inquiries"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 4614,
+    "method": "GET",
+    "path": "/api/intake/referrals"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 4656,
+    "method": "POST",
+    "path": "/api/intake/inquiries"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 4734,
+    "method": "PUT",
+    "path": "/api/intake/inquiries/:id"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 4825,
+    "method": "POST",
+    "path": "/api/intake/inquiries/:id/convert"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 4937,
+    "method": "DELETE",
+    "path": "/api/intake/inquiries/:id"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 4949,
+    "method": "POST",
+    "path": "/api/intake/referrals"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 5015,
+    "method": "PUT",
+    "path": "/api/intake/referrals/:id"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 5114,
+    "method": "DELETE",
+    "path": "/api/intake/referrals/:id"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 5130,
+    "method": "GET",
+    "path": "/api/schedule/stats"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 5199,
+    "method": "POST",
+    "path": "/api/recipients"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 5217,
+    "method": "GET",
+    "path": "/api/schedule/clinicians"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 5254,
+    "method": "GET",
+    "path": "/api/schedule/visits"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 5291,
+    "method": "GET",
+    "path": "/api/schedule/unassigned"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 5332,
+    "method": "GET",
+    "path": "/api/schedule/huv-sfv"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 5363,
+    "method": "POST",
+    "path": "/api/schedule/visits"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 5480,
+    "method": "PUT",
+    "path": "/api/schedule/visits/:id"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 5573,
+    "method": "DELETE",
+    "path": "/api/schedule/visits/:id"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 5586,
+    "method": "POST",
+    "path": "/api/schedule/unassigned/:id/assign"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 5618,
+    "method": "POST",
+    "path": "/api/schedule/unassigned/bulk-assign"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 5647,
+    "method": "DELETE",
+    "path": "/api/schedule/unassigned/:id"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 5659,
+    "method": "GET",
+    "path": "/api/schedule/unassigned-patient-detail/:patientId"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 5745,
+    "method": "POST",
+    "path": "/api/schedule/quick-schedule-batch"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 5815,
+    "method": "POST",
+    "path": "/api/schedule/complete-assignment/:patientId"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 5838,
+    "method": "GET",
+    "path": "/api/schedule/episode-frequencies/:patientId"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 5874,
+    "method": "GET",
+    "path": "/api/schedule/center/data/:patientId"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 6041,
+    "method": "POST",
+    "path": "/api/schedule/center/reassign-visit"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 6074,
+    "method": "POST",
+    "path": "/api/schedule/center/post-axxess-care"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 6101,
+    "method": "GET",
+    "path": "/api/schedule/center/authorizations/:patientId"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 6114,
+    "method": "GET",
+    "path": "/api/schedule/reassign/eligible-tasks"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 6169,
+    "method": "POST",
+    "path": "/api/schedule/reassign/execute"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 6239,
+    "method": "POST",
+    "path": "/api/reports/unscheduled-visits"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 6353,
+    "method": "GET",
+    "path": "/api/reports/schedule-report/metadata"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 6522,
+    "method": "POST",
+    "path": "/api/reports/schedule-report/generate"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 6539,
+    "method": "POST",
+    "path": "/api/reports/schedule-report/export"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 6608,
+    "method": "POST",
+    "path": "/api/reports/schedule-report/reassign"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 6715,
+    "method": "GET",
+    "path": "/api/reports/schedule-deviation/metadata"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 6775,
+    "method": "POST",
+    "path": "/api/reports/schedule-deviation/export"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 6843,
+    "method": "GET",
+    "path": "/api/reports/center/categories"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 6872,
+    "method": "GET",
+    "path": "/api/reports/center/reports"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 6936,
+    "method": "POST",
+    "path": "/api/reports/center/reports"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 6983,
+    "method": "GET",
+    "path": "/api/reports/completed"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 7068,
+    "method": "GET",
+    "path": "/api/reports/completed/:id"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 7106,
+    "method": "GET",
+    "path": "/api/reports/completed/:id/download"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 7160,
+    "method": "POST",
+    "path": "/api/reports/completed/:id/retry"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 7175,
+    "method": "DELETE",
+    "path": "/api/reports/completed/:id"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 7201,
+    "method": "POST",
+    "path": "/api/reports/completed/request"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 7299,
+    "method": "GET",
+    "path": "/api/schedule/my-schedule-tasks"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 7363,
+    "method": "GET",
+    "path": "/api/schedule/non-visit-activities"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 7389,
+    "method": "POST",
+    "path": "/api/schedule/non-visit-activities"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 7429,
+    "method": "DELETE",
+    "path": "/api/schedule/non-visit-activities/:id"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 7445,
+    "method": "GET",
+    "path": "/api/qa/tasks"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 7479,
+    "method": "PATCH",
+    "path": "/api/qa/tasks/:id/status"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 7511,
+    "method": "PATCH",
+    "path": "/api/qa/tasks/:id/tags-notes"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 7554,
+    "method": "POST",
+    "path": "/api/qa/tasks/batch-approve"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 7570,
+    "method": "POST",
+    "path": "/api/qa/tasks/batch-return"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 7593,
+    "method": "POST",
+    "path": "/api/qa/tasks/batch-delete"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 7613,
+    "method": "GET",
+    "path": "/api/reports/stats"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 7673,
+    "method": "POST",
+    "path": "/api/reports/generate"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 7908,
+    "method": "GET",
+    "path": "/api/connect/conversations"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 7989,
+    "method": "POST",
+    "path": "/api/connect/conversations"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 8088,
+    "method": "GET",
+    "path": "/api/connect/conversations/:id/messages"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 8153,
+    "method": "POST",
+    "path": "/api/connect/conversations/:id/messages"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 8245,
+    "method": "PATCH",
+    "path": "/api/connect/conversations/:id/read"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 8262,
+    "method": "GET",
+    "path": "/api/connect/contacts"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 8285,
+    "method": "GET",
+    "path": "/api/connect/call-logs"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 8308,
+    "method": "POST",
+    "path": "/api/connect/call-logs"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 8328,
+    "method": "GET",
+    "path": "/api/connect/attachments/:filename"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 8377,
+    "method": "GET",
+    "path": "/api/planner/itinerary"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 8410,
+    "method": "GET",
+    "path": "/api/planner/unread-messages"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 8437,
+    "method": "PATCH",
+    "path": "/api/planner/messages/:id/read"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 8458,
+    "method": "GET",
+    "path": "/api/planner/past-due"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 8485,
+    "method": "GET",
+    "path": "/api/planner/alerts"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 9111,
+    "method": "GET",
+    "path": "/api/hospitalizations"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 9139,
+    "method": "POST",
+    "path": "/api/hospitalizations"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 9191,
+    "method": "PUT",
+    "path": "/api/hospitalizations/:id"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 9224,
+    "method": "DELETE",
+    "path": "/api/hospitalizations/:id"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 9237,
+    "method": "GET",
+    "path": "/api/inpatient-holds"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 9267,
+    "method": "POST",
+    "path": "/api/inpatient-holds"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 9307,
+    "method": "DELETE",
+    "path": "/api/inpatient-holds/:id"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 9319,
+    "method": "PATCH",
+    "path": "/api/patients/:id/photo"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 9338,
+    "method": "PUT",
+    "path": "/api/patients/:id"
+  },
+  {
+    "file": "backend\\src\\index.ts",
+    "line": 9354,
+    "method": "PATCH",
+    "path": "/api/patients/:id/status"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 26,
+    "method": "POST",
+    "path": "/api/admin/auth/login"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 99,
+    "method": "GET",
+    "path": "/api/admin/auth/me"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 147,
+    "method": "GET",
+    "path": "/api/admin/support-tickets"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 163,
+    "method": "GET",
+    "path": "/api/admin/support-tickets/assignees"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 170,
+    "method": "GET",
+    "path": "/api/admin/support-tickets/:id"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 181,
+    "method": "PATCH",
+    "path": "/api/admin/support-tickets/:id"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 316,
+    "method": "GET",
+    "path": "/api/admin/roles"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 345,
+    "method": "POST",
+    "path": "/api/admin/roles"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 378,
+    "method": "PUT",
+    "path": "/api/admin/roles/:id"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 415,
+    "method": "PATCH",
+    "path": "/api/admin/roles/:id/status"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 442,
+    "method": "GET",
+    "path": "/api/admin/platform-users"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 447,
+    "method": "POST",
+    "path": "/api/admin/platform-users"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 458,
+    "method": "PATCH",
+    "path": "/api/admin/platform-users/:id/role"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 472,
+    "method": "POST",
+    "path": "/api/admin/platform-users/:id/invitation/resend"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 499,
+    "method": "GET",
+    "path": "/api/admin/inquiries"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 558,
+    "method": "PATCH",
+    "path": "/api/admin/inquiries/:id"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 607,
+    "method": "POST",
+    "path": "/api/admin/inquiries/:id/followups"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 623,
+    "method": "GET",
+    "path": "/api/admin/inquiries/:id/history"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 642,
+    "method": "POST",
+    "path": "/api/admin/inquiries/:id/demos"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 695,
+    "method": "PATCH",
+    "path": "/api/admin/demos/:demoId"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 742,
+    "method": "POST",
+    "path": "/api/admin/inquiries/:id/convert"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 889,
+    "method": "GET",
+    "path": "/api/admin/plans"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 909,
+    "method": "POST",
+    "path": "/api/admin/plans"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 940,
+    "method": "PUT",
+    "path": "/api/admin/plans/:id"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 972,
+    "method": "PATCH",
+    "path": "/api/admin/plans/:id/status"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 996,
+    "method": "POST",
+    "path": "/api/admin/plans/:id/archive"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 1010,
+    "method": "GET",
+    "path": "/api/admin/subscriptions"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 1039,
+    "method": "GET",
+    "path": "/api/admin/agencies/:id/subscriptions/history"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 1056,
+    "method": "POST",
+    "path": "/api/admin/agencies/:id/subscriptions"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 1075,
+    "method": "PATCH",
+    "path": "/api/admin/subscriptions/:id"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 1105,
+    "method": "GET",
+    "path": "/api/admin/payments"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 1158,
+    "method": "GET",
+    "path": "/api/admin/agencies/:id/payments"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 1177,
+    "method": "POST",
+    "path": "/api/admin/payments"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 1222,
+    "method": "PATCH",
+    "path": "/api/admin/payments/:id/status"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 1247,
+    "method": "GET",
+    "path": "/api/admin/analytics/reports"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 1502,
+    "method": "GET",
+    "path": "/api/admin/notifications"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 1548,
+    "method": "PATCH",
+    "path": "/api/admin/notifications/mark-all-read"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 1558,
+    "method": "PATCH",
+    "path": "/api/admin/notifications/:id"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 1575,
+    "method": "GET",
+    "path": "/api/admin/settings"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 1585,
+    "method": "PUT",
+    "path": "/api/admin/settings"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 1615,
+    "method": "PUT",
+    "path": "/api/admin/settings/:key"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 1630,
+    "method": "GET",
+    "path": "/api/admin/account/profile"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 1658,
+    "method": "PATCH",
+    "path": "/api/admin/account/profile"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 1716,
+    "method": "POST",
+    "path": "/api/admin/account/change-password"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 1798,
+    "method": "GET",
+    "path": "/api/admin/support-access"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 1814,
+    "method": "POST",
+    "path": "/api/admin/support-access"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 1848,
+    "method": "POST",
+    "path": "/api/admin/support-access/end"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 2044,
+    "method": "GET",
+    "path": "/api/admin/agencies"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 2162,
+    "method": "POST",
+    "path": "/api/admin/agencies"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 2255,
+    "method": "GET",
+    "path": "/api/admin/branches"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 2332,
+    "method": "GET",
+    "path": "/api/admin/branches/:id/users"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 2369,
+    "method": "GET",
+    "path": "/api/admin/panels"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 2560,
+    "method": "PATCH",
+    "path": "/api/admin/agencies/:id/panels"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 2646,
+    "method": "PATCH",
+    "path": "/api/admin/agencies/:id/modules"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 2677,
+    "method": "POST",
+    "path": "/api/admin/agencies/:id/admin-invitation/resend"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 2704,
+    "method": "PUT",
+    "path": "/api/admin/agencies/:id"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 2736,
+    "method": "GET",
+    "path": "/api/admin/agencies/:id/admins"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 2751,
+    "method": "PATCH",
+    "path": "/api/admin/agencies/:id/status"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 2791,
+    "method": "GET",
+    "path": "/api/admin/dashboard"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 2957,
+    "method": "GET",
+    "path": "/api/admin/users"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 3002,
+    "method": "POST",
+    "path": "/api/admin/users"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 3076,
+    "method": "PUT",
+    "path": "/api/admin/users/:id"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 3139,
+    "method": "POST",
+    "path": "/api/admin/users/:id/approve"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 3187,
+    "method": "POST",
+    "path": "/api/admin/users/:id/block"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 3227,
+    "method": "POST",
+    "path": "/api/admin/users/:id/unblock"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 3266,
+    "method": "POST",
+    "path": "/api/admin/users/:id/status"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 3307,
+    "method": "DELETE",
+    "path": "/api/admin/users/:id"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 3338,
+    "method": "GET",
+    "path": "/api/admin/moderation/reports"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 3378,
+    "method": "POST",
+    "path": "/api/admin/moderation/reports"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 3422,
+    "method": "POST",
+    "path": "/api/admin/moderation/reports/:id/resolve"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 3489,
+    "method": "GET",
+    "path": "/api/admin/moderation/blocked"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 3506,
+    "method": "GET",
+    "path": "/api/admin/moderation/messages"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 3537,
+    "method": "DELETE",
+    "path": "/api/admin/moderation/messages/:id"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 3568,
+    "method": "GET",
+    "path": "/api/admin/approvals"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 3611,
+    "method": "POST",
+    "path": "/api/admin/approvals/:id/decision"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 3686,
+    "method": "GET",
+    "path": "/api/admin/modules"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 3740,
+    "method": "PUT",
+    "path": "/api/admin/modules/:moduleKey"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 3783,
+    "method": "GET",
+    "path": "/api/admin/audit-logs"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 3828,
+    "method": "GET",
+    "path": "/api/admin/patients"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 3904,
+    "method": "POST",
+    "path": "/api/admin/patients/:id/approve"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 3945,
+    "method": "POST",
+    "path": "/api/admin/patients/:id/reject"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 3987,
+    "method": "DELETE",
+    "path": "/api/admin/patients/:id"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 4020,
+    "method": "GET",
+    "path": "/api/admin/clinicians"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 4061,
+    "method": "POST",
+    "path": "/api/admin/clinicians"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 4159,
+    "method": "DELETE",
+    "path": "/api/admin/clinicians/:id"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 4190,
+    "method": "GET",
+    "path": "/api/admin/visits"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 4247,
+    "method": "GET",
+    "path": "/api/admin/episodes"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 4269,
+    "method": "POST",
+    "path": "/api/admin/episodes/:id/approve"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 4281,
+    "method": "GET",
+    "path": "/api/admin/orders"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 4303,
+    "method": "POST",
+    "path": "/api/admin/orders/:id/approve"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 4315,
+    "method": "GET",
+    "path": "/api/admin/directory/:type"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 4337,
+    "method": "POST",
+    "path": "/api/admin/directory/:type/:id/approve"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 4357,
+    "method": "GET",
+    "path": "/api/admin/reports"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 4387,
+    "method": "POST",
+    "path": "/api/admin/reports"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 4474,
+    "method": "PUT",
+    "path": "/api/admin/reports/:id"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 4569,
+    "method": "GET",
+    "path": "/api/admin/reports/:id/download"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 4621,
+    "method": "POST",
+    "path": "/api/admin/reports/:id/approve"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 4632,
+    "method": "DELETE",
+    "path": "/api/admin/reports/:id"
+  },
+  {
+    "file": "backend\\src\\adminRoutes.ts",
+    "line": 4647,
+    "method": "GET",
+    "path": "/api/admin/census"
+  }
+]

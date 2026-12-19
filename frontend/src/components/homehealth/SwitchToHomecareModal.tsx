@@ -21,7 +21,7 @@ export const SwitchToHomecareModal: React.FC<SwitchToHomecareModalProps> = ({
   onClose,
   onSwitched,
 }) => {
-  const { setServiceFilter, organization } = useHealthcare();
+  const { setServiceFilter, organization, setCurrentWebsite } = useHealthcare();
   const [selectedApp, setSelectedApp] = useState<'standards_homecare'>('standards_homecare');
   const [isSwitching, setIsSwitching] = useState(false);
   const [switchDone, setSwitchDone] = useState(false);
@@ -32,7 +32,8 @@ export const SwitchToHomecareModal: React.FC<SwitchToHomecareModalProps> = ({
     setIsSwitching(true);
     setSwitchDone(true);
     setTimeout(() => {
-      window.location.href = 'https://homecare2.axxessweb.com/';
+      setCurrentWebsite('home_care');
+      onClose();
     }, 600);
   };
 

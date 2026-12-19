@@ -1,0 +1,554 @@
+{
+  "results": [
+    {
+      "engine": "chromium",
+      "target": "frontend",
+      "width": 375,
+      "status": "PASS",
+      "http": 200,
+      "title": "CareOrbit Central • Standards Home Care",
+      "renderedRoots": 1,
+      "consoleErrors": 0,
+      "consoleMessages": [],
+      "pageErrors": 0,
+      "failedRequests": 0,
+      "requestFailureDetails": [],
+      "blockedExternalOrigins": [],
+      "mockedExternalOrigins": [
+        "https://fonts.googleapis.com"
+      ]
+    },
+    {
+      "engine": "chromium",
+      "target": "frontend",
+      "width": 768,
+      "status": "PASS",
+      "http": 200,
+      "title": "CareOrbit Central • Standards Home Care",
+      "renderedRoots": 1,
+      "consoleErrors": 0,
+      "consoleMessages": [],
+      "pageErrors": 0,
+      "failedRequests": 0,
+      "requestFailureDetails": [],
+      "blockedExternalOrigins": [],
+      "mockedExternalOrigins": [
+        "https://fonts.googleapis.com"
+      ]
+    },
+    {
+      "engine": "chromium",
+      "target": "frontend",
+      "width": 1366,
+      "status": "PASS",
+      "http": 200,
+      "title": "CareOrbit Central • Standards Home Care",
+      "renderedRoots": 1,
+      "consoleErrors": 0,
+      "consoleMessages": [],
+      "pageErrors": 0,
+      "failedRequests": 0,
+      "requestFailureDetails": [],
+      "blockedExternalOrigins": [],
+      "mockedExternalOrigins": [
+        "https://fonts.googleapis.com"
+      ]
+    },
+    {
+      "engine": "chromium",
+      "target": "frontend",
+      "width": 1920,
+      "status": "PASS",
+      "http": 200,
+      "title": "CareOrbit Central • Standards Home Care",
+      "renderedRoots": 1,
+      "consoleErrors": 0,
+      "consoleMessages": [],
+      "pageErrors": 0,
+      "failedRequests": 0,
+      "requestFailureDetails": [],
+      "blockedExternalOrigins": [],
+      "mockedExternalOrigins": [
+        "https://fonts.googleapis.com"
+      ]
+    },
+    {
+      "engine": "chromium",
+      "target": "admin",
+      "width": 375,
+      "status": "PASS",
+      "http": 200,
+      "title": "CareOrbit Super Admin Portal | Enterprise Platform Control",
+      "renderedRoots": 1,
+      "consoleErrors": 0,
+      "consoleMessages": [],
+      "pageErrors": 0,
+      "failedRequests": 0,
+      "requestFailureDetails": [],
+      "blockedExternalOrigins": [],
+      "mockedExternalOrigins": [
+        "https://fonts.googleapis.com"
+      ]
+    },
+    {
+      "engine": "chromium",
+      "target": "admin",
+      "width": 768,
+      "status": "PASS",
+      "http": 200,
+      "title": "CareOrbit Super Admin Portal | Enterprise Platform Control",
+      "renderedRoots": 1,
+      "consoleErrors": 0,
+      "consoleMessages": [],
+      "pageErrors": 0,
+      "failedRequests": 0,
+      "requestFailureDetails": [],
+      "blockedExternalOrigins": [],
+      "mockedExternalOrigins": [
+        "https://fonts.googleapis.com"
+      ]
+    },
+    {
+      "engine": "chromium",
+      "target": "admin",
+      "width": 1366,
+      "status": "PASS",
+      "http": 200,
+      "title": "CareOrbit Super Admin Portal | Enterprise Platform Control",
+      "renderedRoots": 1,
+      "consoleErrors": 0,
+      "consoleMessages": [],
+      "pageErrors": 0,
+      "failedRequests": 0,
+      "requestFailureDetails": [],
+      "blockedExternalOrigins": [],
+      "mockedExternalOrigins": [
+        "https://fonts.googleapis.com"
+      ]
+    },
+    {
+      "engine": "chromium",
+      "target": "admin",
+      "width": 1920,
+      "status": "PASS",
+      "http": 200,
+      "title": "CareOrbit Super Admin Portal | Enterprise Platform Control",
+      "renderedRoots": 1,
+      "consoleErrors": 0,
+      "consoleMessages": [],
+      "pageErrors": 0,
+      "failedRequests": 0,
+      "requestFailureDetails": [],
+      "blockedExternalOrigins": [],
+      "mockedExternalOrigins": [
+        "https://fonts.googleapis.com"
+      ]
+    },
+    {
+      "engine": "firefox",
+      "target": "frontend",
+      "width": 375,
+      "status": "PASS",
+      "http": 200,
+      "title": "CareOrbit Central • Standards Home Care",
+      "renderedRoots": 1,
+      "consoleErrors": 0,
+      "consoleMessages": [],
+      "pageErrors": 0,
+      "failedRequests": 0,
+      "requestFailureDetails": [],
+      "blockedExternalOrigins": [],
+      "mockedExternalOrigins": [
+        "https://fonts.googleapis.com"
+      ]
+    },
+    {
+      "engine": "firefox",
+      "target": "frontend",
+      "width": 768,
+      "status": "PASS",
+      "http": 200,
+      "title": "CareOrbit Central • Standards Home Care",
+      "renderedRoots": 1,
+      "consoleErrors": 0,
+      "consoleMessages": [],
+      "pageErrors": 0,
+      "failedRequests": 0,
+      "requestFailureDetails": [],
+      "blockedExternalOrigins": [],
+      "mockedExternalOrigins": [
+        "https://fonts.googleapis.com"
+      ]
+    },
+    {
+      "engine": "firefox",
+      "target": "frontend",
+      "width": 1366,
+      "status": "PASS",
+      "http": 200,
+      "title": "CareOrbit Central • Standards Home Care",
+      "renderedRoots": 1,
+      "consoleErrors": 0,
+      "consoleMessages": [],
+      "pageErrors": 0,
+      "failedRequests": 0,
+      "requestFailureDetails": [],
+      "blockedExternalOrigins": [],
+      "mockedExternalOrigins": [
+        "https://fonts.googleapis.com"
+      ]
+    },
+    {
+      "engine": "firefox",
+      "target": "frontend",
+      "width": 1920,
+      "status": "PASS",
+      "http": 200,
+      "title": "CareOrbit Central • Standards Home Care",
+      "renderedRoots": 1,
+      "consoleErrors": 0,
+      "consoleMessages": [],
+      "pageErrors": 0,
+      "failedRequests": 0,
+      "requestFailureDetails": [],
+      "blockedExternalOrigins": [],
+      "mockedExternalOrigins": [
+        "https://fonts.googleapis.com"
+      ]
+    },
+    {
+      "engine": "firefox",
+      "target": "admin",
+      "width": 375,
+      "status": "PASS",
+      "http": 200,
+      "title": "CareOrbit Super Admin Portal | Enterprise Platform Control",
+      "renderedRoots": 1,
+      "consoleErrors": 0,
+      "consoleMessages": [],
+      "pageErrors": 0,
+      "failedRequests": 0,
+      "requestFailureDetails": [],
+      "blockedExternalOrigins": [],
+      "mockedExternalOrigins": [
+        "https://fonts.googleapis.com"
+      ]
+    },
+    {
+      "engine": "firefox",
+      "target": "admin",
+      "width": 768,
+      "status": "PASS",
+      "http": 200,
+      "title": "CareOrbit Super Admin Portal | Enterprise Platform Control",
+      "renderedRoots": 1,
+      "consoleErrors": 0,
+      "consoleMessages": [],
+      "pageErrors": 0,
+      "failedRequests": 0,
+      "requestFailureDetails": [],
+      "blockedExternalOrigins": [],
+      "mockedExternalOrigins": [
+        "https://fonts.googleapis.com"
+      ]
+    },
+    {
+      "engine": "firefox",
+      "target": "admin",
+      "width": 1366,
+      "status": "PASS",
+      "http": 200,
+      "title": "CareOrbit Super Admin Portal | Enterprise Platform Control",
+      "renderedRoots": 1,
+      "consoleErrors": 0,
+      "consoleMessages": [],
+      "pageErrors": 0,
+      "failedRequests": 0,
+      "requestFailureDetails": [],
+      "blockedExternalOrigins": [],
+      "mockedExternalOrigins": [
+        "https://fonts.googleapis.com"
+      ]
+    },
+    {
+      "engine": "firefox",
+      "target": "admin",
+      "width": 1920,
+      "status": "PASS",
+      "http": 200,
+      "title": "CareOrbit Super Admin Portal | Enterprise Platform Control",
+      "renderedRoots": 1,
+      "consoleErrors": 0,
+      "consoleMessages": [],
+      "pageErrors": 0,
+      "failedRequests": 0,
+      "requestFailureDetails": [],
+      "blockedExternalOrigins": [],
+      "mockedExternalOrigins": [
+        "https://fonts.googleapis.com"
+      ]
+    },
+    {
+      "engine": "webkit",
+      "status": "BLOCKED",
+      "reason": "browserType.launch: Host system is missing dependencies!"
+    }
+  ],
+  "axe": [
+    {
+      "target": "frontend",
+      "violations": [
+        {
+          "id": "button-name",
+          "impact": "critical",
+          "count": 1,
+          "help": "Buttons must have discernible text",
+          "nodes": [
+            {
+              "target": [
+                ".right-3"
+              ],
+              "html": "<button type=\"button\" class=\"absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer\" tabindex=\"-1\">",
+              "failureSummary": "Fix any of the following:\n  Element does not have inner text that is visible to screen readers\n  aria-label attribute does not exist or is empty\n  aria-labelledby attribute does not exist, references elements that do not exist or references elements that are empty\n  Element has no title attribute\n  Element does not have an implicit (wrapped) <label>\n  Element does not have an explicit <label>\n  Element's default semantics were not overridden with role=\"none\" or role=\"presentation\""
+            }
+          ]
+        },
+        {
+          "id": "landmark-one-main",
+          "impact": "moderate",
+          "count": 1,
+          "help": "Document should have one main landmark",
+          "nodes": [
+            {
+              "target": [
+                "html"
+              ],
+              "html": "<html lang=\"en\" style=\"color-scheme: light;\">",
+              "failureSummary": "Fix all of the following:\n  Document does not have a main landmark"
+            }
+          ]
+        },
+        {
+          "id": "region",
+          "impact": "moderate",
+          "count": 15,
+          "help": "All page content should be contained by landmarks",
+          "nodes": [
+            {
+              "target": [
+                ".gap-2\\.5.mb-6.items-center"
+              ],
+              "html": "<div class=\"flex items-center gap-2.5 mb-6\">",
+              "failureSummary": "Fix any of the following:\n  Some page content is not contained by landmarks"
+            },
+            {
+              "target": [
+                "h2"
+              ],
+              "html": "<h2 class=\"text-2xl font-black tracking-tight leading-snug mb-3\">Unified Clinical &amp; Operations Access</h2>",
+              "failureSummary": "Fix any of the following:\n  Some page content is not contained by landmarks"
+            },
+            {
+              "target": [
+                ".text-rose-100\\/90"
+              ],
+              "html": "<p class=\"text-xs text-rose-100/90 leading-relaxed mb-6\">Sign in to access the CareOrbit workspaces assigned to your agency account.</p>",
+              "failureSummary": "Fix any of the following:\n  Some page content is not contained by landmarks"
+            },
+            {
+              "target": [
+                ".p-3.bg-white\\/10.backdrop-blur-xs:nth-child(1) > div"
+              ],
+              "html": "<div><div class=\"text-xs font-extrabold\">CareOrbit Central</div><div class=\"text-[10px] text-rose-100/80\">Census, Intake, Charts &amp; Reports</div></div>",
+              "failureSummary": "Fix any of the following:\n  Some page content is not contained by landmarks"
+            },
+            {
+              "target": [
+                ".p-3.bg-white\\/10.backdrop-blur-xs:nth-child(2) > div"
+              ],
+              "html": "<div><div class=\"text-xs font-extrabold\">CareOrbit Home Health</div><div class=\"text-[10px] text-rose-100/80\">Clinical EHR, OASIS-E &amp; Billing</div></div>",
+              "failureSummary": "Fix any of the following:\n  Some page content is not contained by landmarks"
+            },
+            {
+              "target": [
+                ".p-3.bg-white\\/10.backdrop-blur-xs:nth-child(3) > div"
+              ],
+              "html": "<div><div class=\"text-xs font-extrabold\">CareOrbit Connect</div><div class=\"text-[10px] text-rose-100/80\">HIPAA Care Team Messaging &amp; Routes</div></div>",
+              "failureSummary": "Fix any of the following:\n  Some page content is not contained by landmarks"
+            },
+            {
+              "target": [
+                ".pt-3"
+              ],
+              "html": "<div class=\"pt-3 border-t border-white/15 text-[10px] text-rose-100/75\">HIPAA-Compliant Session • Authorized Personnel Only</div>",
+              "failureSummary": "Fix any of the following:\n  Some page content is not contained by landmarks"
+            },
+            {
+              "target": [
+                ".border-sky-200"
+              ],
+              "html": "<div class=\"mb-6 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-xs text-sky-800 dark:border-sky-900/60 dark:bg-sky-950/30 dark:text-sky-200\">",
+              "failureSummary": "Fix any of the following:\n  Some page content is not contained by landmarks"
+            },
+            {
+              "target": [
+                "h1"
+              ],
+              "html": "<h1 class=\"text-xl font-black text-slate-900 dark:text-white tracking-tight mb-1\">Welcome back</h1>",
+              "failureSummary": "Fix any of the following:\n  Some page content is not contained by landmarks"
+            },
+            {
+              "target": [
+                ".mb-5"
+              ],
+              "html": "<p class=\"text-xs text-slate-500 dark:text-slate-400 mb-5\">Enter your authorized CareOrbit credentials to continue.</p>",
+              "failureSummary": "Fix any of the following:\n  Some page content is not contained by landmarks"
+            },
+            {
+              "target": [
+                "div:nth-child(1) > label"
+              ],
+              "html": "<label class=\"block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1\">Work Email *</label>",
+              "failureSummary": "Fix any of the following:\n  Some page content is not contained by landmarks"
+            },
+            {
+              "target": [
+                ".pr-4"
+              ],
+              "html": "<input required=\"\" autocomplete=\"email\" placeholder=\"name@standardshomeca...\" class=\"w-full pl-10 pr-4 py...\" type=\"email\" value=\"\" style=\"\">",
+              "failureSummary": "Fix any of the following:\n  Some page content is not contained by landmarks"
+            },
+            {
+              "target": [
+                "div:nth-child(2) > label"
+              ],
+              "html": "<label class=\"block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1\">Password *</label>",
+              "failureSummary": "Fix any of the following:\n  Some page content is not contained by landmarks"
+            },
+            {
+              "target": [
+                ".pr-10"
+              ],
+              "html": "<input required=\"\" autocomplete=\"current-password\" placeholder=\"Enter your password\" class=\"w-full pl-10 pr-10 p...\" type=\"password\" value=\"\" style=\"\">",
+              "failureSummary": "Fix any of the following:\n  Some page content is not contained by landmarks"
+            },
+            {
+              "target": [
+                ".mt-6 > div"
+              ],
+              "html": "<div><div class=\"text-xs font-extrabold text-slate-900 dark:text-white\">Interested in CareOrbit for your agency?</div><div class=\"text-[11px] text-slate-500 dark:text-slate-400\">Request a personalized walkthrough with ou",
+              "failureSummary": "Fix any of the following:\n  Some page content is not contained by landmarks"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "target": "admin",
+      "violations": [
+        {
+          "id": "button-name",
+          "impact": "critical",
+          "count": 1,
+          "help": "Buttons must have discernible text",
+          "nodes": [
+            {
+              "target": [
+                ".right-3"
+              ],
+              "html": "<button type=\"button\" class=\"absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer\" tabindex=\"-1\">",
+              "failureSummary": "Fix any of the following:\n  Element does not have inner text that is visible to screen readers\n  aria-label attribute does not exist or is empty\n  aria-labelledby attribute does not exist, references elements that do not exist or references elements that are empty\n  Element has no title attribute\n  Element does not have an implicit (wrapped) <label>\n  Element does not have an explicit <label>\n  Element's default semantics were not overridden with role=\"none\" or role=\"presentation\""
+            }
+          ]
+        },
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "count": 1,
+          "help": "Elements must meet minimum color contrast ratio thresholds",
+          "nodes": [
+            {
+              "target": [
+                ".pt-3"
+              ],
+              "html": "<div class=\"pt-3 border-t border-pearl-100 dark:border-charcoal-750 text-center text-[11px] text-slate-400\">Authorized Super Administrator access only • No self-registration permitted</div>",
+              "failureSummary": "Fix any of the following:\n  Element has insufficient color contrast of 2.56 (foreground color: #94a3b8, background color: #ffffff, font size: 8.3pt (11px), font weight: normal). Expected contrast ratio of 4.5:1"
+            }
+          ]
+        },
+        {
+          "id": "landmark-one-main",
+          "impact": "moderate",
+          "count": 1,
+          "help": "Document should have one main landmark",
+          "nodes": [
+            {
+              "target": [
+                "html"
+              ],
+              "html": "<html lang=\"en\">",
+              "failureSummary": "Fix all of the following:\n  Document does not have a main landmark"
+            }
+          ]
+        },
+        {
+          "id": "region",
+          "impact": "moderate",
+          "count": 7,
+          "help": "All page content should be contained by landmarks",
+          "nodes": [
+            {
+              "target": [
+                ".gap-3 > div:nth-child(2)"
+              ],
+              "html": "<div><div class=\"text-[10px] font-black uppercase tracking-widest text-rose-200\">CareOrbit Governance</div><h1 class=\"text-xl font-black tracking-tight\">Platform Admin Portal</h1></div>",
+              "failureSummary": "Fix any of the following:\n  Some page content is not contained by landmarks"
+            },
+            {
+              "target": [
+                "p"
+              ],
+              "html": "<p class=\"text-xs text-rose-100/90 leading-relaxed\">Secure access for the Super Administrator and platform team members with an active role assignment.</p>",
+              "failureSummary": "Fix any of the following:\n  Some page content is not contained by landmarks"
+            },
+            {
+              "target": [
+                "div:nth-child(1) > label"
+              ],
+              "html": "<label class=\"block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5\">Administrator Email</label>",
+              "failureSummary": "Fix any of the following:\n  Some page content is not contained by landmarks"
+            },
+            {
+              "target": [
+                ".pr-4"
+              ],
+              "html": "<input required=\"\" autocomplete=\"email\" placeholder=\"admin@careorbit.heal...\" class=\"w-full pl-10 pr-4 py...\" type=\"email\" value=\"\" style=\"\">",
+              "failureSummary": "Fix any of the following:\n  Some page content is not contained by landmarks"
+            },
+            {
+              "target": [
+                "div:nth-child(2) > label"
+              ],
+              "html": "<label class=\"block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5\">Password</label>",
+              "failureSummary": "Fix any of the following:\n  Some page content is not contained by landmarks"
+            },
+            {
+              "target": [
+                ".pr-10"
+              ],
+              "html": "<input required=\"\" autocomplete=\"current-password\" placeholder=\"Enter administrator ...\" class=\"w-full pl-10 pr-10 p...\" type=\"password\" value=\"\" style=\"\">",
+              "failureSummary": "Fix any of the following:\n  Some page content is not contained by landmarks"
+            },
+            {
+              "target": [
+                ".pt-3"
+              ],
+              "html": "<div class=\"pt-3 border-t border-pearl-100 dark:border-charcoal-750 text-center text-[11px] text-slate-400\">Authorized Super Administrator access only • No self-registration permitted</div>",
+              "failureSummary": "Fix any of the following:\n  Some page content is not contained by landmarks"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

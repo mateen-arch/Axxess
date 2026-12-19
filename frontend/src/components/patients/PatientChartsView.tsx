@@ -89,7 +89,9 @@ export const PatientChartsView: React.FC<PatientChartsViewProps> = ({
   // Filter Patients
   const filteredPatients = useMemo(() => {
     return patients.filter((p) => {
-      if (String(p.serviceLine || 'home_health').toLowerCase() !== 'home_health') return false;
+      if (window.location.pathname.includes('/home-health') && String(p.serviceLine || 'home_health').toLowerCase() !== 'home_health') {
+        return false;
+      }
       if (selectedBranch !== 'All' && (p.branch || '') !== selectedBranch) return false;
       // Status filter
       if (selectedStatus !== 'All') {
@@ -121,8 +123,8 @@ export const PatientChartsView: React.FC<PatientChartsViewProps> = ({
 
   // Currently Selected Patient
   const currentPatient: Patient | undefined = useMemo(() => {
-    return patients.find((p) => p.id === selectedPatientId) || filteredPatients[0] || patients[0];
-  }, [patients, selectedPatientId, filteredPatients]);
+    return filteredPatients.find((p) => p.id === selectedPatientId) || filteredPatients[0];
+  }, [selectedPatientId, filteredPatients]);
 
   // Fetch tasks when selected patient changes
   useEffect(() => {

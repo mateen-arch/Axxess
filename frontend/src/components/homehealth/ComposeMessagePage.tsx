@@ -50,7 +50,7 @@ export interface MessageAttachment {
 }
 
 export const ComposeMessagePage: React.FC<ComposeMessagePageProps> = ({ onBack, onMessageSent }) => {
-  const { organization, patients, clinicians, addMessage, refreshDashboardData } = useHealthcare();
+  const { organization, patients, clinicians, addMessage, refreshDashboardData, setHomeHealthTab } = useHealthcare();
 
   // Populate recipients dynamically from actual clinicians with standardized roles (no dummy hardcoded data)
   const recipientsList: RecipientItem[] = useMemo(() => {
@@ -450,11 +450,18 @@ export const ComposeMessagePage: React.FC<ComposeMessagePageProps> = ({ onBack, 
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-3">
+        <div className="flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setHomeHealthTab('my-messages')}
+            className="h-8 rounded-xl border border-rose-200 bg-rose-50 px-3 text-xs font-bold text-rose-700 shadow-2xs transition hover:bg-rose-100 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300 cursor-pointer"
+          >
+            My Messages
+          </button>
           <button
             type="button"
             onClick={onBack}
-            className="h-8 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-bold text-slate-700 shadow-2xs transition hover:bg-pearl-100 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-300"
+            className="h-8 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-bold text-slate-700 shadow-2xs transition hover:bg-pearl-100 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-300 cursor-pointer"
           >
             Cancel
           </button>
