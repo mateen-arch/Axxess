@@ -402,10 +402,10 @@ export const ReportCenterView: React.FC<ReportCenterViewProps> = () => {
     };
     const reportTitle = titleMap[activeRoute as Exclude<ReportRoute, 'center'>];
 
-    const allVisits = (employeeVisits && employeeVisits.length > 0) ? employeeVisits : (visits || []);
+    const allVisits: any[] = (employeeVisits && employeeVisits.length > 0) ? employeeVisits : (visits || []);
     const filtered = allVisits.filter((v) => {
       if (selectedPeople.length > 0) {
-        const matchId = activeRoute === 'employee-schedule' ? v.clinicianId : v.patientId;
+        const matchId = activeRoute === 'employee-schedule' ? (v.clinicianId || v.employeeId) : v.patientId;
         if (!matchId || !selectedPeople.includes(matchId)) return false;
       }
       if (selectedStatuses.length > 0) {
@@ -417,9 +417,9 @@ export const ReportCenterView: React.FC<ReportCenterViewProps> = () => {
 
     const rows = filtered.map((v) => [
       v.patientName || '',
-      v.clinicianName || '',
-      v.visitType || '',
-      v.scheduledDate || '',
+      v.clinicianName || v.employeeName || '',
+      v.visitType || v.taskName || '',
+      v.scheduledDate || v.date || '',
       v.status || '',
     ]);
 
