@@ -737,25 +737,67 @@ export const CreateEpisodePage: React.FC<CreateEpisodePageProps> = ({ onBack, on
                     <span className="mb-1.5 flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
                       Primary Physician <span className="text-rose-600 font-extrabold">*</span>
                     </span>
-                    <div className="relative flex items-center">
-                      <input
-                        type="text"
-                        value={primaryPhysician}
-                        onChange={(e) => setPrimaryPhysician(e.target.value)}
-                        placeholder="Enter physician name or click search"
-                        className={`w-full h-10 rounded-xl border bg-white dark:bg-charcoal-800 pl-3.5 pr-10 text-xs font-medium text-slate-900 dark:text-slate-100 shadow-2xs outline-none transition focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 ${showErrors && errors.primaryPhysician
-                          ? 'border-rose-400 ring-1 ring-rose-400/30'
-                          : 'border-pearl-200 dark:border-charcoal-700 hover:border-pearl-300'
-                          }`}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPhysicianModal(true)}
-                        className="absolute right-1.5 flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-charcoal-750 dark:hover:text-rose-400 transition"
-                        title="Search physician database"
-                      >
-                        <Search size={15} />
-                      </button>
+                    <div className="relative">
+                      <div className="relative flex items-center">
+                        <input
+                          type="text"
+                          value={primaryPhysician}
+                          onChange={(e) => {
+                            setPrimaryPhysician(e.target.value);
+                            setShowPhysicianModal(true);
+                          }}
+                          onFocus={() => setShowPhysicianModal(true)}
+                          placeholder="Search or select primary physician..."
+                          className={`w-full h-10 rounded-xl border bg-white dark:bg-charcoal-800 pl-3.5 pr-10 text-xs font-medium text-slate-900 dark:text-slate-100 shadow-2xs outline-none transition focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 ${showErrors && errors.primaryPhysician
+                            ? 'border-rose-400 ring-1 ring-rose-400/30'
+                            : 'border-pearl-200 dark:border-charcoal-700 hover:border-pearl-300'
+                            }`}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPhysicianModal((prev) => !prev)}
+                          className="absolute right-1.5 flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-charcoal-750 dark:hover:text-rose-400 transition"
+                          title="Toggle physician list"
+                        >
+                          <Search size={15} />
+                        </button>
+                      </div>
+                      {showPhysicianModal && (
+                        <div className="absolute z-40 mt-1 w-full max-h-56 overflow-y-auto rounded-xl border border-pearl-200 dark:border-charcoal-700 bg-white dark:bg-charcoal-800 shadow-lg py-1">
+                          {(() => {
+                            const q = primaryPhysician.trim().toLowerCase();
+                            const matches = physicianList.filter((doc: any) => {
+                              const fullName = (doc.name || `${doc.firstName || ''} ${doc.lastName || ''}`).toLowerCase();
+                              const npi = (doc.npi || '').toLowerCase();
+                              return !q || fullName.includes(q) || npi.includes(q);
+                            });
+                            if (matches.length === 0) {
+                              return (
+                                <div className="px-3 py-2.5 text-xs text-slate-500">
+                                  No matching physicians found.
+                                </div>
+                              );
+                            }
+                            return matches.map((doc: any) => {
+                              const displayName = doc.name || `${doc.firstName || ''} ${doc.lastName || ''}`.trim();
+                              return (
+                                <button
+                                  key={doc.id || displayName}
+                                  type="button"
+                                  onClick={() => {
+                                    setPrimaryPhysician(displayName);
+                                    setShowPhysicianModal(false);
+                                  }}
+                                  className="w-full px-3 py-2 text-left text-xs hover:bg-rose-50 dark:hover:bg-charcoal-750 flex items-center justify-between gap-2"
+                                >
+                                  <span className="font-semibold text-slate-800 dark:text-slate-100">{displayName}</span>
+                                  {doc.npi && <span className="text-[11px] text-slate-400 font-mono">NPI: {doc.npi}</span>}
+                                </button>
+                              );
+                            });
+                          })()}
+                        </div>
+                      )}
                     </div>
                     {showErrors && errors.primaryPhysician && (
                       <span className="mt-1 flex items-center gap-1 text-[11px] font-semibold text-rose-600 dark:text-rose-400">

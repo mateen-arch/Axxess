@@ -548,7 +548,7 @@ export const CreateCommunicationNotePage: React.FC<CreateCommunicationNotePagePr
             </div>
 
             {/* SECTION 1: Communication Note Header Grid */}
-            <section className="glass-panel overflow-hidden rounded-2xl border border-pearl-200/90 dark:border-charcoal-700/80 bg-white/95 dark:bg-charcoal-850/95 shadow-2xs backdrop-blur-md p-6">
+            <section className="glass-panel overflow-visible relative z-20 rounded-2xl border border-pearl-200/90 dark:border-charcoal-700/80 bg-white/95 dark:bg-charcoal-850/95 shadow-2xs backdrop-blur-md p-6">
               <div className="mb-5 flex items-center gap-2 pb-3 border-b border-pearl-200/80 dark:border-charcoal-700/80">
                 <FileText size={16} className="text-rose-600 dark:text-rose-400" />
                 <h2 className="text-sm font-black uppercase tracking-wider text-slate-900 dark:text-white">
@@ -687,7 +687,7 @@ export const CreateCommunicationNotePage: React.FC<CreateCommunicationNotePagePr
                       </div>
 
                       {showPhysicianDropdown && filteredPhysicians.length > 0 && (
-                        <div className="absolute top-10 left-0 z-30 mt-1 max-h-48 w-full overflow-y-auto rounded-xl border border-pearl-200 bg-white p-1.5 shadow-lg dark:border-charcoal-700 dark:bg-charcoal-850">
+                        <div className="absolute top-10 left-0 z-50 mt-1 max-h-48 w-full overflow-y-auto rounded-xl border border-pearl-200 bg-white p-1.5 shadow-lg dark:border-charcoal-700 dark:bg-charcoal-850">
                           {filteredPhysicians.map((doc) => (
                             <button
                               key={doc}
@@ -723,7 +723,7 @@ export const CreateCommunicationNotePage: React.FC<CreateCommunicationNotePagePr
             </section>
 
             {/* SECTION 2: Templates & Communication Text */}
-            <section className="glass-panel overflow-hidden rounded-2xl border border-pearl-200/90 dark:border-charcoal-700/80 bg-white/95 dark:bg-charcoal-850/95 shadow-2xs backdrop-blur-md p-6">
+            <section className="glass-panel overflow-visible relative z-20 rounded-2xl border border-pearl-200/90 dark:border-charcoal-700/80 bg-white/95 dark:bg-charcoal-850/95 shadow-2xs backdrop-blur-md p-6">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-pearl-200/80 dark:border-charcoal-700/80">
                 <div className="flex items-center gap-2">
                   <FileText size={16} className="text-rose-600 dark:text-rose-400" />
@@ -838,7 +838,7 @@ export const CreateCommunicationNotePage: React.FC<CreateCommunicationNotePagePr
             </section>
 
             {/* SECTION 3: Electronic Signature */}
-            <section className="glass-panel overflow-hidden rounded-2xl border border-pearl-200/90 dark:border-charcoal-700/80 bg-white/95 dark:bg-charcoal-850/95 shadow-2xs backdrop-blur-md p-6">
+            <section className="glass-panel overflow-visible relative z-20 rounded-2xl border border-pearl-200/90 dark:border-charcoal-700/80 bg-white/95 dark:bg-charcoal-850/95 shadow-2xs backdrop-blur-md p-6">
               <div className="mb-5 flex items-center gap-2 pb-3 border-b border-pearl-200/80 dark:border-charcoal-700/80">
                 <FileCheck2 size={16} className="text-rose-600 dark:text-rose-400" />
                 <h2 className="text-sm font-black uppercase tracking-wider text-slate-900 dark:text-white">
