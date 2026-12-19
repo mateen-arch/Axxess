@@ -96,7 +96,7 @@ export const ScheduleVisitActionMenu: React.FC<ScheduleVisitActionMenuProps> = (
       window.dispatchEvent(new PopStateEvent('popstate'));
     } else {
       setCurrentWebsite('home_health');
-      setHomeHealthTab('edit_profile');
+      setHomeHealthTab('edit-profile');
     }
   };
 
