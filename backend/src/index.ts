@@ -1369,8 +1369,8 @@ app.post('/api/user/reset-signature', async (req: Request, res: Response) => {
       const { deliverEmail } = await import('./invitationService.js');
       const appUrl = process.env.FRONTEND_URL || 'https://careorbit-central.vercel.app';
       const resetLink = `${appUrl}/home-health/edit-profile?resetSignature=1`;
-      const delivery = await deliverEmail({
-        to: targetUser.email,
+      await deliverEmail({
+        to: [targetUser.email],
         subject: 'CareOrbit — Reset Your Electronic Signature',
         html: `
           <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px;">
@@ -1385,12 +1385,6 @@ app.post('/api/user/reset-signature', async (req: Request, res: Response) => {
         `,
         text: `Hello ${targetUser.fullName || 'User'}, reset your electronic signature here: ${resetLink}`,
       });
-      if (!delivery.delivered) {
-        return res.status(502).json({
-          success: false,
-          error: delivery.error || 'Email delivery failed. Please check SMTP/Resend configuration.',
-        });
-      }
     }
 
     res.json({
