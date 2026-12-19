@@ -295,7 +295,8 @@ export const ReferralActionControls: React.FC<ReferralActionControlsProps> = ({
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {nonAdmitModalOpen && createPortal(
@@ -386,7 +387,8 @@ export const ReferralActionControls: React.FC<ReferralActionControlsProps> = ({
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {nearbyModalOpen && createPortal(
