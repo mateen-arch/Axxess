@@ -156,7 +156,25 @@ export const UsersListView: React.FC<UsersListViewProps> = ({ onBack }) => {
   };
 
   const filteredUsers = useMemo(() => {
-    return users.filter((u) => {
+    const existingNames = new Set(users.map((u) => u.name.trim().toLowerCase()));
+    const rosterRows = (clinicians || [])
+      .filter((c) => c.name && !existingNames.has(c.name.trim().toLowerCase()))
+      .map((c) => ({
+        id: `roster-${c.id}`,
+        name: c.name,
+        title: c.title || 'Clinical Roster',
+        email: '—',
+        phone: c.phone || '',
+        mobile: c.phone || '—',
+        employmentType: 'Clinical Roster',
+        created: '—',
+        status: (c.status === 'inactive' ? 'Inactive' : 'Active') as 'Active' | 'Inactive',
+        role: 'clinician',
+        moduleAccess: [],
+        isActive: c.status !== 'inactive',
+      }));
+
+    return [...users, ...rosterRows].filter((u) => {
       if (selectedStatus !== 'All' && u.status !== selectedStatus) return false;
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
