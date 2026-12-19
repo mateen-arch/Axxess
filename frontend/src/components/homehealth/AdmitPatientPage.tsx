@@ -27,6 +27,7 @@ import {
 import { useHealthcare } from '../../context/HealthcareContext';
 import { api } from '../../services/api';
 import { useAgencyPhysicians } from '../../hooks/useAgencyPhysicians';
+import { PDGMModelingToolModal } from './PDGMModelingToolModal';
 
 export type AdmissionValue = string | boolean | string[];
 export type PatientAdmissionFormData = Record<string, AdmissionValue>;
@@ -1400,53 +1401,12 @@ export const AdmitPatientPage: React.FC<{
       )}
 
       {/* PDGM Modeling Tool Modal */}
-      {showPDGM && (
-        <div
-          className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm"
-          onMouseDown={(event) => event.target === event.currentTarget && setShowPDGM(false)}
-        >
-          <div role="dialog" aria-modal="true" className="w-full max-w-lg rounded-2xl border border-pearl-200 bg-white p-6 shadow-2xl dark:border-charcoal-700 dark:bg-charcoal-850">
-            <div className="flex items-start justify-between">
-              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">
-              </span>
-              <button
-                type="button"
-                onClick={() => setShowPDGM(false)}
-                aria-label="Close PDGM tool"
-                className="text-slate-400 hover:text-slate-700 dark:hover:text-white"
-              >
-                <X size={18} />
-              </button>
-            </div>
-            <h2 className="mt-4 text-xl font-black text-slate-950 dark:text-white">PDGM Modeling Tool</h2>
-            <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-              Preview the clinical categories and payment grouping calculated for this admission sequence under the Patient-Driven Groupings Model.
-            </p>
-            <div className="mt-5 grid grid-cols-2 gap-3">
-              {[
-                ['Payment source', arrayValue('paymentSources').join(', ') || 'Not selected'],
-                ['Episode timing', stringValue('episodeTiming') || 'Not selected'],
-                ['Primary diagnosis', stringValue('primaryDiagnosisCode') || 'Not entered'],
-                ['Services required', arrayValue('servicesRequired').join(', ') || 'Not selected'],
-              ].map(([label, value]) => (
-                <div key={label} className="rounded-xl border border-pearl-200/80 bg-pearl-50/70 p-3 dark:border-charcoal-700 dark:bg-charcoal-800">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{label}</p>
-                  <p className="mt-1 truncate text-xs font-bold text-slate-800 dark:text-slate-100">{value}</p>
-                </div>
-              ))}
-            </div>
-            <div className="mt-6 flex justify-end">
-              <button
-                type="button"
-                onClick={() => setShowPDGM(false)}
-                className="h-10 rounded-xl bg-rose-600 px-5 text-xs font-bold text-white shadow-2xs hover:bg-rose-700 transition"
-              >
-                Close Preview
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <PDGMModelingToolModal
+        isOpen={showPDGM}
+        onClose={() => setShowPDGM(false)}
+        initialPrimaryDiagnosis={stringValue('primaryDiagnosis')}
+        initialPrimaryCode={stringValue('primaryDiagnosisCode')}
+      />
     </div>
   );
 };

@@ -518,8 +518,8 @@ export const CreateInsurancePayerPage: React.FC<CreateInsurancePayerPageProps> =
     setHasContract('No');
     setContractEffectiveDate('');
     setContractExpirationDate('');
-    setContractDocsCount(0);
-    setAdditionalDocsCount(0);
+    setContractDocuments([]);
+    setAdditionalDocuments([]);
     setAccountManagerFirstName('');
     setAccountManagerLastName('');
     setAccountManagerPhone1('');
