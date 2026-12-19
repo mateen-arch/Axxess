@@ -99,6 +99,12 @@ export const EditProfilePage: React.FC<EditProfilePageProps> = ({
   const [currentSignature, setCurrentSignature] = useState('');
   const [newSignature, setNewSignature] = useState('');
   const [confirmSignature, setConfirmSignature] = useState('');
+  const [showResetSignatureFormModal, setShowResetSignatureFormModal] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return new URLSearchParams(window.location.search).get('resetSignature') === '1';
+  });
+  const [sigResetError, setSigResetError] = useState('');
+  const [sigResetSaving, setSigResetSaving] = useState(false);
 
   // 3. Address & Telecommunications (loaded from PostgreSQL)
   const [addressLine1, setAddressLine1] = useState('');
@@ -536,54 +542,6 @@ export const EditProfilePage: React.FC<EditProfilePageProps> = ({
                   </div>
                 </section>
 
-                {/* Box 2: Electronic Signature */}
-                <section className="glass-panel rounded-2xl border border-pearl-200/90 dark:border-charcoal-700/80 bg-white/95 dark:bg-charcoal-850/95 p-5 sm:p-6 shadow-2xs backdrop-blur-md">
-                  <h2 className="text-sm font-black uppercase tracking-wider text-slate-900 dark:text-white mb-4 flex items-center gap-2">
-                    <FileSignature size={16} className="text-rose-600" />
-                    Electronic Signature
-                  </h2>
-
-                  <div className="space-y-3.5">
-                    <div className="space-y-1">
-                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                        Current Signature:
-                      </label>
-                      <input
-                        type="password"
-                        value={currentSignature}
-                        onChange={(e) => setCurrentSignature(e.target.value)}
-                        placeholder="Enter current PIN / signature"
-                        className="w-full h-9 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-medium text-slate-900 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
-                      />
-                    </div>
-
-                    <div className="space-y-1">
-                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                        New Signature:
-                      </label>
-                      <input
-                        type="password"
-                        value={newSignature}
-                        onChange={(e) => setNewSignature(e.target.value)}
-                        placeholder="Enter new 4-8 digit signature PIN"
-                        className="w-full h-9 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-medium text-slate-900 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
-                      />
-                    </div>
-
-                    <div className="space-y-1">
-                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                        Confirm New Signature:
-                      </label>
-                      <input
-                        type="password"
-                        value={confirmSignature}
-                        onChange={(e) => setConfirmSignature(e.target.value)}
-                        placeholder="Confirm new signature PIN"
-                        className="w-full h-9 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-medium text-slate-900 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-100 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20"
-                      />
-                    </div>
-                  </div>
-                </section>
               </div>
 
               {/* Box 3: Address & Telecommunications */}
@@ -822,6 +780,100 @@ export const EditProfilePage: React.FC<EditProfilePageProps> = ({
           )}
         </div>
       </div>
+
+      {showResetSignatureFormModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-md rounded-2xl border border-pearl-200 bg-white p-6 shadow-2xl dark:border-charcoal-700 dark:bg-charcoal-900 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
+                <FileSignature size={18} className="text-rose-600" />
+                Reset Electronic Signature
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowResetSignatureFormModal(false)}
+                className="text-slate-400 hover:text-slate-600"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Current Signature:
+                </label>
+                <input
+                  type="password"
+                  value={currentSignature}
+                  onChange={(e) => setCurrentSignature(e.target.value)}
+                  placeholder="Enter current PIN / signature"
+                  className="w-full h-9 rounded-xl border border-pearl-200 bg-white px-3 text-xs dark:border-charcoal-700 dark:bg-charcoal-800"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  New Signature:
+                </label>
+                <input
+                  type="password"
+                  value={newSignature}
+                  onChange={(e) => setNewSignature(e.target.value)}
+                  placeholder="Enter new 4-8 digit signature PIN"
+                  className="w-full h-9 rounded-xl border border-pearl-200 bg-white px-3 text-xs dark:border-charcoal-700 dark:bg-charcoal-800"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Confirm New Signature:
+                </label>
+                <input
+                  type="password"
+                  value={confirmSignature}
+                  onChange={(e) => setConfirmSignature(e.target.value)}
+                  placeholder="Confirm new signature PIN"
+                  className="w-full h-9 rounded-xl border border-pearl-200 bg-white px-3 text-xs dark:border-charcoal-700 dark:bg-charcoal-800"
+                />
+              </div>
+              {sigResetError && <p className="text-xs text-rose-600">{sigResetError}</p>}
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowResetSignatureFormModal(false)}
+                className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={sigResetSaving}
+                onClick={async () => {
+                  if (!newSignature || newSignature.length < 4 || newSignature !== confirmSignature) {
+                    setSigResetError('New signature (4-8 digits) and confirmation must match.');
+                    return;
+                  }
+                  setSigResetSaving(true);
+                  setSigResetError('');
+                  try {
+                    await api.updateUserProfile({ newSignature, currentSignature });
+                    setShowResetSignatureFormModal(false);
+                    setCurrentSignature('');
+                    setNewSignature('');
+                    setConfirmSignature('');
+                  } catch (err: any) {
+                    setSigResetError(err?.message || 'Failed to reset signature.');
+                  } finally {
+                    setSigResetSaving(false);
+                  }
+                }}
+                className="px-4 py-2 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-lg disabled:opacity-50"
+              >
+                {sigResetSaving ? 'Resetting...' : 'Reset Signature'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
