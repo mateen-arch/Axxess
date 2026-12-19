@@ -14,6 +14,7 @@ import {
   ArrowRight
 } from 'lucide-react';
 import { api } from '../../services/api';
+import { useAgencyBranches } from '../../hooks/useAgencyBranches';
 
 export interface NonVisitActivity {
   id: string;
@@ -57,16 +58,26 @@ export const NonVisitActivityModal: React.FC<NonVisitActivityModalProps> = ({
   const [toastMessage, setToastMessage] = useState<string>('');
   const [errorMessage, setErrorMessage] = useState<string>('');
 
+  const branches = useAgencyBranches();
   // Form state
-  const [activityType, setActivityType] = useState<string>(ACTIVITY_TYPES[0]);
+  const [activityType, setActivityType] = useState<string>('');
   const [activityDate, setActivityDate] = useState<string>(
     new Date().toISOString().split('T')[0]
   );
-  const [startTime, setStartTime] = useState<string>('09:00 AM');
-  const [endTime, setEndTime] = useState<string>('09:45 AM');
-  const [durationMinutes, setDurationMinutes] = useState<number>(45);
-  const [mileage, setMileage] = useState<number>(0);
+  const [branch, setBranch] = useState<string>('');
+  const [travelStartTime, setTravelStartTime] = useState<string>('08:30');
+  const [travelEndTime, setTravelEndTime] = useState<string>('09:00');
+  const [startTime, setStartTime] = useState<string>('09:00');
+  const [endTime, setEndTime] = useState<string>('09:45');
+  const [mileage, setMileage] = useState<string>('0');
+  const [destination, setDestination] = useState<string>('NA');
   const [comments, setComments] = useState<string>('');
+
+  useEffect(() => {
+    if (!branch && branches.length > 0) {
+      setBranch(branches[0]);
+    }
+  }, [branches, branch]);
 
   const fetchActivities = async () => {
     try {
@@ -93,13 +104,31 @@ export const NonVisitActivityModal: React.FC<NonVisitActivityModalProps> = ({
     setTimeout(() => setToastMessage(''), 3000);
   };
 
+  const toMinutes = (t: string) => {
+    const [h, m] = String(t || '').split(':').map(Number);
+    return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : NaN;
+  };
+
   const handleCreateActivity = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage('');
     if (!activityType || !activityDate) {
-      setErrorMessage('Please fill in all required fields.');
+      setErrorMessage('Please select a Non-Visit Activity and NVA Date.');
       return;
     }
+    const tStart = toMinutes(travelStartTime);
+    const tEnd = toMinutes(travelEndTime);
+    if (travelStartTime && travelEndTime && Number.isFinite(tStart) && Number.isFinite(tEnd) && tEnd <= tStart) {
+      setErrorMessage('Travel End Time must be after Travel Start Time.');
+      return;
+    }
+    const nStart = toMinutes(startTime);
+    const nEnd = toMinutes(endTime);
+    if (startTime && endTime && Number.isFinite(nStart) && Number.isFinite(nEnd) && nEnd <= nStart) {
+      setErrorMessage('NVA End Time must be after NVA Start Time.');
+      return;
+    }
+    const computedDuration = Number.isFinite(nStart) && Number.isFinite(nEnd) && nEnd > nStart ? nEnd - nStart : 30;
 
     try {
       setSubmitting(true);
@@ -109,18 +138,23 @@ export const NonVisitActivityModal: React.FC<NonVisitActivityModalProps> = ({
         activityDate,
         startTime,
         endTime,
-        durationMinutes: Number(durationMinutes) || 30,
+        durationMinutes: computedDuration,
         mileage: Number(mileage) || 0,
-        comments,
+        comments: [
+          branch ? `Branch: ${branch}` : '',
+          travelStartTime && travelEndTime ? `Travel: ${travelStartTime}-${travelEndTime}` : '',
+          destination && destination !== 'NA' ? `Destination: ${destination}` : '',
+          comments.trim(),
+        ].filter(Boolean).join(' | '),
       });
 
       setActivities((prev) => [newAct, ...prev]);
       showToast('Non-visit activity logged successfully!');
       setActiveTab('list');
-      // Reset form
+      setActivityType('');
       setComments('');
-      setMileage(0);
-      setDurationMinutes(30);
+      setMileage('0');
+      setDestination('NA');
     } catch (err: any) {
       console.error('Failed to log activity:', err);
       setErrorMessage(err.message || 'Failed to record activity');
@@ -340,120 +374,186 @@ export const NonVisitActivityModal: React.FC<NonVisitActivityModalProps> = ({
                 </div>
               )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Activity Type *
+              <div className="rounded-xl border border-pearl-200 bg-pearl-50/40 p-4 space-y-3 dark:border-charcoal-700 dark:bg-charcoal-850/60">
+                <div className="grid grid-cols-1 sm:grid-cols-12 items-center gap-2">
+                  <label className="sm:col-span-4 text-xs font-medium text-slate-700 dark:text-slate-300">
+                    NVA Date
                   </label>
-                  <select
-                    value={activityType}
-                    onChange={(e) => setActivityType(e.target.value)}
-                    className="w-full rounded-xl border border-pearl-200 bg-white px-3 py-2 text-xs font-medium text-slate-800 focus:border-rose-500 focus:outline-hidden dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-200"
-                    required
-                  >
-                    {ACTIVITY_TYPES.map((t) => (
-                      <option key={t} value={t}>
-                        {t}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="sm:col-span-8">
+                    <input
+                      type="date"
+                      value={activityDate}
+                      onChange={(e) => setActivityDate(e.target.value)}
+                      className="w-full h-9 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-medium text-slate-800 focus:border-rose-500 focus:outline-hidden dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-200"
+                      required
+                    />
+                  </div>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Date *
+                <div className="grid grid-cols-1 sm:grid-cols-12 items-center gap-2">
+                  <label className="sm:col-span-4 text-xs font-black text-slate-900 dark:text-white">
+                    Non-Visit Activity *
                   </label>
-                  <input
-                    type="date"
-                    value={activityDate}
-                    onChange={(e) => setActivityDate(e.target.value)}
-                    className="w-full rounded-xl border border-pearl-200 bg-white px-3 py-2 text-xs font-medium text-slate-800 focus:border-rose-500 focus:outline-hidden dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-200"
-                    required
-                  />
+                  <div className="sm:col-span-8">
+                    <select
+                      value={activityType}
+                      onChange={(e) => setActivityType(e.target.value)}
+                      className="w-full h-9 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-medium text-slate-800 focus:border-rose-500 focus:outline-hidden dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-200"
+                      required
+                    >
+                      <option value="">--Select Task--</option>
+                      {ACTIVITY_TYPES.map((t) => (
+                        <option key={t} value={t}>
+                          {t}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Start Time
+                <div className="grid grid-cols-1 sm:grid-cols-12 items-center gap-2">
+                  <label className="sm:col-span-4 text-xs font-medium text-slate-700 dark:text-slate-300">
+                    Branch
                   </label>
-                  <input
-                    type="text"
-                    value={startTime}
-                    onChange={(e) => setStartTime(e.target.value)}
-                    placeholder="09:00 AM"
-                    className="w-full rounded-xl border border-pearl-200 bg-white px-3 py-2 text-xs font-medium text-slate-800 focus:border-rose-500 focus:outline-hidden dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-200"
-                  />
+                  <div className="sm:col-span-8">
+                    <select
+                      value={branch}
+                      onChange={(e) => setBranch(e.target.value)}
+                      className="w-full h-9 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-medium text-slate-800 focus:border-rose-500 focus:outline-hidden dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-200"
+                    >
+                      <option value="">Select Branch</option>
+                      {branches.map((b) => (
+                        <option key={b} value={b}>{b}</option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    End Time
+                <div className="grid grid-cols-1 sm:grid-cols-12 items-center gap-2">
+                  <label className="sm:col-span-4 text-xs font-medium text-slate-700 dark:text-slate-300">
+                    Travel Start Time
                   </label>
-                  <input
-                    type="text"
-                    value={endTime}
-                    onChange={(e) => setEndTime(e.target.value)}
-                    placeholder="09:45 AM"
-                    className="w-full rounded-xl border border-pearl-200 bg-white px-3 py-2 text-xs font-medium text-slate-800 focus:border-rose-500 focus:outline-hidden dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-200"
-                  />
+                  <div className="sm:col-span-8">
+                    <input
+                      type="time"
+                      value={travelStartTime}
+                      onChange={(e) => setTravelStartTime(e.target.value)}
+                      className="w-full h-9 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-medium text-slate-800 focus:border-rose-500 focus:outline-hidden dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-200"
+                    />
+                  </div>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Duration (Minutes) *
+                <div className="grid grid-cols-1 sm:grid-cols-12 items-center gap-2">
+                  <label className="sm:col-span-4 text-xs font-medium text-slate-700 dark:text-slate-300">
+                    Travel End Time
                   </label>
-                  <input
-                    type="number"
-                    min="1"
-                    value={durationMinutes}
-                    onChange={(e) => setDurationMinutes(Number(e.target.value))}
-                    className="w-full rounded-xl border border-pearl-200 bg-white px-3 py-2 text-xs font-medium text-slate-800 focus:border-rose-500 focus:outline-hidden dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-200"
-                    required
-                  />
+                  <div className="sm:col-span-8">
+                    <input
+                      type="time"
+                      value={travelEndTime}
+                      onChange={(e) => setTravelEndTime(e.target.value)}
+                      className="w-full h-9 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-medium text-slate-800 focus:border-rose-500 focus:outline-hidden dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-200"
+                    />
+                  </div>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Mileage (Miles)
+                <div className="grid grid-cols-1 sm:grid-cols-12 items-center gap-2">
+                  <label className="sm:col-span-4 text-xs font-medium text-slate-700 dark:text-slate-300">
+                    NVA Start Time
                   </label>
-                  <input
-                    type="number"
-                    step="0.1"
-                    min="0"
-                    value={mileage}
-                    onChange={(e) => setMileage(Number(e.target.value))}
-                    className="w-full rounded-xl border border-pearl-200 bg-white px-3 py-2 text-xs font-medium text-slate-800 focus:border-rose-500 focus:outline-hidden dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-200"
-                  />
+                  <div className="sm:col-span-8">
+                    <input
+                      type="time"
+                      value={startTime}
+                      onChange={(e) => setStartTime(e.target.value)}
+                      className="w-full h-9 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-medium text-slate-800 focus:border-rose-500 focus:outline-hidden dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-200"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-12 items-center gap-2">
+                  <label className="sm:col-span-4 text-xs font-medium text-slate-700 dark:text-slate-300">
+                    NVA End Time
+                  </label>
+                  <div className="sm:col-span-8">
+                    <input
+                      type="time"
+                      value={endTime}
+                      onChange={(e) => setEndTime(e.target.value)}
+                      className="w-full h-9 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-medium text-slate-800 focus:border-rose-500 focus:outline-hidden dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-200"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-12 items-center gap-2">
+                  <label className="sm:col-span-4 text-xs font-medium text-slate-700 dark:text-slate-300">
+                    Associated Mileage
+                  </label>
+                  <div className="sm:col-span-8">
+                    <input
+                      type="number"
+                      step="0.1"
+                      min="0"
+                      value={mileage}
+                      onChange={(e) => setMileage(e.target.value.replace(/[^\d.]/g, ''))}
+                      className="w-full h-9 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-medium text-slate-800 focus:border-rose-500 focus:outline-hidden dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-200"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-12 items-center gap-2">
+                  <label className="sm:col-span-4 text-xs font-medium text-slate-700 dark:text-slate-300">
+                    Destination
+                  </label>
+                  <div className="sm:col-span-8">
+                    <select
+                      value={destination}
+                      onChange={(e) => setDestination(e.target.value)}
+                      className="w-full h-9 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-medium text-slate-800 focus:border-rose-500 focus:outline-hidden dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-200"
+                    >
+                      <option value="NA">NA</option>
+                      <option value="Patient Home">Patient Home</option>
+                      <option value="Office / Agency">Office / Agency</option>
+                      <option value="Hospital / Facility">Hospital / Facility</option>
+                      <option value="Community / Other">Community / Other</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-12 items-center gap-2">
+                  <label className="sm:col-span-4 text-xs font-medium text-slate-700 dark:text-slate-300">
+                    Comments
+                  </label>
+                  <div className="sm:col-span-8">
+                    <input
+                      type="text"
+                      value={comments}
+                      onChange={(e) => setComments(e.target.value)}
+                      placeholder="Enter comments..."
+                      className="w-full h-9 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-medium text-slate-800 focus:border-rose-500 focus:outline-hidden dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-200"
+                    />
+                  </div>
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Comments / Clinical Notes
-                </label>
-                <textarea
-                  rows={3}
-                  value={comments}
-                  onChange={(e) => setComments(e.target.value)}
-                  placeholder="Detail notes regarding the non-visit activity..."
-                  className="w-full rounded-xl border border-pearl-200 bg-white px-3 py-2 text-xs font-medium text-slate-800 focus:border-rose-500 focus:outline-hidden dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-200"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('list')}
-                  className="rounded-xl border border-pearl-200 bg-pearl-50 px-4 py-2 text-xs font-bold text-slate-600 hover:bg-pearl-100 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-300 cursor-pointer"
-                >
-                  Cancel
-                </button>
+              <div className="flex items-center justify-center gap-3 pt-2">
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="rounded-xl bg-rose-600 px-5 py-2 text-xs font-bold text-white shadow-md hover:bg-rose-700 disabled:opacity-50 cursor-pointer transition"
+                  className="rounded-xl bg-rose-600 px-6 py-2 text-xs font-bold text-white shadow-md hover:bg-rose-700 disabled:opacity-50 cursor-pointer transition"
                 >
-                  {submitting ? 'Saving Activity...' : 'Save Activity Entry'}
+                  {submitting ? 'Saving...' : 'Save'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setErrorMessage('');
+                    setActiveTab('list');
+                    onClose();
+                  }}
+                  className="rounded-xl border border-pearl-200 bg-pearl-50 px-6 py-2 text-xs font-bold text-slate-600 hover:bg-pearl-100 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-300 cursor-pointer"
+                >
+                  Cancel
                 </button>
               </div>
             </form>
