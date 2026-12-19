@@ -1364,10 +1364,33 @@ app.post('/api/user/reset-signature', async (req: Request, res: Response) => {
       RETURNING id, email, full_name as "fullName", signature_reset_requested_at as "requestedAt";
     `, [req.auth!.id]);
 
+    const targetUser = updated.rows[0];
+    if (targetUser?.email) {
+      const { deliverEmail } = await import('./invitationService.js');
+      const appUrl = process.env.FRONTEND_URL || 'https://careorbit-central.vercel.app';
+      const resetLink = `${appUrl}/home-health/edit-profile?resetSignature=1`;
+      await deliverEmail({
+        to: targetUser.email,
+        subject: 'CareOrbit — Reset Your Electronic Signature',
+        html: `
+          <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px;">
+            <h2 style="color: #be123c; margin-top: 0;">Reset Your Electronic Signature</h2>
+            <p>Hello ${targetUser.fullName || 'User'},</p>
+            <p>We received a request to reset your electronic signature in CareOrbit. Click the button below to complete your signature reset:</p>
+            <p style="margin: 24px 0;">
+              <a href="${resetLink}" style="display: inline-block; background: #be123c; color: #ffffff; text-decoration: none; padding: 12px 24px; border-radius: 8px; font-weight: bold;">Reset Signature</a>
+            </p>
+            <p style="color: #64748b; font-size: 12px;">If you did not request this, you can safely ignore this email.</p>
+          </div>
+        `,
+        text: `Hello ${targetUser.fullName || 'User'}, reset your electronic signature here: ${resetLink}`,
+      });
+    }
+
     res.json({
       success: true,
       message: 'Your request to reset your signature was successful. Please check your e-mail.',
-      user: updated.rows[0] || { email: 'hilder@standardsincare.com' }
+      user: targetUser || null
     });
   } catch (err: any) {
     console.error('Error resetting signature:', err);

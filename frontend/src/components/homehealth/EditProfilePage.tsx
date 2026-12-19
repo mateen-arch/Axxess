@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
 import { api } from '../../services/api';
+import { setAppLanguage } from '../../utils/globalLanguageTranslator';
 
 interface EditProfilePageProps {
   onBack: () => void;
@@ -203,6 +204,7 @@ export const EditProfilePage: React.FC<EditProfilePageProps> = ({
       setIsSaving(true);
       setSaveError('');
       setShowErrors(false);
+      setAppLanguage(softwareLanguage === 'Español' ? 'es' : 'en');
       const homePhone = formatPhone(homePhone1, homePhone2, homePhone3);
       const mobilePhone = formatPhone(mobilePhone1, mobilePhone2, mobilePhone3);
 

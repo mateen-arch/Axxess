@@ -9,6 +9,7 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { api } from '../../services/api';
+import { useHealthcare } from '../../context/HealthcareContext';
 
 interface ResetSignatureModalProps {
   isOpen: boolean;
@@ -20,9 +21,12 @@ interface ResetSignatureModalProps {
 export const ResetSignatureModal: React.FC<ResetSignatureModalProps> = ({
   isOpen,
   onClose,
-  email = 'hilder@standardsincare.com',
-  userName = "Hilder's",
+  email,
+  userName,
 }) => {
+  const { authUser } = useHealthcare();
+  const resolvedEmail = email && email !== 'hilder@standardsincare.com' ? email : (authUser?.email || '');
+  const resolvedName = userName && userName !== "Hilder's" ? userName : (authUser?.fullName ? `${authUser.fullName}'s` : 'Your');
   const [isSent, setIsSent] = useState(false);
   const [showToast, setShowToast] = useState(false);
 
@@ -71,7 +75,7 @@ export const ResetSignatureModal: React.FC<ResetSignatureModalProps> = ({
           <div className="flex items-center gap-2">
             <FileSignature size={18} />
             <h3 className="text-sm font-bold tracking-tight">
-              Reset {userName} Signature
+              Reset {resolvedName} Signature
             </h3>
           </div>
           <button
@@ -91,7 +95,7 @@ export const ResetSignatureModal: React.FC<ResetSignatureModalProps> = ({
             </h4>
             <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
               Click on the button below to reset your signature. An e-mail with instructions on how to reset your signature will be sent to{' '}
-              <strong className="font-mono text-slate-900 dark:text-white font-bold">{email}</strong>.
+              <strong className="font-mono text-slate-900 dark:text-white font-bold">{resolvedEmail}</strong>.
             </p>
           </div>
 
