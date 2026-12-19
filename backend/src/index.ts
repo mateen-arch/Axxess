@@ -4982,7 +4982,7 @@ app.post('/api/intake/inquiries/:id/convert', async (req: Request, res: Response
         COALESCE($20::date, '1952-04-15'::date), COALESCE($21, 'Female'),
         'MRN-' || FLOOR(RANDOM() * 90000 + 10000)::text, 'Central Intake Transition',
         'Converted from Inquiry (' || $22 || '). ' || COALESCE($23, 'Ready for Start of Care intake review.'),
-        CURRENT_TIMESTAMP, COALESCE($24::text, $13::text, 'Skilled Nursing'),
+        CURRENT_TIMESTAMP, ARRAY[COALESCE($24::text, $13::text, 'Skilled Nursing')],
         COALESCE($25::jsonb, '{}'::jsonb) || jsonb_build_object('convertedFromInquiryId', $22::text)
       ) RETURNING *;
     `, [

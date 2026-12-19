@@ -557,7 +557,7 @@ export const CareOrbitHomeHealthApp: React.FC = () => {
               >
                 <span>Dashboard</span>
               </button>
-            ) : (
+            ) : false && (
               <div className="relative flex items-center gap-2">
                 {/* + Create Dropdown */}
                 <div className="relative">
