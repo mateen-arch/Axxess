@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {
   Mail,
   Send,
@@ -28,10 +28,12 @@ export const HomeCareNewMessagePage: React.FC<HomeCareNewMessagePageProps> = ({
   onCancel,
   onSuccess,
 }) => {
-  const { patients, authUser } = useHealthcare();
+  const { patients, clinicians, authUser } = useHealthcare();
 
   const [recipientInput, setRecipientInput] = useState('');
   const [recipients, setRecipients] = useState<string[]>([]);
+  const [recipientOpen, setRecipientOpen] = useState(false);
+  const [directoryUsers, setDirectoryUsers] = useState<{ name: string; email: string; role: string }[]>([]);
   const [subject, setSubject] = useState('');
   const [regardingClientId, setRegardingClientId] = useState('');
   const [readReceipt, setReadReceipt] = useState(false);
@@ -48,17 +50,86 @@ export const HomeCareNewMessagePage: React.FC<HomeCareNewMessagePageProps> = ({
     setTimeout(() => setToast(null), 3500);
   };
 
+  useEffect(() => {
+    let active = true;
+    const loadDirectory = async () => {
+      const map = new Map<string, { name: string; email: string; role: string }>();
+      const push = (nameRaw: any, emailRaw: any, roleRaw: any) => {
+        const email = String(emailRaw || '').trim();
+        if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return;
+        const key = email.toLowerCase();
+        if (map.has(key)) return;
+        const name = String(nameRaw || '').trim() || email;
+        map.set(key, { name, email, role: String(roleRaw || 'Staff').trim() });
+      };
+
+      (clinicians || []).forEach((c: any) => {
+        push(c.name || `${c.firstName || ''} ${c.lastName || ''}`, c.email, c.role || c.discipline || 'Clinician');
+      });
+
+      const [usersRes, physRes] = await Promise.allSettled([
+        typeof api.getAgencyUsers === 'function' ? api.getAgencyUsers() : Promise.resolve([]),
+        typeof api.getPhysicians === 'function' ? api.getPhysicians() : Promise.resolve([]),
+      ]);
+
+      if (usersRes.status === 'fulfilled') {
+        const raw: any = usersRes.value;
+        const list = Array.isArray(raw) ? raw : raw?.users || raw?.data || [];
+        list.forEach((u: any) => {
+          push(u.fullName || u.name || `${u.firstName || ''} ${u.lastName || ''}`, u.email, u.role || u.title || 'Agency User');
+        });
+      }
+
+      if (physRes.status === 'fulfilled') {
+        const raw: any = physRes.value;
+        const list = Array.isArray(raw) ? raw : raw?.physicians || raw?.data || [];
+        list.forEach((p: any) => {
+          push(p.name || `${p.firstName || ''} ${p.lastName || ''}`, p.email, p.specialty || 'Physician');
+        });
+      }
+
+      if (active) setDirectoryUsers(Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name)));
+    };
+    loadDirectory();
+    return () => { active = false; };
+  }, [clinicians]);
+
+  const filteredDirectory = useMemo(() => {
+    const q = recipientInput.trim().toLowerCase();
+    return directoryUsers.filter((u) => {
+      if (recipients.some((r) => r.toLowerCase() === u.email.toLowerCase())) return false;
+      if (!q) return true;
+      return (
+        u.name.toLowerCase().includes(q) ||
+        u.email.toLowerCase().includes(q) ||
+        u.role.toLowerCase().includes(q)
+      );
+    });
+  }, [directoryUsers, recipientInput, recipients]);
+
   const addRecipient = (val: string) => {
     const trimmed = val.trim().replace(/,$/, '');
     if (!trimmed) return;
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
-      showToast('error', 'Please enter a valid email address in the To field.');
+      const match = directoryUsers.find(
+        (u) => u.name.toLowerCase() === trimmed.toLowerCase() || u.email.toLowerCase().includes(trimmed.toLowerCase())
+      );
+      if (match) {
+        if (!recipients.some((r) => r.toLowerCase() === match.email.toLowerCase())) {
+          setRecipients((prev) => [...prev, match.email]);
+        }
+        setRecipientInput('');
+        setRecipientOpen(false);
+        return;
+      }
+      showToast('error', 'Please select a user or enter a valid email address in the To field.');
       return;
     }
-    if (!recipients.includes(trimmed)) {
+    if (!recipients.some((r) => r.toLowerCase() === trimmed.toLowerCase())) {
       setRecipients((prev) => [...prev, trimmed]);
     }
     setRecipientInput('');
+    setRecipientOpen(false);
   };
 
   const execCmd = (cmd: string, value?: string) => {
@@ -170,41 +241,88 @@ export const HomeCareNewMessagePage: React.FC<HomeCareNewMessagePageProps> = ({
 
           <div className="flex-1 w-full space-y-3">
             {/* To */}
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
-              <label className="sm:col-span-2 text-xs font-semibold text-slate-700 dark:text-slate-300">
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-start">
+              <label className="sm:col-span-2 text-xs font-semibold text-slate-700 dark:text-slate-300 pt-2">
                 To:
               </label>
-              <div className="sm:col-span-10 flex flex-wrap items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
-                {recipients.map((r) => (
-                  <span
-                    key={r}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-rose-100 text-rose-800 text-xs font-medium"
-                  >
-                    {r}
-                    <button
-                      type="button"
-                      onClick={() => setRecipients((prev) => prev.filter((x) => x !== r))}
-                    >
-                      <X className="w-3 h-3" />
-                    </button>
-                  </span>
-                ))}
-                <input
-                  type="text"
-                  value={recipientInput}
-                  onChange={(e) => setRecipientInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ',') {
-                      e.preventDefault();
-                      addRecipient(recipientInput);
-                    }
-                  }}
-                  onBlur={() => {
-                    if (recipientInput.trim()) addRecipient(recipientInput);
-                  }}
-                  placeholder="Type recipient email and press Enter..."
-                  className="flex-1 min-w-[180px] bg-transparent text-xs py-1 focus:outline-none"
-                />
+              <div className="sm:col-span-10 relative">
+                <div className="flex flex-wrap items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus-within:border-rose-500 focus-within:ring-2 focus-within:ring-rose-500/20">
+                  {recipients.map((r) => {
+                    const matched = directoryUsers.find((u) => u.email.toLowerCase() === r.toLowerCase());
+                    return (
+                      <span
+                        key={r}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-rose-100 text-rose-800 text-xs font-medium"
+                      >
+                        {matched && matched.name !== matched.email ? `${matched.name} (${r})` : r}
+                        <button
+                          type="button"
+                          onClick={() => setRecipients((prev) => prev.filter((x) => x !== r))}
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </span>
+                    );
+                  })}
+                  <input
+                    type="text"
+                    value={recipientInput}
+                    onFocus={() => setRecipientOpen(true)}
+                    onChange={(e) => {
+                      setRecipientInput(e.target.value);
+                      setRecipientOpen(true);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ',') {
+                        e.preventDefault();
+                        addRecipient(recipientInput);
+                      } else if (e.key === 'Escape') {
+                        setRecipientOpen(false);
+                      }
+                    }}
+                    onBlur={() => {
+                      setTimeout(() => {
+                        setRecipientOpen(false);
+                      }, 150);
+                    }}
+                    placeholder="Search staff, clinician, physician or type email..."
+                    className="flex-1 min-w-[200px] bg-transparent text-xs py-1 focus:outline-none"
+                  />
+                </div>
+
+                {recipientOpen && (
+                  <div className="absolute left-0 right-0 top-full mt-1 z-50 max-h-60 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl divide-y divide-slate-100 dark:divide-slate-800">
+                    {filteredDirectory.length === 0 ? (
+                      <div className="px-3 py-2.5 text-xs text-slate-400">
+                        {directoryUsers.length === 0
+                          ? 'No system users with email addresses found. Type an email and press Enter.'
+                          : recipientInput.trim()
+                          ? 'No matching users — press Enter to add typed email.'
+                          : 'All directory users have been added.'}
+                      </div>
+                    ) : (
+                      filteredDirectory.map((u) => (
+                        <button
+                          key={u.email}
+                          type="button"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            addRecipient(u.email);
+                          }}
+                          className="w-full flex items-center justify-between gap-3 px-3 py-2 text-left text-xs hover:bg-rose-50 dark:hover:bg-slate-800 cursor-pointer"
+                        >
+                          <div className="min-w-0">
+                            <div className="font-semibold text-slate-900 dark:text-white truncate">{u.name}</div>
+                            <div className="text-[11px] text-slate-500 truncate">{u.email}</div>
+                          </div>
+                          <span className="shrink-0 rounded-full bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-[10px] font-semibold text-slate-600 dark:text-slate-300">
+                            {u.role}
+                          </span>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                )}
               </div>
             </div>
 
