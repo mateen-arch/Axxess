@@ -8,12 +8,51 @@ export const HeroWelcome: React.FC = () => {
     census,
     scheduledSummary,
     unassignedVisits7Days,
+    unassignedVisits,
+    employeeVisits,
+    visits,
+    messages,
     unreadCount,
     setActiveNavTab,
     setCurrentWebsite,
     setConnectModule,
     setConnectRailTab,
   } = useHealthcare();
+
+  const liveUnassignedCount = React.useMemo(() => {
+    const existingIds = new Set((unassignedVisits || []).map((u) => String(u.id)));
+    const combined = [...(employeeVisits || []), ...(visits || [])];
+    const derivedCount = combined.filter((v: any) => {
+      const id = String(v.id);
+      if (existingIds.has(id)) return false;
+      existingIds.add(id);
+      const cId = v.clinicianId || v.employeeId || '';
+      const cName = String(v.clinicianName || v.employeeName || '').trim().toLowerCase();
+      const st = String(v.status || '').trim().toLowerCase();
+      return !cId || cName === 'unassigned' || st === 'unassigned';
+    }).length;
+    return Math.max(unassignedVisits7Days?.total ?? 0, (unassignedVisits?.length ?? 0) + derivedCount);
+  }, [unassignedVisits, employeeVisits, visits, unassignedVisits7Days]);
+
+  const liveCompletedCount = React.useMemo(() => {
+    const seen = new Set<string>();
+    const combined = [...(employeeVisits || []), ...(visits || [])];
+    let count = 0;
+    for (const v of combined as any[]) {
+      const id = String(v.id);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      if (String(v.status || '').trim().toLowerCase() === 'completed' || v.evvStatus === 'verified') {
+        count += 1;
+      }
+    }
+    return Math.max(scheduledSummary?.completed ?? 0, count);
+  }, [employeeVisits, visits, scheduledSummary]);
+
+  const liveUnreadCount = React.useMemo(() => {
+    const unreadMsgs = (messages || []).filter((m: any) => !m.isRead && !m.read).length;
+    return Math.max(unreadCount ?? 0, unreadMsgs);
+  }, [unreadCount, messages]);
 
   return (
     <div className="glass-panel p-6 md:p-8 mb-6 relative overflow-hidden transition-colors">
@@ -36,7 +75,7 @@ export const HeroWelcome: React.FC = () => {
               Clinical Operations Dashboard
             </h1>
             <p className="text-slate-700 dark:text-slate-300 text-xs md:text-sm font-semibold leading-relaxed">
-              Welcome back. You have <strong className="text-rose-700 dark:text-rose-400 font-extrabold">{census.total} active patients</strong> under active care with {unassignedVisits7Days.total === 0 ? 'zero' : unassignedVisits7Days.total} unassigned visits for the next 7 days.
+              Welcome back. You have <strong className="text-rose-700 dark:text-rose-400 font-extrabold">{census.total} active patients</strong> under active care with {liveUnassignedCount === 0 ? 'zero' : liveUnassignedCount} unassigned visits for the next 7 days.
             </p>
           </div>
 
@@ -90,13 +129,13 @@ export const HeroWelcome: React.FC = () => {
 
             <div className="my-2">
               <div className="text-3xl md:text-4xl font-black text-emerald-700 dark:text-emerald-400 tracking-tight">
-                {unassignedVisits7Days.total}
+                {liveUnassignedCount}
               </div>
             </div>
 
             <div className="flex items-center gap-1.5 text-xs font-extrabold text-emerald-700 dark:text-emerald-400">
               <CheckCircle2 size={14} className="shrink-0 stroke-[2.5]" />
-              <span>{unassignedVisits7Days.total === 0 ? '100% Dispatched' : `${unassignedVisits7Days.total} Unassigned`}</span>
+              <span>{liveUnassignedCount === 0 ? '100% Dispatched' : `${liveUnassignedCount} Unassigned`}</span>
             </div>
           </div>
 
@@ -116,7 +155,7 @@ export const HeroWelcome: React.FC = () => {
 
             <div className="my-2">
               <div className="text-3xl md:text-4xl font-black text-slate-950 dark:text-white tracking-tight">
-                {scheduledSummary.completed}
+                {liveCompletedCount}
               </div>
             </div>
 
@@ -146,13 +185,13 @@ export const HeroWelcome: React.FC = () => {
 
             <div className="my-2">
               <div className="text-3xl md:text-4xl font-black text-rose-600 dark:text-rose-400 tracking-tight">
-                {unreadCount}
+                {liveUnreadCount}
               </div>
             </div>
 
             <div className="flex items-center gap-1.5 text-xs font-extrabold text-amber-700 dark:text-amber-400">
               <AlertCircle size={14} className="shrink-0 stroke-[2.5]" />
-              <span>{unreadCount > 0 ? 'Requires review' : 'All caught up'}</span>
+              <span>{liveUnreadCount > 0 ? 'Requires review' : 'All caught up'}</span>
             </div>
           </div>
         </div>
