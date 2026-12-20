@@ -50,6 +50,7 @@ export const AuthorizationsView: React.FC<AuthorizationsViewProps> = ({
   onNavigateToChart
 }) => {
   const { patients: globalPatients, setHomeHealthTab } = useHealthcare();
+  const patients = globalPatients || [];
 
   // Patient selector state
   const [selectedPatientId, setSelectedPatientId] = useState<string>('');
@@ -77,6 +78,32 @@ export const AuthorizationsView: React.FC<AuthorizationsViewProps> = ({
   // Modal States
   const [isAddEditModalOpen, setIsAddEditModalOpen] = useState<boolean>(false);
   const [editingAuthId, setEditingAuthId] = useState<string | null>(null);
+  const [modalPatientId, setModalPatientId] = useState<string>('');
+  const [disciplineRows, setDisciplineRows] = useState<
+    { id: string; discipline: string; hcpcCodes: string[]; authorizedUnits: number; unit: string; hcpcOpen?: boolean }[]
+  >([{ id: 'disc-0', discipline: '', hcpcCodes: [], authorizedUnits: 0, unit: 'Visits' }]);
+  const [pendingFile, setPendingFile] = useState<File | null>(null);
+  const [attachedDocs, setAttachedDocs] = useState<{ name: string; size: number }[]>([]);
+  const [fileInputKey, setFileInputKey] = useState(0);
+
+  const HCPC_CODES = [
+    'G0299 - RN Direct Skilled Nursing',
+    'G0300 - LPN/LVN Direct Skilled Nursing',
+    'G0151 - Physical Therapist',
+    'G0152 - Occupational Therapist',
+    'G0153 - Speech-Language Pathologist',
+    'G0155 - Clinical Social Worker',
+    'G0156 - Home Health Aide',
+    'G0157 - Physical Therapist Assistant',
+    'G0158 - Occupational Therapy Assistant',
+    'G0159 - PT Maintenance Program',
+    'G0160 - OT Maintenance Program',
+    'G0161 - SLP Maintenance Program',
+    'G0162 - RN Management & Evaluation',
+    'S9123 - Nursing Care (RN/hr)',
+    'S9124 - Nursing Care (LPN/hr)',
+    'T1019 - Personal Care Services',
+  ];
   const [viewingAuth, setViewingAuth] = useState<AuthorizationRecord | null>(null);
   const [deleteConfirmAuth, setDeleteConfirmAuth] = useState<AuthorizationRecord | null>(null);
 
@@ -103,17 +130,22 @@ export const AuthorizationsView: React.FC<AuthorizationsViewProps> = ({
   // Open Add Modal
   const handleOpenAddModal = () => {
     setEditingAuthId(null);
+    setModalPatientId(selectedPatientId || patients[0]?.id || '');
+    setDisciplineRows([{ id: 'disc-0', discipline: '', hcpcCodes: [], authorizedUnits: 0, unit: 'Visits' }]);
+    setPendingFile(null);
+    setAttachedDocs([]);
+    setFileInputKey((k) => k + 1);
     setFormData({
-      authNumber: `AUTH-2026-${Math.floor(10000 + Math.random() * 90000)}`,
+      authNumber: '',
       payer: patient.insuranceName || '',
-      type: 'Initial Episode',
-      startDate: patient.episodeStart || '',
-      endDate: patient.episodeEnd || '',
-      discipline: 'SN - Skilled Nursing',
-      authorizedUnits: 20,
+      type: '',
+      startDate: '',
+      endDate: '',
+      discipline: '',
+      authorizedUnits: 0,
       usedUnits: 0,
       unit: 'Visits',
-      status: 'Approved',
+      status: 'Active' as any,
       notes: ''
     });
     setIsAddEditModalOpen(true);
@@ -122,6 +154,18 @@ export const AuthorizationsView: React.FC<AuthorizationsViewProps> = ({
   // Open Edit Modal
   const handleOpenEditModal = (auth: AuthorizationRecord) => {
     setEditingAuthId(auth.id);
+    setModalPatientId(selectedPatientId || patients[0]?.id || '');
+    setDisciplineRows([
+      {
+        id: 'disc-0',
+        discipline: auth.discipline || '',
+        hcpcCodes: (auth as any).hcpcCodes || [],
+        authorizedUnits: auth.authorizedUnits || 0,
+        unit: auth.unit || 'Visits',
+      },
+    ]);
+    setPendingFile(null);
+    setAttachedDocs((auth as any).attachments || []);
     setFormData({
       authNumber: auth.authNumber,
       payer: auth.payer,
@@ -146,12 +190,27 @@ export const AuthorizationsView: React.FC<AuthorizationsViewProps> = ({
       return;
     }
 
-    const authUnits = Number(formData.authorizedUnits) || 0;
+    const firstRow = disciplineRows[0] || { discipline: formData.discipline, authorizedUnits: formData.authorizedUnits, unit: formData.unit, hcpcCodes: [] };
+    const authUnits = disciplineRows.reduce((sum, r) => sum + (Number(r.authorizedUnits) || 0), 0) || Number(formData.authorizedUnits) || 0;
     const usedUnits = Number(formData.usedUnits) || 0;
-    const unusedUnits = Math.max(0, authUnits - usedUnits);
+    const targetPatientId = modalPatientId || selectedPatientId;
 
-    if (!selectedPatientId) { showToast('Select a patient first.'); return; }
-    const payload = { name: formData.authNumber.trim(), status: formData.status, patientId: selectedPatientId, data: { ...formData, authorizedUnits: authUnits, usedUnits } };
+    if (!targetPatientId) { showToast('Select a patient first.'); return; }
+    const payload = {
+      name: formData.authNumber.trim(),
+      status: formData.status,
+      patientId: targetPatientId,
+      data: {
+        ...formData,
+        discipline: firstRow.discipline || formData.discipline,
+        unit: firstRow.unit || formData.unit,
+        authorizedUnits: authUnits,
+        usedUnits,
+        disciplines: disciplineRows.map(({ hcpcOpen, ...rest }) => rest),
+        hcpcCodes: firstRow.hcpcCodes || [],
+        attachments: attachedDocs,
+      },
+    };
     try {
       if (editingAuthId) await api.updateAgencyCatalogRecord('authorization', editingAuthId, payload);
       else await api.createAgencyCatalogRecord('authorization', payload);
@@ -560,197 +619,373 @@ export const AuthorizationsView: React.FC<AuthorizationsViewProps> = ({
 
       {/* Add / Edit Authorization Modal */}
       {isAddEditModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
-          <div className="bg-white dark:bg-charcoal-850 rounded-2xl shadow-2xl border border-pearl-200 dark:border-charcoal-700 w-full max-w-xl overflow-hidden animate-fade-in">
-            <div className="bg-gradient-to-r from-rose-700 to-rose-800 text-white px-5 py-3.5 flex items-center justify-between">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
+          <div className="bg-white dark:bg-charcoal-850 rounded-2xl shadow-2xl border border-pearl-200 dark:border-charcoal-700 w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden animate-fade-in">
+            <div className="bg-gradient-to-r from-rose-700 to-rose-800 text-white px-5 py-3.5 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2">
                 <Shield size={16} className="text-rose-200" />
                 <span className="font-extrabold text-sm tracking-tight">
-                  {editingAuthId ? 'Edit Authorization' : 'Add New Authorization'}
+                  {editingAuthId ? 'Edit Insurance Authorization' : 'New Insurance Authorization'}
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={() => setIsAddEditModalOpen(false)}
-                className="p-1 rounded-lg text-white/80 hover:text-white hover:bg-white/10 transition cursor-pointer"
-              >
-                <X size={18} />
-              </button>
+              <div className="flex items-center gap-3">
+                <span className="text-[11px] font-semibold text-rose-100">* Required Field</span>
+                <button
+                  type="button"
+                  onClick={() => setIsAddEditModalOpen(false)}
+                  className="p-1 rounded-lg text-white/80 hover:text-white hover:bg-white/10 transition cursor-pointer"
+                >
+                  <X size={18} />
+                </button>
+              </div>
             </div>
 
-            <form onSubmit={handleSaveAuth} className="p-5 space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                <div>
-                  <label className="font-extrabold text-slate-700 dark:text-slate-300 block mb-1">
-                    Authorization # *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={formData.authNumber}
-                    onChange={(e) => setFormData({ ...formData, authNumber: e.target.value })}
-                    className="w-full py-1.5 px-3 rounded-lg border border-pearl-300 dark:border-charcoal-700 bg-white dark:bg-charcoal-900 font-bold"
-                  />
-                </div>
+            <form onSubmit={handleSaveAuth} className="p-5 space-y-5 overflow-y-auto text-xs">
+              {/* Detail Section */}
+              <div className="space-y-3">
+                <h4 className="text-xs font-black uppercase tracking-wider text-rose-700 dark:text-rose-400 border-b border-pearl-200 dark:border-charcoal-700 pb-1.5">
+                  Detail
+                </h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="font-extrabold text-slate-700 dark:text-slate-300 block mb-1">
+                      Patient Name <span className="text-rose-600">*</span>
+                    </label>
+                    <select
+                      required
+                      value={modalPatientId}
+                      onChange={(e) => setModalPatientId(e.target.value)}
+                      className="w-full py-1.5 px-3 rounded-lg border border-pearl-300 dark:border-charcoal-700 bg-white dark:bg-charcoal-900 font-medium"
+                    >
+                      <option value="">-- Select Patient --</option>
+                      {patients.map((p: any) => (
+                        <option key={p.id} value={p.id}>
+                          {p.lastName}, {p.firstName} {p.mrn ? `(${p.mrn})` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
 
-                <div>
-                  <label className="font-extrabold text-slate-700 dark:text-slate-300 block mb-1">
-                    Insurance / Payer
-                  </label>
-                  <select
-                    value={formData.payer}
-                    onChange={(e) => setFormData({ ...formData, payer: e.target.value })}
-                    className="w-full py-1.5 px-3 rounded-lg border border-pearl-300 dark:border-charcoal-700 bg-white dark:bg-charcoal-900 font-medium"
-                  >
-                    <option value="MASSHEALTH STANDARD">MASSHEALTH STANDARD</option>
-                    <option value="COMMONWEALTH CARE ALLIANCE">COMMONWEALTH CARE ALLIANCE</option>
-                    <option value="MEDICARE TRADITIONAL">MEDICARE TRADITIONAL</option>
-                    <option value="BLUE CROSS BLUE SHIELD">BLUE CROSS BLUE SHIELD</option>
-                    <option value="UNITED HEALTHCARE">UNITED HEALTHCARE</option>
-                  </select>
-                </div>
+                  <div>
+                    <label className="font-extrabold text-slate-700 dark:text-slate-300 block mb-1">
+                      Authorization Type <span className="text-rose-600">*</span>
+                    </label>
+                    <select
+                      required
+                      value={formData.type}
+                      onChange={(e) => setFormData({ ...formData, type: e.target.value })}
+                      className="w-full py-1.5 px-3 rounded-lg border border-pearl-300 dark:border-charcoal-700 bg-white dark:bg-charcoal-900 font-medium"
+                    >
+                      <option value="">-- Select Authorization Type --</option>
+                      <option value="Initial Episode">Initial Episode</option>
+                      <option value="Recertification">Recertification</option>
+                      <option value="Prior Episode">Prior Episode</option>
+                      <option value="Subsequent Episode">Subsequent Episode</option>
+                      <option value="Other">Other</option>
+                    </select>
+                  </div>
 
-                <div>
-                  <label className="font-extrabold text-slate-700 dark:text-slate-300 block mb-1">
-                    Authorization Type
-                  </label>
-                  <select
-                    value={formData.type}
-                    onChange={(e) => setFormData({ ...formData, type: e.target.value })}
-                    className="w-full py-1.5 px-3 rounded-lg border border-pearl-300 dark:border-charcoal-700 bg-white dark:bg-charcoal-900 font-medium"
-                  >
-                    <option value="Initial Episode">Initial Episode</option>
-                    <option value="Recertification">Recertification</option>
-                    <option value="Prior Episode">Prior Episode</option>
-                    <option value="Subsequent Episode">Subsequent Episode</option>
-                  </select>
-                </div>
+                  <div>
+                    <label className="font-extrabold text-slate-700 dark:text-slate-300 block mb-1">
+                      Start Date <span className="text-rose-600">*</span>
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      disabled={Boolean(editingAuthId)}
+                      value={formData.startDate.includes('/') ? formData.startDate.split('/').reverse().join('-') : formData.startDate}
+                      onChange={(e) => setFormData({ ...formData, startDate: e.target.value })}
+                      className="w-full py-1.5 px-3 rounded-lg border border-pearl-300 dark:border-charcoal-700 bg-white dark:bg-charcoal-900 font-medium disabled:opacity-60"
+                    />
+                    <p className="mt-1 text-[10px] font-semibold text-rose-600">
+                      Start date cannot be changed once the authorization is created.
+                    </p>
+                  </div>
 
-                <div>
-                  <label className="font-extrabold text-slate-700 dark:text-slate-300 block mb-1">
-                    Discipline
-                  </label>
-                  <select
-                    value={formData.discipline}
-                    onChange={(e) => setFormData({ ...formData, discipline: e.target.value })}
-                    className="w-full py-1.5 px-3 rounded-lg border border-pearl-300 dark:border-charcoal-700 bg-white dark:bg-charcoal-900 font-medium"
-                  >
-                    <option value="SN - Skilled Nursing">SN - Skilled Nursing</option>
-                    <option value="PT - Physical Therapy">PT - Physical Therapy</option>
-                    <option value="OT - Occupational Therapy">OT - Occupational Therapy</option>
-                    <option value="ST - Speech Therapy">ST - Speech Therapy</option>
-                    <option value="HHA - Home Health Aide">HHA - Home Health Aide</option>
-                    <option value="MSW - Medical Social Worker">MSW - Medical Social Worker</option>
-                  </select>
-                </div>
+                  <div>
+                    <label className="font-extrabold text-slate-700 dark:text-slate-300 block mb-1">
+                      End Date <span className="text-rose-600">*</span>
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={formData.endDate.includes('/') ? formData.endDate.split('/').reverse().join('-') : formData.endDate}
+                      onChange={(e) => setFormData({ ...formData, endDate: e.target.value })}
+                      className="w-full py-1.5 px-3 rounded-lg border border-pearl-300 dark:border-charcoal-700 bg-white dark:bg-charcoal-900 font-medium"
+                    />
+                  </div>
 
-                <div>
-                  <label className="font-extrabold text-slate-700 dark:text-slate-300 block mb-1">
-                    Start Date
-                  </label>
-                  <input
-                    type="date"
-                    value={formData.startDate.includes('/') ? formData.startDate.split('/').reverse().join('-') : formData.startDate}
-                    onChange={(e) => setFormData({ ...formData, startDate: e.target.value })}
-                    className="w-full py-1.5 px-3 rounded-lg border border-pearl-300 dark:border-charcoal-700 bg-white dark:bg-charcoal-900 font-medium"
-                  />
-                </div>
+                  <div>
+                    <label className="font-extrabold text-slate-700 dark:text-slate-300 block mb-1">
+                      Authorization Status
+                    </label>
+                    <select
+                      value={formData.status}
+                      onChange={(e) => setFormData({ ...formData, status: e.target.value as any })}
+                      className="w-full py-1.5 px-3 rounded-lg border border-pearl-300 dark:border-charcoal-700 bg-white dark:bg-charcoal-900 font-medium"
+                    >
+                      <option value="Active">Active</option>
+                      <option value="Approved">Approved</option>
+                      <option value="In Review">In Review</option>
+                      <option value="Pending">Pending</option>
+                      <option value="Archived">Archived</option>
+                    </select>
+                  </div>
 
-                <div>
-                  <label className="font-extrabold text-slate-700 dark:text-slate-300 block mb-1">
-                    End Date
-                  </label>
-                  <input
-                    type="date"
-                    value={formData.endDate.includes('/') ? formData.endDate.split('/').reverse().join('-') : formData.endDate}
-                    onChange={(e) => setFormData({ ...formData, endDate: e.target.value })}
-                    className="w-full py-1.5 px-3 rounded-lg border border-pearl-300 dark:border-charcoal-700 bg-white dark:bg-charcoal-900 font-medium"
-                  />
-                </div>
+                  <div>
+                    <label className="font-extrabold text-slate-700 dark:text-slate-300 block mb-1">
+                      Insurance
+                    </label>
+                    <select
+                      value={formData.payer}
+                      onChange={(e) => setFormData({ ...formData, payer: e.target.value })}
+                      className="w-full py-1.5 px-3 rounded-lg border border-pearl-300 dark:border-charcoal-700 bg-white dark:bg-charcoal-900 font-medium"
+                    >
+                      <option value="">-- Select Insurance --</option>
+                      <option value="MASSHEALTH STANDARD">MASSHEALTH STANDARD</option>
+                      <option value="COMMONWEALTH CARE ALLIANCE">COMMONWEALTH CARE ALLIANCE</option>
+                      <option value="MEDICARE TRADITIONAL">MEDICARE TRADITIONAL</option>
+                      <option value="BLUE CROSS BLUE SHIELD">BLUE CROSS BLUE SHIELD</option>
+                      <option value="UNITED HEALTHCARE">UNITED HEALTHCARE</option>
+                      <option value="HUMANA">HUMANA</option>
+                      <option value="AETNA">AETNA</option>
+                      <option value="MEDICAID">MEDICAID</option>
+                    </select>
+                  </div>
 
-                <div>
-                  <label className="font-extrabold text-slate-700 dark:text-slate-300 block mb-1">
-                    Authorized Units
-                  </label>
-                  <input
-                    type="number"
-                    min="1"
-                    value={formData.authorizedUnits}
-                    onChange={(e) => setFormData({ ...formData, authorizedUnits: Number(e.target.value) })}
-                    className="w-full py-1.5 px-3 rounded-lg border border-pearl-300 dark:border-charcoal-700 bg-white dark:bg-charcoal-900 font-medium"
-                  />
-                </div>
-
-                <div>
-                  <label className="font-extrabold text-slate-700 dark:text-slate-300 block mb-1">
-                    Used Units
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={formData.usedUnits}
-                    onChange={(e) => setFormData({ ...formData, usedUnits: Number(e.target.value) })}
-                    className="w-full py-1.5 px-3 rounded-lg border border-pearl-300 dark:border-charcoal-700 bg-white dark:bg-charcoal-900 font-medium"
-                  />
-                </div>
-
-                <div>
-                  <label className="font-extrabold text-slate-700 dark:text-slate-300 block mb-1">
-                    Unit Type
-                  </label>
-                  <select
-                    value={formData.unit}
-                    onChange={(e) => setFormData({ ...formData, unit: e.target.value })}
-                    className="w-full py-1.5 px-3 rounded-lg border border-pearl-300 dark:border-charcoal-700 bg-white dark:bg-charcoal-900 font-medium"
-                  >
-                    <option value="Visits">Visits</option>
-                    <option value="Hours">Hours</option>
-                    <option value="Units">Units (15 min)</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="font-extrabold text-slate-700 dark:text-slate-300 block mb-1">
-                    Status
-                  </label>
-                  <select
-                    value={formData.status}
-                    onChange={(e) => setFormData({ ...formData, status: e.target.value as any })}
-                    className="w-full py-1.5 px-3 rounded-lg border border-pearl-300 dark:border-charcoal-700 bg-white dark:bg-charcoal-900 font-medium"
-                  >
-                    <option value="Approved">Approved</option>
-                    <option value="In Review">In Review</option>
-                    <option value="Archived">Archived</option>
-                  </select>
+                  <div className="sm:col-span-2">
+                    <label className="font-extrabold text-slate-700 dark:text-slate-300 block mb-1">
+                      Authorization Number <span className="text-rose-600">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={formData.authNumber}
+                      onChange={(e) => setFormData({ ...formData, authNumber: e.target.value })}
+                      placeholder="Enter authorization number..."
+                      className="w-full py-1.5 px-3 rounded-lg border border-pearl-300 dark:border-charcoal-700 bg-white dark:bg-charcoal-900 font-bold"
+                    />
+                  </div>
                 </div>
               </div>
 
-              <div>
-                <label className="font-extrabold text-slate-700 dark:text-slate-300 block mb-1 text-xs">
-                  Clinical Notes / Scope of Care
-                </label>
+              {/* Visits or Hours Authorized */}
+              <div className="space-y-3">
+                <h4 className="text-xs font-black uppercase tracking-wider text-rose-700 dark:text-rose-400 border-b border-pearl-200 dark:border-charcoal-700 pb-1.5">
+                  Visits or Hours Authorized
+                </h4>
+                <div className="space-y-2.5">
+                  {disciplineRows.map((row, idx) => (
+                    <div key={row.id} className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end rounded-xl border border-pearl-200 bg-pearl-50/50 p-3 dark:border-charcoal-700 dark:bg-charcoal-800/40">
+                      <div className="sm:col-span-4">
+                        <label className="font-extrabold text-slate-700 dark:text-slate-300 block mb-1">Discipline</label>
+                        <select
+                          value={row.discipline}
+                          onChange={(e) => setDisciplineRows((prev) => prev.map((r, i) => i === idx ? { ...r, discipline: e.target.value } : r))}
+                          className="w-full py-1.5 px-2.5 rounded-lg border border-pearl-300 dark:border-charcoal-700 bg-white dark:bg-charcoal-900 font-medium"
+                        >
+                          <option value="">-- Select Discipline --</option>
+                          <option value="SN - Skilled Nursing">SN - Skilled Nursing</option>
+                          <option value="PT - Physical Therapy">PT - Physical Therapy</option>
+                          <option value="OT - Occupational Therapy">OT - Occupational Therapy</option>
+                          <option value="ST - Speech Therapy">ST - Speech Therapy</option>
+                          <option value="HHA - Home Health Aide">HHA - Home Health Aide</option>
+                          <option value="MSW - Medical Social Worker">MSW - Medical Social Worker</option>
+                        </select>
+                      </div>
+
+                      <div className="sm:col-span-4 relative">
+                        <label className="font-extrabold text-slate-700 dark:text-slate-300 block mb-1">HCPC Code</label>
+                        <button
+                          type="button"
+                          onClick={() => setDisciplineRows((prev) => prev.map((r, i) => i === idx ? { ...r, hcpcOpen: !r.hcpcOpen } : { ...r, hcpcOpen: false }))}
+                          className="w-full py-1.5 px-2.5 rounded-lg border border-pearl-300 dark:border-charcoal-700 bg-white dark:bg-charcoal-900 font-medium text-left truncate cursor-pointer"
+                        >
+                          {row.hcpcCodes.length > 0 ? `${row.hcpcCodes.length} selected` : 'Select options'}
+                        </button>
+                        {row.hcpcOpen && (
+                          <div className="absolute left-0 right-0 top-full mt-1 z-50 max-h-44 overflow-y-auto rounded-lg border border-pearl-300 bg-white p-2 shadow-xl space-y-1 dark:border-charcoal-600 dark:bg-charcoal-900">
+                            {HCPC_CODES.map((code) => {
+                              const checked = row.hcpcCodes.includes(code);
+                              return (
+                                <label key={code} className="flex items-center gap-2 text-[11px] cursor-pointer hover:bg-pearl-50 px-1 py-0.5 rounded">
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={() =>
+                                      setDisciplineRows((prev) =>
+                                        prev.map((r, i) =>
+                                          i === idx
+                                            ? {
+                                                ...r,
+                                                hcpcCodes: checked
+                                                  ? r.hcpcCodes.filter((c) => c !== code)
+                                                  : [...r.hcpcCodes, code],
+                                              }
+                                            : r
+                                        )
+                                      )
+                                    }
+                                    className="accent-rose-600"
+                                  />
+                                  <span className="truncate">{code}</span>
+                                </label>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="sm:col-span-2">
+                        <label className="font-extrabold text-slate-700 dark:text-slate-300 block mb-1">Authorized Units</label>
+                        <input
+                          type="number"
+                          min="0"
+                          value={row.authorizedUnits || ''}
+                          onChange={(e) => setDisciplineRows((prev) => prev.map((r, i) => i === idx ? { ...r, authorizedUnits: Number(e.target.value) } : r))}
+                          placeholder="0"
+                          className="w-full py-1.5 px-2.5 rounded-lg border border-pearl-300 dark:border-charcoal-700 bg-white dark:bg-charcoal-900 font-medium"
+                        />
+                      </div>
+
+                      <div className={disciplineRows.length > 1 ? 'sm:col-span-1' : 'sm:col-span-2'}>
+                        <label className="font-extrabold text-slate-700 dark:text-slate-300 block mb-1">Unit Type</label>
+                        <select
+                          value={row.unit}
+                          onChange={(e) => setDisciplineRows((prev) => prev.map((r, i) => i === idx ? { ...r, unit: e.target.value } : r))}
+                          className="w-full py-1.5 px-1.5 rounded-lg border border-pearl-300 dark:border-charcoal-700 bg-white dark:bg-charcoal-900 font-medium"
+                        >
+                          <option value="Visits">Visits</option>
+                          <option value="Hours">Hours</option>
+                          <option value="Units">Units (15 min)</option>
+                        </select>
+                      </div>
+
+                      {disciplineRows.length > 1 && (
+                        <div className="sm:col-span-1 flex justify-center pb-1">
+                          <button
+                            type="button"
+                            onClick={() => setDisciplineRows((prev) => prev.filter((_, i) => i !== idx))}
+                            className="text-rose-600 hover:bg-rose-50 p-1 rounded cursor-pointer"
+                            title="Remove Discipline"
+                          >
+                            <X size={14} />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDisciplineRows((prev) => [
+                      ...prev,
+                      { id: `disc-${Date.now()}`, discipline: '', hcpcCodes: [], authorizedUnits: 0, unit: 'Visits' },
+                    ])
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100 cursor-pointer"
+                >
+                  + Add More Disciplines
+                </button>
+                <p className="text-[11px] text-slate-500 italic">
+                  Note: hourly units are for recording visit authorization only, and the system does not provide hourly tracking.
+                </p>
+              </div>
+
+              {/* Comment Section */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between border-b border-pearl-200 dark:border-charcoal-700 pb-1">
+                  <h4 className="text-xs font-black uppercase tracking-wider text-rose-700 dark:text-rose-400">Comment</h4>
+                  <span className="text-[10px] font-semibold text-slate-500">{2000 - (formData.notes || '').length} characters remaining</span>
+                </div>
                 <textarea
                   rows={3}
+                  maxLength={2000}
                   value={formData.notes}
                   onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-                  placeholder="Enter payer authorization directives, visit restrictions, or clinical justification..."
-                  className="w-full py-2 px-3 rounded-xl border border-pearl-300 dark:border-charcoal-700 bg-white dark:bg-charcoal-900 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-rose-500/20"
+                  placeholder="Enter authorization comments or clinical justification..."
+                  className="w-full py-2 px-3 rounded-xl border border-pearl-300 dark:border-charcoal-700 bg-white dark:bg-charcoal-900 text-xs font-medium resize-y focus:outline-none focus:ring-2 focus:ring-rose-500/20"
                 />
+                <div className="text-right text-[10px] font-semibold text-slate-500">{2000 - (formData.notes || '').length} characters remaining</div>
+              </div>
+
+              {/* Attachments Section */}
+              <div className="space-y-2.5">
+                <h4 className="text-xs font-black uppercase tracking-wider text-rose-700 dark:text-rose-400 border-b border-pearl-200 dark:border-charcoal-700 pb-1">
+                  Attachments
+                </h4>
+                <p className="text-[11px] text-slate-500">
+                  Each attachment cannot exceed 10 MB, and too many or too large attachments may cause the save to fail.
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    key={fileInputKey}
+                    type="file"
+                    onChange={(e) => setPendingFile(e.target.files?.[0] || null)}
+                    className="text-xs file:mr-2 file:rounded-lg file:border file:border-pearl-300 file:bg-pearl-50 file:px-3 file:py-1 file:text-xs file:font-semibold file:text-slate-700"
+                  />
+                  {pendingFile && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPendingFile(null);
+                        setFileInputKey((k) => k + 1);
+                      }}
+                      title="Clear file"
+                      className="text-rose-600 hover:bg-rose-50 p-1 rounded cursor-pointer"
+                    >
+                      <X size={15} />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!pendingFile) {
+                        showToast('Choose a file first.');
+                        return;
+                      }
+                      if (pendingFile.size > 10 * 1024 * 1024) {
+                        showToast('File exceeds the 10 MB limit.');
+                        return;
+                      }
+                      setAttachedDocs((prev) => [...prev, { name: pendingFile.name, size: pendingFile.size }]);
+                      setPendingFile(null);
+                      setFileInputKey((k) => k + 1);
+                      showToast(`Attached ${pendingFile.name}.`);
+                    }}
+                    className="rounded-lg border border-pearl-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-pearl-50 dark:border-charcoal-600 dark:bg-charcoal-800 dark:text-slate-200 cursor-pointer"
+                  >
+                    Attach Document
+                  </button>
+                </div>
+                {attachedDocs.length > 0 && (
+                  <ul className="space-y-1 text-[11px]">
+                    {attachedDocs.map((doc, i) => (
+                      <li key={i} className="flex items-center justify-between rounded-lg border border-pearl-200 bg-pearl-50 px-3 py-1.5 dark:border-charcoal-700 dark:bg-charcoal-800">
+                        <span className="font-semibold truncate">{doc.name} ({(doc.size / 1024).toFixed(1)} KB)</span>
+                        <button type="button" onClick={() => setAttachedDocs((prev) => prev.filter((_, idx) => idx !== i))} className="text-rose-600 cursor-pointer">
+                          <X size={13} />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
 
               <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-pearl-200 dark:border-charcoal-700">
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-xl bg-gradient-to-r from-rose-600 to-rose-700 hover:from-rose-500 hover:to-rose-600 text-white font-bold text-xs shadow-xs cursor-pointer"
+                >
+                  Save
+                </button>
                 <button
                   type="button"
                   onClick={() => setIsAddEditModalOpen(false)}
                   className="px-4 py-2 rounded-xl border border-pearl-200 dark:border-charcoal-700 bg-white dark:bg-charcoal-800 text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-pearl-100 cursor-pointer"
                 >
                   Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 rounded-xl bg-gradient-to-r from-rose-600 to-rose-700 hover:from-rose-500 hover:to-rose-600 text-white font-bold text-xs shadow-xs cursor-pointer"
-                >
-                  {editingAuthId ? 'Save Changes' : 'Create Authorization'}
                 </button>
               </div>
             </form>
