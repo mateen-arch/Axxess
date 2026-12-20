@@ -120,11 +120,6 @@ export const ScheduleNewVisitModal: React.FC<ScheduleNewVisitModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!selectedClinicianId) {
-      setError('Please select an assigned field clinician.');
-      return;
-    }
-
     if (!patientName.trim()) {
       setError('Please select or specify a patient.');
       return;
@@ -140,23 +135,19 @@ export const ScheduleNewVisitModal: React.FC<ScheduleNewVisitModalProps> = ({
       return;
     }
 
-    const clinician = clinicians.find(c => c.id === selectedClinicianId);
-    if (!clinician) {
-      setError('Please select a valid active field clinician.');
-      return;
-    }
+    const clinician = selectedClinicianId ? clinicians.find(c => c.id === selectedClinicianId) : undefined;
 
-    // Client-side conflict detection
-    const isConflict = employeeVisits.some(v =>
+    // Client-side conflict detection (only when a clinician is assigned)
+    const isConflict = clinician ? employeeVisits.some(v =>
       v.employeeId === clinician.id &&
       v.date === scheduledDate &&
       v.timeSlot &&
       v.timeSlot.trim().toLowerCase() === timeSlot.trim().toLowerCase() &&
       v.status !== 'cancelled' &&
       String(v.id) !== String(editingVisit?.id || '')
-    );
+    ) : false;
 
-    if (isConflict) {
+    if (isConflict && clinician) {
       setError(`Time Slot Conflict: ${clinician.name} is already booked for another visit at ${timeSlot} on ${scheduledDate}. Please select a different time slot.`);
       return;
     }
@@ -165,9 +156,11 @@ export const ScheduleNewVisitModal: React.FC<ScheduleNewVisitModalProps> = ({
     const dayOfWeek = isNaN(dateObj.getDay()) ? (defaultDay ?? 2) : dateObj.getDay();
 
     const newVisit: any = {
-      employeeId: clinician.id,
-      clinicianId: clinician.id,
-      employeeName: clinician.name,
+      employeeId: clinician ? clinician.id : '',
+      clinicianId: clinician ? clinician.id : '',
+      employeeName: clinician ? clinician.name : 'Unassigned',
+      clinicianName: clinician ? clinician.name : 'Unassigned',
+      status: clinician ? 'scheduled' : 'unassigned',
       patientId: selectedPatientId || undefined,
       patientName: patientName.trim(),
       visitType: visitType,
