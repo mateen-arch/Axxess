@@ -14,6 +14,7 @@ import {
 import { useHealthcare } from '../../context/HealthcareContext';
 import { api } from '../../services/api';
 import { useAgencyBranches } from '../../hooks/useAgencyBranches';
+import { ClientCenterQuickLinksPanel } from './ClientCenterQuickLinksPanel';
 
 interface HomeCareClientCenterPageProps {
   initialClientId?: string;
@@ -256,7 +257,7 @@ export const HomeCareClientCenterPage: React.FC<HomeCareClientCenterPageProps> =
         </aside>
 
         {/* RIGHT PANEL */}
-        <div className="lg:col-span-8 xl:col-span-9 space-y-5">
+        <div className="lg:col-span-6 xl:col-span-7 space-y-5">
           {selectedClient ? (
             <>
               {/* 4. CLIENT SUMMARY CARD */}
@@ -403,6 +404,14 @@ export const HomeCareClientCenterPage: React.FC<HomeCareClientCenterPageProps> =
               Select a client from the left sidebar to view their summary and schedule.
             </div>
           )}
+        </div>
+
+        {/* QUICK LINKS SIDEBAR */}
+        <div className="lg:col-span-2 xl:col-span-2">
+          <ClientCenterQuickLinksPanel
+            client={selectedClient}
+            organizationName={organization?.name || 'Standards Home Care'}
+          />
         </div>
       </div>
 
