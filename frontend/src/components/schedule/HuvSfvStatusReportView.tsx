@@ -37,7 +37,7 @@ export const HuvSfvStatusReportView: React.FC = () => {
         const parts = fullName.includes(',') ? fullName.split(',').map((s) => s.trim()) : fullName.split(' ');
         const patientLastName = fullName.includes(',') ? (parts[0] || '') : (parts.length > 1 ? parts[parts.length - 1] : parts[0] || '');
         const patientFirstName = fullName.includes(',') ? (parts[1] || '') : (parts.length > 1 ? parts.slice(0, -1).join(' ') : '');
-        const mappedStatus = v.status === 'completed' ? 'Completed' : v.status === 'missed' ? 'Overdue' : 'Not Yet Due';
+        const mappedStatus = v.status === 'completed' ? 'Completed' : v.status === 'missed' ? 'Overdue' : 'Due';
         return {
           id: v.id,
           patientName: fullName,
