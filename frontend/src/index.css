@@ -687,11 +687,11 @@ textarea:focus-visible {
   .app-container,
   .content-body,
   main,
-  div[class*="overflow-hidden"],
-  div[class*="overflow-y-auto"],
-  div[class*="overflow-x-auto"],
-  div[class*="h-screen"],
-  div[class*="h-full"] {
+  div[class*="overflow-hidden"]:not(.no-print):not(.print\:hidden):not(.employee-calendar-screen-grid),
+  div[class*="overflow-y-auto"]:not(.no-print):not(.print\:hidden):not(.employee-calendar-screen-grid),
+  div[class*="overflow-x-auto"]:not(.no-print):not(.print\:hidden):not(.employee-calendar-screen-grid),
+  div[class*="h-screen"]:not(.no-print):not(.print\:hidden):not(.employee-calendar-screen-grid),
+  div[class*="h-full"]:not(.no-print):not(.print\:hidden):not(.employee-calendar-screen-grid) {
     width: 100% !important;
     min-width: 100% !important;
     max-width: 100% !important;
@@ -790,7 +790,10 @@ textarea:focus-visible {
     display: flex !important;
   }
 
-  .print\:hidden {
+  .print\:hidden,
+  .no-print,
+  div.employee-calendar-screen-grid,
+  .employee-calendar-screen-grid {
     display: none !important;
   }
 
