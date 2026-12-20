@@ -311,20 +311,17 @@ export const HomeCareNewCarePeriodPage: React.FC<HomeCareNewCarePeriodPageProps>
                 Primary Physician
               </label>
               <div className="relative">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  list="care-period-physicians"
-                  placeholder="Search physician by name..."
+                <select
                   value={primaryPhysician}
                   onChange={(e) => setPrimaryPhysician(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
-                />
-                <datalist id="care-period-physicians">
-                  {physicians.map((ph: any) => (
-                    <option key={ph.id} value={ph.name || `${ph.firstName} ${ph.lastName}`} />
-                  ))}
-                </datalist>
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+                >
+                  <option value="">-- Select Physician --</option>
+                  {physicians.map((ph: any) => {
+                    const label = ph.name || `${ph.firstName || ''} ${ph.lastName || ''}`.trim();
+                    return <option key={ph.id} value={label}>{label}</option>;
+                  })}
+                </select>
               </div>
             </div>
           </div>

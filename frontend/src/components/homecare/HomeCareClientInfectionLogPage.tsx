@@ -267,19 +267,17 @@ export const HomeCareClientInfectionLogPage: React.FC<HomeCareClientInfectionLog
             <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
               Physician
             </label>
-            <input
-              type="text"
-              list="inf-physicians-list"
-              placeholder="Search physician..."
+            <select
               value={physician}
               onChange={(e) => setPhysician(e.target.value)}
               className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
-            />
-            <datalist id="inf-physicians-list">
-              {physicians.map((ph: any) => (
-                <option key={ph.id} value={ph.name || `${ph.firstName} ${ph.lastName}`} />
-              ))}
-            </datalist>
+            >
+              <option value="">-- Select Physician --</option>
+              {physicians.map((ph: any) => {
+                const label = ph.name || `${ph.firstName || ''} ${ph.lastName || ''}`.trim();
+                return <option key={ph.id} value={label}>{label}</option>;
+              })}
+            </select>
             <button
               type="button"
               onClick={() => onNavigate && onNavigate('create-physician')}

@@ -245,21 +245,18 @@ export const HomeCareFaceToFacePage: React.FC<HomeCareFaceToFacePageProps> = ({
             Physician <span className="text-rose-600">*</span>
           </label>
           <div className="relative">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
+            <select
               required
-              list="f2f-physicians-list"
-              placeholder="Search physician by name or NPI..."
               value={physician}
               onChange={(e) => setPhysician(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
-            />
-            <datalist id="f2f-physicians-list">
-              {physicians.map((ph: any) => (
-                <option key={ph.id} value={ph.name || `${ph.firstName} ${ph.lastName}`} />
-              ))}
-            </datalist>
+              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+            >
+              <option value="">-- Select Physician --</option>
+              {physicians.map((ph: any) => {
+                const label = ph.name || `${ph.firstName || ''} ${ph.lastName || ''}`.trim();
+                return <option key={ph.id} value={label}>{label}</option>;
+              })}
+            </select>
           </div>
         </div>
       </section>

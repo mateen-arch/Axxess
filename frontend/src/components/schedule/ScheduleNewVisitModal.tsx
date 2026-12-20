@@ -375,34 +375,19 @@ export const ScheduleNewVisitModal: React.FC<ScheduleNewVisitModalProps> = ({
                 )}
               </label>
               <div className="relative">
-                <input
-                  type="text"
+                <select
                   value={timeSlot}
                   onChange={(e) => {
                     setTimeSlot(e.target.value);
                     setError('');
                   }}
-                  placeholder="e.g. 09:30 AM"
-                  list="schedule-timeslot-presets"
                   className="w-full h-10 px-3 rounded-xl bg-pearl-50 dark:bg-charcoal-800 border border-pearl-200 dark:border-charcoal-700 text-xs text-slate-900 dark:text-white font-medium focus:outline-none focus:ring-2 focus:ring-rose-500/20 font-mono"
-                />
-                <datalist id="schedule-timeslot-presets">
-                  <option value="08:00 AM" />
-                  <option value="08:30 AM" />
-                  <option value="09:00 AM" />
-                  <option value="09:30 AM" />
-                  <option value="10:00 AM" />
-                  <option value="10:30 AM" />
-                  <option value="11:00 AM" />
-                  <option value="11:30 AM" />
-                  <option value="01:00 PM" />
-                  <option value="01:30 PM" />
-                  <option value="02:00 PM" />
-                  <option value="02:30 PM" />
-                  <option value="03:00 PM" />
-                  <option value="03:30 PM" />
-                  <option value="04:00 PM" />
-                </datalist>
+                >
+                  <option value="">-- Select Time --</option>
+                  {['08:00 AM','08:30 AM','09:00 AM','09:30 AM','10:00 AM','10:30 AM','11:00 AM','11:30 AM','01:00 PM','01:30 PM','02:00 PM','02:30 PM','03:00 PM','03:30 PM','04:00 PM'].map((t) => (
+                    <option key={t} value={t}>{t}</option>
+                  ))}
+                </select>
               </div>
             </div>
           </div>

@@ -677,11 +677,17 @@ export const HomeCareNewMedicalReferralPage: React.FC<HomeCareNewMedicalReferral
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Primary Physician</label>
               <div className="relative">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input type="text" list="medref-physicians-list" placeholder="Search physician..." value={primaryPhysician} onChange={(e) => setPrimaryPhysician(e.target.value)} className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" />
-                <datalist id="medref-physicians-list">
-                  {physicians.map((ph: any) => <option key={ph.id} value={ph.name || `${ph.firstName} ${ph.lastName}`} />)}
-                </datalist>
+                <select
+                  value={primaryPhysician}
+                  onChange={(e) => setPrimaryPhysician(e.target.value)}
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+                >
+                  <option value="">-- Select Physician --</option>
+                  {physicians.map((ph: any) => {
+                    const label = ph.name || `${ph.firstName || ''} ${ph.lastName || ''}`.trim();
+                    return <option key={ph.id} value={label}>{label}</option>;
+                  })}
+                </select>
               </div>
             </div>
             <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300 pt-5">
