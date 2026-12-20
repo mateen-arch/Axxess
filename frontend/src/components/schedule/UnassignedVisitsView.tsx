@@ -43,20 +43,29 @@ export const UnassignedVisitsView: React.FC = () => {
         const st = String(v.status || '').trim().toLowerCase();
         return !cId || cName === 'unassigned' || st === 'unassigned';
       })
-      .map((v: any) => ({
-        id: v.id,
-        patientId: v.patientId || '',
-        patientName: v.patientName || 'Unknown Patient',
-        mrn: v.mrn || '—',
-        branch: v.branch || 'Standards Home Care',
-        orgId: v.orgId || 'org-hh',
-        serviceLine: v.serviceLine || 'home_health',
-        taskName: v.visitType || v.taskName || 'Skilled Nurse Visit',
-        scheduleDate: v.scheduledDate || v.date || new Date().toISOString().split('T')[0],
-        timeSlot: v.timeSlot || v.startTime || '09:00 AM',
-        status: 'Unassigned',
-        priority: v.priority || 'routine',
-      } as any));
+      .map((v: any) => {
+        const sDate = v.scheduledDate || v.date || new Date().toISOString().split('T')[0];
+        const tName = v.visitType || v.taskName || v.task || 'Skilled Nurse Visit';
+        return {
+          id: v.id,
+          patientId: v.patientId || '',
+          patientName: v.patientName || 'Unknown Patient',
+          mrn: v.mrn || v.patientMrn || '—',
+          patientMrn: v.patientMrn || v.mrn || '—',
+          patientAddress: v.patientAddress || v.address || '',
+          patientPhone: v.patientPhone || v.phone || '',
+          branch: v.branch || 'Standards Home Care',
+          orgId: v.orgId || 'org-hh',
+          serviceLine: v.serviceLine || 'home_health',
+          task: tName,
+          taskName: tName,
+          scheduledDate: sDate,
+          scheduleDate: sDate,
+          timeSlot: v.timeSlot || v.startTime || '09:00 AM',
+          status: 'Unassigned',
+          priority: v.priority || 'routine',
+        } as any;
+      });
     return [...rawUnassignedVisits, ...derived];
   }, [rawUnassignedVisits, employeeVisits, visits]);
 
