@@ -368,6 +368,15 @@ textarea:focus-visible {
     padding: 4pt 5pt !important;
     color: #0f172a !important;
     background: transparent !important;
+    white-space: normal !important;
+    word-break: break-word !important;
+  }
+
+  td span,
+  td div {
+    white-space: normal !important;
+    max-width: 100% !important;
+  }
     text-align: left !important;
     word-wrap: break-word !important;
     overflow-wrap: break-word !important;
