@@ -75,18 +75,9 @@ export const UnassignedVisitsView: React.FC = () => {
   // Filter States
   const [dateFrom, setDateFrom] = useState<string>('');
   const [dateTo, setDateTo] = useState<string>('');
-  const [selectedOrgs, setSelectedOrgs] = useState<string[]>(['org-hh', 'org-hc']);
+  const [selectedOrgs, setSelectedOrgs] = useState<string[]>([]);
   const [selectedBranches, setSelectedBranches] = useState<string[]>([]);
-  const [selectedTasks, setSelectedTasks] = useState<string[]>([
-    'Skilled Nurse Visit',
-    'RN - Skilled Nurse Wound VAC',
-    'HHA - Routine Personal Care & Bath',
-    'PT - Physical Therapy Gait Training',
-    'RN - OASIS 30-Day Recertification',
-    'Hospice RN - Palliative Pain Assessment',
-    'HHA - Meal Prep & Safety Supervision',
-    'RN - IV Antibiotic Administration'
-  ]);
+  const [selectedTasks, setSelectedTasks] = useState<string[]>([]);
   const [searchTerm, setSearchTerm] = useState<string>('');
 
   // Dropdown options matching CareOrbit
@@ -470,17 +461,6 @@ export const UnassignedVisitsView: React.FC = () => {
                 onChange={setSelectedTasks}
                 allLabel="All Selected"
               />
-            </div>
-
-            {/* Actions: Clear */}
-            <div className="flex items-center gap-2 self-end">
-              <button
-                type="button"
-                onClick={resetFilters}
-                className="h-9 px-3.5 rounded-xl bg-white dark:bg-charcoal-800 border border-pearl-300 dark:border-charcoal-600 hover:bg-pearl-50 dark:hover:bg-charcoal-750 text-slate-700 dark:text-slate-300 text-xs font-bold transition-all cursor-pointer"
-              >
-                Clear
-              </button>
             </div>
           </div>
         </div>
