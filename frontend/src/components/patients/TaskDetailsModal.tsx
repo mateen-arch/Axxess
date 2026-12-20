@@ -482,12 +482,32 @@ export const TaskDetailsModal: React.FC<TaskDetailsModalProps> = ({
 
             <div className="pt-2 flex items-center gap-2">
               <input
+                type="file"
+                id="task-attachment-file-input"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) {
+                    setNewAttachmentName(file.name);
+                  }
+                  e.target.value = '';
+                }}
+              />
+              <input
                 type="text"
                 placeholder="Upload file name or browse..."
                 value={newAttachmentName}
                 onChange={e => setNewAttachmentName(e.target.value)}
-                className="flex-1 px-3 py-1.5 text-xs rounded-lg border border-pearl-300 dark:border-charcoal-600 bg-white dark:bg-charcoal-800 text-slate-900 dark:text-white"
+                onClick={() => document.getElementById('task-attachment-file-input')?.click()}
+                className="flex-1 px-3 py-1.5 text-xs rounded-lg border border-pearl-300 dark:border-charcoal-600 bg-white dark:bg-charcoal-800 text-slate-900 dark:text-white cursor-pointer"
               />
+              <button
+                type="button"
+                onClick={() => document.getElementById('task-attachment-file-input')?.click()}
+                className="px-3 py-1.5 rounded-lg border border-pearl-300 dark:border-charcoal-600 bg-white dark:bg-charcoal-800 text-slate-700 dark:text-slate-200 font-bold text-xs cursor-pointer"
+              >
+                Browse
+              </button>
               <button
                 type="button"
                 onClick={handleAddAttachment}
