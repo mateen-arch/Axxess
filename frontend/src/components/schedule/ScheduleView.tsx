@@ -26,7 +26,34 @@ interface ScheduleViewProps {
 }
 
 export const ScheduleView: React.FC<ScheduleViewProps> = ({ initialSubTab = 'employee' }) => {
-  const { scheduleMode, setScheduleMode, employeeVisits, unassignedVisits, clinicians, huvSfvRecords, scheduleStats } = useHealthcare();
+  const { scheduleMode, setScheduleMode, employeeVisits, visits, unassignedVisits: rawUnassignedVisits, clinicians, huvSfvRecords, scheduleStats } = useHealthcare();
+  const unassignedVisits = React.useMemo(() => {
+    const existingIds = new Set(rawUnassignedVisits.map((u) => u.id));
+    const combined = [...(employeeVisits || []), ...(visits || [])];
+    const derived = combined
+      .filter((v: any) => {
+        if (existingIds.has(v.id)) return false;
+        const cId = v.clinicianId || v.employeeId || '';
+        const cName = String(v.clinicianName || v.employeeName || '').trim().toLowerCase();
+        const st = String(v.status || '').trim().toLowerCase();
+        return !cId || cName === 'unassigned' || st === 'unassigned';
+      })
+      .map((v: any) => {
+        const tName = String(v.visitType || v.taskName || v.task || 'Skilled Nurse Visit');
+        const upper = tName.toUpperCase();
+        const reqCreds = upper.includes('HHA') || upper.includes('AIDE') || upper.includes('PERSONAL CARE')
+          ? ['HHA']
+          : upper.includes('PT') || upper.includes('THERAPY')
+          ? ['PT']
+          : ['RN'];
+        return {
+          ...v,
+          priority: v.priority || 'routine',
+          requiredCredentials: v.requiredCredentials || reqCreds,
+        };
+      });
+    return [...rawUnassignedVisits, ...derived];
+  }, [rawUnassignedVisits, employeeVisits, visits]);
   const [scheduleSubTab, setScheduleSubTab] = useState<'employee' | 'patient' | 'unassigned' | 'huv_sfv'>(initialSubTab);
 
   React.useEffect(() => {
