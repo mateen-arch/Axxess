@@ -54,7 +54,6 @@ export const HOME_CARE_NAV_SECTIONS: HomeCareNavNode[] = [
       { id: 'create-incident-log', label: 'Incident Log' },
       { id: 'create-client-infection-log', label: 'Client Infection Log' },
       { id: 'create-f2f-encounter', label: 'Physician Face to Face Encounter' },
-      { id: 'create-face-to-face-encounter', label: 'Face-to-Face Encounter' },
       { id: 'create-treatment', label: 'Treatment' },
     ],
   },

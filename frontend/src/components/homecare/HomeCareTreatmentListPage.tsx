@@ -206,7 +206,7 @@ export const HomeCareTreatmentListPage: React.FC<HomeCareTreatmentListPageProps>
         <TablePagination page={page} totalPages={totalPages} totalItems={totalItems} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={setPageSize} />
       </div>
       {editingTreatment && <HomeCareEditRecordModal title="Edit Treatment" record={editingTreatment} onClose={() => setEditingTreatment(null)} fields={[
-        { key: 'title', label: 'Treatment title' }, { key: 'status', label: 'Status' },
+        { key: 'title', label: 'Treatment title' }, { key: 'status', label: 'Status', type: 'select', options: ['Active', 'Pending', 'Completed', 'Discontinued', 'Inactive'] },
         { key: 'instruction', label: 'Instructions', type: 'textarea' },
       ]} onSave={async (updated) => { await api.updateAgencyCatalogRecord('treatment', String(editingTreatment.id), { name: String(updated.title || ''), status: updated.status, data: { instruction: updated.instruction || '' } }); await fetchTreatments(); }} />}
     </div>

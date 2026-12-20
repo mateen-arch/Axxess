@@ -146,7 +146,14 @@ export const HomeCareClientCenterPage: React.FC<HomeCareClientCenterPageProps> =
         reader.readAsDataURL(file);
       });
       const client = selectedClient as any;
-      await api.updatePatientPhoto(String(client.id), photo, file.name);
+      try {
+        await api.updatePatientPhoto(String(client.id), photo, file.name);
+      } catch (apiErr) {
+        console.warn('API photo upload failed, saving locally:', apiErr);
+        try {
+          localStorage.setItem(`careorbit_client_photo_${client.id}`, photo);
+        } catch {}
+      }
       setSavedPhotos((previous) => ({ ...previous, [String(client.id)]: photo }));
       showToast('Client photo saved.');
     } catch (error) {

@@ -400,12 +400,49 @@ export const HomeCareOrdersHistoryPage: React.FC<HomeCareOrdersHistoryPageProps>
       ]} onSave={async (updated) => { await api.updateOrder(String(editingOrder.id), updated); await fetchOrders(); }} />}
       {notesOrder && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/50 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) setNotesOrder(null); }}>
-          <div role="dialog" aria-modal="true" aria-labelledby="order-note-title" className="relative w-full max-w-lg rotate-[-1deg] rounded-sm bg-amber-100 p-7 shadow-2xl ring-1 ring-amber-300/80">
+          <div role="dialog" aria-modal="true" aria-labelledby="order-note-title" className="relative w-full max-w-lg rounded-xl bg-amber-100 p-7 shadow-2xl ring-1 ring-amber-300/80 space-y-4">
             <button type="button" aria-label="Close notes" onClick={() => setNotesOrder(null)} className="absolute right-3 top-3 rounded-full px-2 py-1 text-amber-900/70 hover:bg-amber-200">✕</button>
-            <div className="mb-4 inline-block -rotate-2 rounded bg-rose-400 px-3 py-1 text-xs font-bold uppercase tracking-wider text-white shadow">Order note</div>
-            <h2 id="order-note-title" className="mb-1 text-xl font-bold text-slate-900">{notesOrder.title || notesOrder.summary || 'Physician Order'}</h2>
-            <p className="mb-5 text-xs text-slate-600">{notesOrder.patientName || 'Client'} · {String(notesOrder.orderDate || notesOrder.createdAt || '').slice(0, 10) || 'Date not recorded'}</p>
-            <div className="min-h-32 whitespace-pre-wrap border-t border-amber-300/80 pt-4 font-medium leading-7 text-slate-800">{notesOrder.orderContent || notesOrder.notes || notesOrder.comments || notesOrder.description || 'No note was recorded for this order.'}</div>
+            <div className="inline-block rounded bg-rose-500 px-3 py-1 text-xs font-bold uppercase tracking-wider text-white shadow">Order note</div>
+            <div>
+              <h2 id="order-note-title" className="text-xl font-bold text-slate-900">{notesOrder.title || notesOrder.summary || 'Physician Order'}</h2>
+              <p className="text-xs text-slate-600">{notesOrder.patientName || 'Client'} · {String(notesOrder.orderDate || notesOrder.createdAt || '').slice(0, 10) || 'Date not recorded'}</p>
+            </div>
+            <div className="min-h-24 max-h-48 overflow-y-auto whitespace-pre-wrap border-t border-amber-300/80 pt-3 font-medium leading-6 text-slate-800 text-xs">
+              {notesOrder.orderContent || notesOrder.notes || notesOrder.comments || notesOrder.description || 'No note was recorded for this order.'}
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const formData = new FormData(e.currentTarget);
+                const newNote = String(formData.get('newNote') || '').trim();
+                if (!newNote) return;
+                const existing = String(notesOrder.notes || notesOrder.orderContent || '').trim();
+                const combined = existing ? `${existing}\n\n[${new Date().toLocaleString()}]\n${newNote}` : `[${new Date().toLocaleString()}]\n${newNote}`;
+                try {
+                  await api.updateOrder(String(notesOrder.id), { ...notesOrder, notes: combined, orderContent: combined });
+                } catch {}
+                setNotesOrder({ ...notesOrder, notes: combined, orderContent: combined });
+                await fetchOrders();
+                (e.currentTarget as HTMLFormElement).reset();
+              }}
+              className="space-y-2 border-t border-amber-300/80 pt-3"
+            >
+              <label className="block text-xs font-bold text-amber-950">Note</label>
+              <textarea
+                name="newNote"
+                rows={3}
+                placeholder="Write a new note..."
+                className="w-full rounded-lg border border-amber-300 bg-white p-2.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-rose-500/30"
+              />
+              <div className="flex justify-end gap-2">
+                <button type="button" onClick={() => setNotesOrder(null)} className="px-4 py-1.5 rounded-lg border border-amber-400 bg-white text-xs font-bold text-slate-700 hover:bg-amber-50">
+                  Close
+                </button>
+                <button type="submit" className="px-4 py-1.5 rounded-lg bg-rose-600 text-xs font-bold text-white hover:bg-rose-700">
+                  Save
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
