@@ -169,7 +169,6 @@ export const ScheduleNewVisitModal: React.FC<ScheduleNewVisitModalProps> = ({
       date: scheduledDate,
       scheduledDate: scheduledDate,
       timeSlot: timeSlot.trim(),
-      status: 'scheduled',
       locationType: 'home',
       evvStatus: 'pending',
       address: address.trim(),
@@ -181,8 +180,8 @@ export const ScheduleNewVisitModal: React.FC<ScheduleNewVisitModalProps> = ({
       setError('');
       if (editingVisit) {
         await api.updateScheduleVisit(String(editingVisit.id), {
-          employeeId: clinician.id,
-          employeeName: clinician.name,
+          employeeId: clinician?.id || '',
+          employeeName: clinician?.name || 'Unassigned',
           patientId: selectedPatientId,
           patientName: newVisit.patientName,
           visitType,
@@ -199,7 +198,7 @@ export const ScheduleNewVisitModal: React.FC<ScheduleNewVisitModalProps> = ({
         onSuccess?.(`Updated task for ${newVisit.patientName}`);
       } else {
         await addEmployeeVisit(newVisit);
-        onSuccess?.(`Scheduled visit for ${newVisit.patientName} with ${clinician.name}`);
+        onSuccess?.(`Scheduled visit for ${newVisit.patientName}${clinician ? ` with ${clinician.name}` : ' (Unassigned)'}`);
       }
       onClose();
     } catch (err: any) {
