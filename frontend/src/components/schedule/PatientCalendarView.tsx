@@ -49,7 +49,7 @@ export const PatientCalendarView: React.FC = () => {
   // Filter States matching CareOrbit reference
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedOrgs, setSelectedOrgs] = useState<string[]>(['org-hh', 'org-hc']);
-  const [selectedBranches, setSelectedBranches] = useState<string[]>(['branch-1', 'branch-2']);
+  const [selectedBranches, setSelectedBranches] = useState<string[]>([]);
 
   const caseManagerOptions = useMemo(() => [
     'Sarah Jenkins, RN',
@@ -211,7 +211,7 @@ export const PatientCalendarView: React.FC = () => {
   const resetFilters = () => {
     setSearchTerm('');
     setSelectedOrgs(['org-hh', 'org-hc']);
-    setSelectedBranches(['branch-1', 'branch-2']);
+    setSelectedBranches([]);
     setSelectedCaseManagers([]);
     setSelectedScheduleType('all');
     setSelectedPatientStatus('active');

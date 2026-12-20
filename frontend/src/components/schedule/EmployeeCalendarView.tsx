@@ -42,7 +42,7 @@ export const EmployeeCalendarView: React.FC = () => {
   // Filter States matching CareOrbit reference
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedOrgs, setSelectedOrgs] = useState<string[]>(['org-hh', 'org-hc']);
-  const [selectedBranches, setSelectedBranches] = useState<string[]>(['branch-1', 'branch-2']);
+  const [selectedBranches, setSelectedBranches] = useState<string[]>([]);
 
   const allCredentials = useMemo(() => [
     'RN', 'LVN', 'LPN', 'MD', 'PA', 'DO', 'NP', 'HHA', 'MSW', 'PT', 'OT', 'ST',
@@ -207,7 +207,7 @@ export const EmployeeCalendarView: React.FC = () => {
   const resetFilters = () => {
     setSearchTerm('');
     setSelectedOrgs(['org-hh', 'org-hc']);
-    setSelectedBranches(['branch-1', 'branch-2']);
+    setSelectedBranches([]);
     setSelectedCredentials(allCredentials);
     setSelectedUserTitles(allTitles);
     setSelectedScheduleType('all');

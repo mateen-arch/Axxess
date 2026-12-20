@@ -22,22 +22,43 @@ import { HuvSfvRecord, ServiceLine } from '../../types';
 import { SearchableMultiSelect } from '../common/SearchableMultiSelect';
 
 export const HuvSfvStatusReportView: React.FC = () => {
-  const { huvSfvRecords } = useHealthcare();
-  const records = huvSfvRecords;
+  const { huvSfvRecords, employeeVisits } = useHealthcare();
+  const records = useMemo(() => {
+    const existingIds = new Set(huvSfvRecords.map((r) => r.id));
+    const derived = (employeeVisits || [])
+      .filter((v: any) => {
+        const vt = String(v.visitType || v.taskName || '').toUpperCase();
+        return (vt.includes('HUV') || vt.includes('SFV')) && !existingIds.has(v.id);
+      })
+      .map((v: any) => {
+        const vt = String(v.visitType || v.taskName || '').toUpperCase();
+        const type: 'HUV' | 'SFV' = vt.includes('SFV') ? 'SFV' : 'HUV';
+        return {
+          id: v.id,
+          patientName: v.patientName || 'Unknown Patient',
+          mrn: v.mrn || '—',
+          branch: v.branch || 'Standards Home Care',
+          orgId: v.orgId || 'org-hh',
+          branchId: v.branchId || '',
+          serviceLine: v.serviceLine || 'home_health',
+          clinicianName: v.clinicianName || v.employeeName || 'Unassigned',
+          type,
+          taskName: v.visitType || v.taskName || type,
+          visitDate: v.scheduledDate || v.date || new Date().toISOString().split('T')[0],
+          daysRemaining: 3,
+          status: v.status === 'completed' ? 'Completed' : v.status === 'missed' ? 'Overdue' : 'Scheduled',
+        } as any;
+      });
+    return [...huvSfvRecords, ...derived];
+  }, [huvSfvRecords, employeeVisits]);
 
   // Tab State
-  const [selectedServiceTab, setSelectedServiceTab] = useState<'hospice' | 'all'>('hospice');
+  const [selectedServiceTab, setSelectedServiceTab] = useState<'hospice' | 'all'>('all');
 
   // Filter States
-  const [selectedOrgs, setSelectedOrgs] = useState<string[]>(['org-hh', 'org-hc']);
-  const [selectedBranches, setSelectedBranches] = useState<string[]>(['branch-1']);
-  const [selectedTaskStatuses, setSelectedTaskStatuses] = useState<string[]>([
-    'Completed',
-    'Scheduled',
-    'Documented',
-    'Pending Signature',
-    'Overdue'
-  ]);
+  const [selectedOrgs, setSelectedOrgs] = useState<string[]>([]);
+  const [selectedBranches, setSelectedBranches] = useState<string[]>([]);
+  const [selectedTaskStatuses, setSelectedTaskStatuses] = useState<string[]>([]);
   const [selectedType, setSelectedType] = useState<'all' | 'HUV' | 'SFV'>('all');
   const [searchTerm, setSearchTerm] = useState('');
 
@@ -126,7 +147,7 @@ export const HuvSfvStatusReportView: React.FC = () => {
   const resetFilters = () => {
     setSelectedServiceTab('hospice');
     setSelectedOrgs(['org-hh', 'org-hc']);
-    setSelectedBranches(['branch-1']);
+    setSelectedBranches([]);
     setSelectedTaskStatuses(['Completed', 'Scheduled', 'Documented', 'Pending Signature', 'Overdue']);
     setSelectedType('all');
     setSearchTerm('');
@@ -585,19 +606,25 @@ export const HuvSfvStatusReportView: React.FC = () => {
             <div className="grid grid-cols-2 gap-3 pt-2">
               <div className="p-3.5 rounded-2xl bg-pearl-50 dark:bg-charcoal-800 border border-pearl-200 dark:border-charcoal-700">
                 <div className="text-[11px] font-bold text-slate-500 uppercase">HUV Rate (Crisis Visits)</div>
-                <div className="text-xl font-black text-purple-600 mt-1">42.8%</div>
+                <div className="text-xl font-black text-purple-600 mt-1">
+                  {records.length > 0 ? `${Math.round((records.filter((r) => r.type === 'HUV').length / records.length) * 1000) / 10}%` : '0%'}
+                </div>
                 <div className="text-[10px] text-slate-400 mt-0.5">RN bedside unannounced care</div>
               </div>
 
               <div className="p-3.5 rounded-2xl bg-pearl-50 dark:bg-charcoal-800 border border-pearl-200 dark:border-charcoal-700">
                 <div className="text-[11px] font-bold text-slate-500 uppercase">SFV Plan Adherence</div>
-                <div className="text-xl font-black text-emerald-600 mt-1">98.4%</div>
+                <div className="text-xl font-black text-emerald-600 mt-1">
+                  {records.length > 0 ? `${Math.round((records.filter((r) => r.status !== 'Overdue').length / records.length) * 1000) / 10}%` : '100%'}
+                </div>
                 <div className="text-[10px] text-slate-400 mt-0.5">Scheduled frequency on target</div>
               </div>
 
               <div className="p-3.5 rounded-2xl bg-pearl-50 dark:bg-charcoal-800 border border-pearl-200 dark:border-charcoal-700">
                 <div className="text-[11px] font-bold text-slate-500 uppercase">SIA Reimbursement Eligible</div>
-                <div className="text-xl font-black text-rose-600 mt-1">26.5 Hrs</div>
+                <div className="text-xl font-black text-rose-600 mt-1">
+                  {records.filter((r) => r.type === 'HUV' || r.type === 'SFV').length} Visits
+                </div>
                 <div className="text-[10px] text-slate-400 mt-0.5">Last 7 days of life care</div>
               </div>
 

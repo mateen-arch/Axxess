@@ -56,7 +56,7 @@ export const UnassignedVisitsView: React.FC = () => {
     return `${y}-${m}-${day}`;
   });
   const [selectedOrgs, setSelectedOrgs] = useState<string[]>(['org-hh', 'org-hc']);
-  const [selectedBranches, setSelectedBranches] = useState<string[]>(['branch-1', 'branch-2']);
+  const [selectedBranches, setSelectedBranches] = useState<string[]>([]);
   const [selectedTasks, setSelectedTasks] = useState<string[]>([
     'Skilled Nurse Visit',
     'RN - Skilled Nurse Wound VAC',
@@ -194,7 +194,7 @@ export const UnassignedVisitsView: React.FC = () => {
     setDateFrom(fmt(sun));
     setDateTo(fmt(sat));
     setSelectedOrgs(['org-hh', 'org-hc']);
-    setSelectedBranches(['branch-1', 'branch-2']);
+    setSelectedBranches([]);
     setSelectedTasks(taskOptions);
     setSearchTerm('');
     setSelectedVisitIds([]);

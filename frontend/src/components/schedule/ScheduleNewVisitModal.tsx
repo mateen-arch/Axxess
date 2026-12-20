@@ -331,13 +331,24 @@ export const ScheduleNewVisitModal: React.FC<ScheduleNewVisitModalProps> = ({
               <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
                 Visit Type
               </label>
-              <input
-                type="text"
+              <select
                 value={visitType}
                 onChange={(e) => setVisitType(e.target.value)}
-                placeholder="e.g. Skilled Nurse Visit (AM)"
                 className="w-full h-10 px-3 rounded-xl bg-pearl-50 dark:bg-charcoal-800 border border-pearl-200 dark:border-charcoal-700 text-xs text-slate-900 dark:text-white font-medium focus:outline-none focus:ring-2 focus:ring-rose-500/20"
-              />
+              >
+                <option value="Skilled Nurse Visit">Skilled Nurse Visit</option>
+                <option value="Skilled Nursing Assessment">Skilled Nursing Assessment</option>
+                <option value="HUV">HUV (Home Unplanned / Supervisory Visit)</option>
+                <option value="SFV">SFV (Supervisory Field Visit)</option>
+                <option value="Physical Therapy">Physical Therapy</option>
+                <option value="Occupational Therapy">Occupational Therapy</option>
+                <option value="Speech Therapy">Speech Therapy</option>
+                <option value="Home Health Aide">Home Health Aide</option>
+                <option value="Personal Care Visit">Personal Care Visit</option>
+                <option value="Personal Care Aide">Personal Care Aide</option>
+                <option value="Medical Social Work">Medical Social Work</option>
+                <option value="Supervisory Visit">Supervisory Visit</option>
+              </select>
             </div>
           </div>
 
