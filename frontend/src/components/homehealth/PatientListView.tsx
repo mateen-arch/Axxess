@@ -63,6 +63,7 @@ export const PatientListView: React.FC<PatientListViewProps> = ({
 
   // State
   const [patientData, setPatientData] = useState<PatientListItem[]>([]);
+  const [viewingPatient, setViewingPatient] = useState<PatientListItem | null>(null);
   useEffect(() => {
     setPatientData(patients.filter((p: any) => String(p.serviceLine || 'home_health').toLowerCase() === 'home_health').map((p: any) => {
       const address = typeof p.address === 'string' ? { street: p.address } : (p.address || {});
@@ -422,7 +423,8 @@ export const PatientListView: React.FC<PatientListViewProps> = ({
                       <td className="py-2.5 px-3">
                         <button
                           type="button"
-                          onClick={() => onEditPatient(patient.id)}
+                          onClick={() => setViewingPatient(patient)}
+                          title="View Patient Details"
                           className="text-left font-bold text-rose-700 hover:text-rose-800 hover:underline dark:text-rose-400 cursor-pointer"
                         >
                           {patient.lastName}, {patient.firstName}
@@ -546,6 +548,86 @@ export const PatientListView: React.FC<PatientListViewProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Patient Details Modal */}
+      {viewingPatient && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-2xl rounded-2xl border border-pearl-200 bg-white p-6 shadow-2xl dark:border-charcoal-700 dark:bg-charcoal-800 space-y-5">
+            <div className="flex items-start justify-between border-b border-pearl-200 pb-4 dark:border-charcoal-700">
+              <div className="flex items-center gap-3">
+                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-rose-500/10 text-rose-700 dark:text-rose-400 font-black text-sm">
+                  {(viewingPatient.firstName?.[0] || '') + (viewingPatient.lastName?.[0] || '')}
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-slate-950 dark:text-white">
+                    {viewingPatient.lastName}, {viewingPatient.firstName}
+                  </h3>
+                  <div className="flex items-center gap-2 mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                    <span className="font-mono">MRN: {viewingPatient.mrn || '—'}</span>
+                    <span>•</span>
+                    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                      viewingPatient.status === 'Active'
+                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                        : 'bg-slate-100 text-slate-600 border border-slate-200'
+                    }`}>
+                      {viewingPatient.status}
+                    </span>
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setViewingPatient(null)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-pearl-100 hover:text-slate-700 dark:hover:bg-charcoal-700 dark:hover:text-white cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              {[
+                ['Date of Birth', viewingPatient.dateOfBirth || '—'],
+                ['Sex', viewingPatient.sex || '—'],
+                ['Phone', viewingPatient.phone ? `(${viewingPatient.phone.slice(0,3)}) ${viewingPatient.phone.slice(3,6)}-${viewingPatient.phone.slice(6)}` : '—'],
+                ['Branch', viewingPatient.branch || '—'],
+                ['Insurance / Payer', viewingPatient.insurance || '—'],
+                ['Policy Number', viewingPatient.policyNumber || '—'],
+                ['Address', [viewingPatient.addressLine1, viewingPatient.addressLine2].filter(Boolean).join(', ') || '—'],
+                ['City / State / ZIP', `${viewingPatient.city || ''}${viewingPatient.state ? ', ' + viewingPatient.state : ''} ${viewingPatient.zipCode || ''}`.trim() || '—'],
+                ['County', viewingPatient.county || '—'],
+                ['Tags', viewingPatient.tags || '—'],
+              ].map(([label, value]) => (
+                <div key={label} className="rounded-xl border border-pearl-200/80 bg-pearl-50/70 p-3 dark:border-charcoal-700 dark:bg-charcoal-750/60">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{label}</div>
+                  <div className="mt-0.5 font-semibold text-slate-900 dark:text-white break-words">{value}</div>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex justify-end gap-2 border-t border-pearl-200 pt-4 dark:border-charcoal-700">
+              <button
+                type="button"
+                onClick={() => setViewingPatient(null)}
+                className="h-9 rounded-xl border border-pearl-300 bg-white px-4 text-xs font-bold text-slate-700 hover:bg-pearl-100 dark:border-charcoal-600 dark:bg-charcoal-700 dark:text-slate-200 cursor-pointer"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const id = viewingPatient.id;
+                  setViewingPatient(null);
+                  onEditPatient(id);
+                }}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-rose-700 hover:bg-rose-800 px-4 text-xs font-bold text-white cursor-pointer"
+              >
+                <Edit2 className="h-3.5 w-3.5" />
+                Edit Patient
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
