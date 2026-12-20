@@ -196,7 +196,7 @@ export const CareOrbitHomeCareApp: React.FC = () => {
           ) : homeCareTab === 'reset-signature' ? (
             <HomeCareResetSignaturePage onCancel={() => setHomeCareTab('dashboard')} />
           ) : homeCareTab === 'qa-center' ? (
-            <HomeCareQACenterView />
+            <HomeCareQACenterView onNavigate={handleSelectTab} />
           ) : homeCareTab === 'my-schedule' || homeCareTab === 'schedule-my-schedule' ? (
             <HomeCareMyScheduleView />
           ) : homeCareTab === 'my-messages' ? (

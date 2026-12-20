@@ -45,7 +45,11 @@ interface QATaskRow {
   evvEndLocation: string;
 }
 
-export const HomeCareQACenterView: React.FC = () => {
+interface HomeCareQACenterViewProps {
+  onNavigate?: (tabId: string, recordId?: string) => void;
+}
+
+export const HomeCareQACenterView: React.FC<HomeCareQACenterViewProps> = ({ onNavigate }) => {
   const { organization, patients } = useHealthcare();
 
   const [rows, setRows] = useState<QATaskRow[]>([]);
@@ -68,6 +72,7 @@ export const HomeCareQACenterView: React.FC = () => {
 
   // Verified EVV Log Modal
   const [evvModalRow, setEvvModalRow] = useState<QATaskRow | null>(null);
+  const [reviewModalRow, setReviewModalRow] = useState<QATaskRow | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const showToast = (msg: string) => {
@@ -607,11 +612,25 @@ export const HomeCareQACenterView: React.FC = () => {
                               />
                             </td>
                             <td className="py-3 px-3 font-bold text-slate-900 dark:text-white">
-                              {row.clientName}
+                              <button
+                                type="button"
+                                onClick={() => onNavigate && row.patientId && onNavigate('client-center', row.patientId)}
+                                className="text-left font-bold text-rose-600 hover:text-rose-700 hover:underline cursor-pointer dark:text-rose-400"
+                                title="Open Client Center"
+                              >
+                                {row.clientName}
+                              </button>
                             </td>
                             <td className="py-3 px-3 text-slate-600 dark:text-slate-300">{row.date}</td>
                             <td className="py-3 px-3 font-semibold text-slate-800 dark:text-slate-200">
-                              {row.task}
+                              <button
+                                type="button"
+                                onClick={() => setReviewModalRow({ ...row })}
+                                className="text-left font-semibold text-rose-600 hover:text-rose-700 hover:underline cursor-pointer dark:text-rose-400"
+                                title="Review Task"
+                              >
+                                {row.task}
+                              </button>
                             </td>
                             <td className="py-3 px-3">
                               <span className="rounded-full bg-rose-50 px-2.5 py-0.5 text-[10px] font-bold text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">
@@ -652,6 +671,139 @@ export const HomeCareQACenterView: React.FC = () => {
           onPageSizeChange={setPageSize}
         />
       </div>
+
+      {/* Task QA Review Modal */}
+      {reviewModalRow && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
+          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-pearl-200 bg-white p-6 shadow-2xl dark:border-charcoal-700 dark:bg-charcoal-850 space-y-4">
+            <div className="flex items-center justify-between border-b border-pearl-200 pb-3 dark:border-charcoal-700">
+              <div className="flex items-center gap-2">
+                <ShieldCheck size={18} className="text-rose-600" />
+                <div>
+                  <h3 className="text-sm font-black text-slate-900 dark:text-white">{reviewModalRow.task}</h3>
+                  <p className="text-[11px] text-slate-500">QA Review &amp; Documentation</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReviewModalRow(null)}
+                className="text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div className="rounded-xl border border-pearl-200 bg-pearl-50/70 p-2.5 dark:border-charcoal-700 dark:bg-charcoal-800/60">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Client</div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const pid = reviewModalRow.patientId;
+                    setReviewModalRow(null);
+                    if (onNavigate && pid) onNavigate('client-center', pid);
+                  }}
+                  className="mt-0.5 font-bold text-rose-600 hover:underline cursor-pointer"
+                >
+                  {reviewModalRow.clientName}
+                </button>
+              </div>
+              <div className="rounded-xl border border-pearl-200 bg-pearl-50/70 p-2.5 dark:border-charcoal-700 dark:bg-charcoal-800/60">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">MRN</div>
+                <div className="mt-0.5 font-bold text-slate-900 dark:text-white">{reviewModalRow.mrn}</div>
+              </div>
+              <div className="rounded-xl border border-pearl-200 bg-pearl-50/70 p-2.5 dark:border-charcoal-700 dark:bg-charcoal-800/60">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Date</div>
+                <div className="mt-0.5 font-bold text-slate-900 dark:text-white">{reviewModalRow.date}</div>
+              </div>
+              <div className="rounded-xl border border-pearl-200 bg-pearl-50/70 p-2.5 dark:border-charcoal-700 dark:bg-charcoal-800/60">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Assigned To</div>
+                <div className="mt-0.5 font-bold text-slate-900 dark:text-white">{reviewModalRow.assignedTo}</div>
+              </div>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="mb-1 block font-bold text-slate-700 dark:text-slate-300">Status</label>
+                <select
+                  value={reviewModalRow.status}
+                  onChange={(e) => setReviewModalRow({ ...reviewModalRow, status: e.target.value })}
+                  className="h-9 w-full rounded-xl border border-pearl-200 bg-white px-3 text-xs dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-white"
+                >
+                  <option value="Active">Active</option>
+                  <option value="Scheduled">Scheduled</option>
+                  <option value="Not Yet Due">Not Yet Due</option>
+                  <option value="Completed">Completed</option>
+                  <option value="Approved">Approved</option>
+                  <option value="Returned">Returned</option>
+                  <option value="Pending">Pending</option>
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block font-bold text-slate-700 dark:text-slate-300">Notes / QA Comments</label>
+                <textarea
+                  rows={4}
+                  value={reviewModalRow.notes}
+                  onChange={(e) => setReviewModalRow({ ...reviewModalRow, notes: e.target.value })}
+                  placeholder="Enter QA review notes or comments..."
+                  className="w-full rounded-xl border border-pearl-200 bg-white p-3 text-xs dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-white"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-pearl-200 pt-3 dark:border-charcoal-700">
+              <button
+                type="button"
+                onClick={() => {
+                  const row = { ...reviewModalRow };
+                  setReviewModalRow(null);
+                  setEvvModalRow(row);
+                }}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-pearl-200 bg-pearl-50 px-3.5 text-xs font-bold text-slate-700 hover:border-rose-300 cursor-pointer dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-200"
+              >
+                <Home size={14} /> View EVV Log
+              </button>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const updated = { ...reviewModalRow, status: 'Returned' };
+                    setRows((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+                    setReviewModalRow(null);
+                    showToast(`Returned ${updated.task} for correction.`);
+                  }}
+                  className="h-9 rounded-xl border border-amber-300 bg-amber-50 px-3.5 text-xs font-bold text-amber-800 hover:bg-amber-100 cursor-pointer"
+                >
+                  Return
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const updated = { ...reviewModalRow, status: 'Approved' };
+                    setRows((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+                    setReviewModalRow(null);
+                    showToast(`Approved ${updated.task}.`);
+                  }}
+                  className="h-9 rounded-xl bg-emerald-600 px-3.5 text-xs font-bold text-white hover:bg-emerald-700 cursor-pointer"
+                >
+                  Approve
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRows((prev) => prev.map((r) => (r.id === reviewModalRow.id ? reviewModalRow : r)));
+                    setReviewModalRow(null);
+                    showToast(`Saved changes for ${reviewModalRow.task}.`);
+                  }}
+                  className="h-9 rounded-xl bg-rose-600 px-4 text-xs font-bold text-white hover:bg-rose-700 cursor-pointer"
+                >
+                  Save &amp; Close
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Verified EVV Log Modal */}
       {evvModalRow && (
