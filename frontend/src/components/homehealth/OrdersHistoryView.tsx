@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
 import { api } from '../../services/api';
+import { printSingleRecordForm } from '../../utils/printTemplate';
 
 interface OrdersHistoryViewProps {
   onBack: () => void;
@@ -457,8 +458,29 @@ export const OrdersHistoryView: React.FC<OrdersHistoryViewProps> = ({
                             type="button"
                             title="Print Order"
                             onClick={() => {
-                              showToast(`Printing order #${ord.orderNumber}...`);
-                              setTimeout(() => window.print(), 300);
+                              printSingleRecordForm({
+                                title: `Physician Order — #${ord.orderNumber}`,
+                                subtitle: ord.orderType,
+                                agencyName: organization?.name || ord.branch || 'CareOrbit Healthcare',
+                                fields: [
+                                  { label: 'Order Number', value: ord.orderNumber },
+                                  { label: 'Status', value: ord.status },
+                                  { label: 'Patient Name', value: ord.patientName },
+                                  { label: 'Order Type', value: ord.orderType },
+                                  { label: 'Physician', value: ord.physicianName || '—' },
+                                  { label: 'Electronic Order', value: ord.electronic },
+                                  { label: 'Order Date', value: ord.orderDate },
+                                  { label: 'Sent Date', value: ord.sentDate },
+                                  { label: 'Received Date', value: ord.receivedDate },
+                                  { label: 'MD Sign Date', value: ord.mdSignDate },
+                                  { label: 'Received By', value: ord.receivedBy || '—', fullWidth: true },
+                                ],
+                                notesTitle: 'Order Notes / Description',
+                                notes: localNotes[ord.id] ?? ord.notes ?? '',
+                                signatureLabel: 'Physician / Authorized Signature',
+                                signedBy: ord.physicianName || '',
+                                signedDate: ord.mdSignDate !== 'Pending' ? ord.mdSignDate : '',
+                              });
                             }}
                             className="p-1 hover:bg-pearl-100 rounded dark:hover:bg-charcoal-700 cursor-pointer"
                           >

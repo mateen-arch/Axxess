@@ -6,10 +6,12 @@ import App from './App.tsx'
 import { initGlobalButtonLoader } from './utils/globalButtonLoader'
 import { initGlobalTablePagination } from './utils/globalTablePagination'
 import { initGlobalLanguageTranslator } from './utils/globalLanguageTranslator'
+import { installGlobalPrintInterceptor } from './utils/globalPrintInterceptor'
 
 initGlobalButtonLoader()
 initGlobalTablePagination()
 initGlobalLanguageTranslator()
+installGlobalPrintInterceptor()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

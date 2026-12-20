@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
 import { api } from '../../services/api';
+import { printSingleRecordForm } from '../../utils/printTemplate';
 
 interface OrdersPendingMdSignatureViewProps {
   onBack: () => void;
@@ -506,8 +507,25 @@ export const OrdersPendingMdSignatureView: React.FC<OrdersPendingMdSignatureView
                               type="button"
                               title="Print Order"
                               onClick={() => {
-                                showToast(`Printing order #${ord.orderNumber}...`);
-                                setTimeout(() => window.print(), 300);
+                                printSingleRecordForm({
+                                  title: `Order Pending MD Signature — #${ord.orderNumber}`,
+                                  subtitle: (ord as any).orderType || 'Physician Order',
+                                  agencyName: organization?.name || (ord as any).branch || 'CareOrbit Healthcare',
+                                  fields: [
+                                    { label: 'Order Number', value: ord.orderNumber },
+                                    { label: 'Status', value: 'Pending MD Signature' },
+                                    { label: 'Patient Name', value: ord.patientName },
+                                    { label: 'Order Type', value: (ord as any).orderType || 'Physician Order' },
+                                    { label: 'Physician', value: (ord as any).physicianName || '—' },
+                                    { label: 'Order Date', value: (ord as any).orderDate || '—' },
+                                    { label: 'Sent Date', value: (ord as any).sentDate || '—', fullWidth: true },
+                                  ],
+                                  notesTitle: 'Order Notes / Description',
+                                  notes: localNotes[ord.id] ?? (ord as any).notes ?? (ord as any).orderContent ?? '',
+                                  signatureLabel: 'Physician Signature',
+                                  signedBy: '',
+                                  signedDate: '',
+                                });
                               }}
                               className="p-1 text-slate-500 hover:text-rose-700 rounded hover:bg-pearl-100 dark:hover:bg-charcoal-700"
                             >
