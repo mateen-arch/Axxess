@@ -380,7 +380,6 @@ textarea:focus-visible {
     white-space: normal !important;
     max-width: 100% !important;
   }
-  }
 
   th {
     font-weight: 700 !important;
@@ -830,6 +829,7 @@ textarea:focus-visible {
     page-break-inside: auto !important;
     break-inside: auto !important;
   }
+}
 
 /* Ensure all fixed-inset modal backdrops cover the full viewport cleanly without top gaps */
 .fixed.inset-0 {
