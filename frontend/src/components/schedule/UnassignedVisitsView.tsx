@@ -479,15 +479,8 @@ export const UnassignedVisitsView: React.FC = () => {
               />
             </div>
 
-            {/* Actions: Generate & Clear */}
+            {/* Actions: Clear */}
             <div className="flex items-center gap-2 self-end">
-              <button
-                type="button"
-                onClick={() => showToast(`Filtered ${filteredVisits.length} unassigned visits.`)}
-                className="h-9 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-98 text-white text-xs font-extrabold shadow-sm transition-all cursor-pointer"
-              >
-                Generate
-              </button>
               <button
                 type="button"
                 onClick={resetFilters}
