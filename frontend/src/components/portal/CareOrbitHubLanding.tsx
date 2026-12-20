@@ -283,7 +283,7 @@ export const CareOrbitHubLanding: React.FC = () => {
                 <span><small>Today’s schedule</small><strong>Care in motion</strong></span>
                 <span className="portal-float-check"><Check size={13} /></span>
               </div>
-              <div className="portal-float-card portal-float-team">
+              <div className="portal-float-card portal-float-team" style={{ bottom: '-24px', right: '16px' }}>
                 <span className="portal-team-avatars"><i>AM</i><i>JT</i><i>+4</i></span>
                 <span><small>Care team</small><strong>Connected</strong></span>
                 <span className="portal-team-live" />
