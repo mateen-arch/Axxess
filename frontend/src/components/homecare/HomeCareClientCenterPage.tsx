@@ -26,7 +26,7 @@ export const HomeCareClientCenterPage: React.FC<HomeCareClientCenterPageProps> =
   onNavigate,
 }) => {
   const branches = useAgencyBranches();
-  const { patients, visits, organization } = useHealthcare();
+  const { patients, visits, employeeVisits, organization } = useHealthcare();
 
   // Left sidebar filters
   const [branchFilter, setBranchFilter] = useState('All Branches');
@@ -87,14 +87,38 @@ export const HomeCareClientCenterPage: React.FC<HomeCareClientCenterPageProps> =
 
   const clientActivities = useMemo(() => {
     if (!selectedClient) return [];
-    return (visits || [])
-      .filter((v: any) => String(v.patientId) === String(selectedClient.id))
+    const clientIdStr = String(selectedClient.id);
+    const firstLast = `${selectedClient.firstName || ''} ${selectedClient.lastName || ''}`.trim().toLowerCase();
+    const lastFirst = `${selectedClient.lastName || ''}, ${selectedClient.firstName || ''}`.trim().toLowerCase();
+
+    const seen = new Set<string>();
+    const combined = [...(employeeVisits || []), ...(visits || [])];
+    return combined
+      .filter((v: any) => {
+        const id = String(v.id);
+        if (seen.has(id)) return false;
+        const pId = String(v.patientId || '');
+        const pName = String(v.patientName || '').trim().toLowerCase();
+        const matches =
+          (pId && pId === clientIdStr) ||
+          (pName && (pName === firstLast || pName === lastFirst));
+        if (!matches) return false;
+        seen.add(id);
+        return true;
+      })
+      .map((v: any) => ({
+        ...v,
+        scheduledDate: v.scheduledDate || v.date || '',
+        visitType: v.visitType || v.taskName || v.task || 'Visit',
+        clinicianName: v.clinicianName || v.employeeName || 'Unassigned',
+        timeSlot: v.timeSlot || v.startTime || '',
+      }))
       .sort((a: any, b: any) => {
         const da = String(a.scheduledDate || '');
         const db = String(b.scheduledDate || '');
         return sortAsc ? da.localeCompare(db) : db.localeCompare(da);
       });
-  }, [visits, selectedClient, sortAsc]);
+  }, [visits, employeeVisits, selectedClient, sortAsc]);
 
   const calcAge = (dob?: string) => {
     if (!dob) return '';
