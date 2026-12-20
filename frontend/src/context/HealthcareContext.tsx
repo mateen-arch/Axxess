@@ -757,7 +757,13 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   }, []);
 
   const refreshConnectConversations = useCallback(async () => {
-    if (authUser?.moduleAccess && !authUser.moduleAccess.includes('connect')) return;
+    const hasConnectAccess =
+      !authUser?.moduleAccess ||
+      authUser.moduleAccess.includes('connect') ||
+      authUser.moduleAccess.includes('central') ||
+      authUser.moduleAccess.includes('home_health') ||
+      authUser.moduleAccess.includes('home_care');
+    if (!hasConnectAccess) return;
     const requestedAccountId = authUserIdRef.current;
     try {
       const convs = await api.getConnectConversations();
@@ -778,7 +784,12 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       setActiveConversationId(null);
       setMessagesMap({});
       setCallLogs([]);
-      const hasConnectAccess = !authUser.moduleAccess || authUser.moduleAccess.includes('connect');
+      const hasConnectAccess =
+        !authUser.moduleAccess ||
+        authUser.moduleAccess.includes('connect') ||
+        authUser.moduleAccess.includes('central') ||
+        authUser.moduleAccess.includes('home_health') ||
+        authUser.moduleAccess.includes('home_care');
       if (hasConnectAccess) {
         void Promise.allSettled([api.getConnectConversations(), api.getConnectCallLogs()]).then(([convs, calls]) => {
           if (!isCurrentAccount) return;

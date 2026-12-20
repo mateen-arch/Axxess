@@ -55,7 +55,10 @@ export const AppSwitcherModal: React.FC<AppSwitcherModalProps> = ({ isOpen, onCl
       !authUser?.moduleAccess ||
       authUser.moduleAccess.includes(app.id) ||
       (app.id === 'home_care' && authUser.moduleAccess.includes('home_health')) ||
-      (app.id === 'connect' && authUser.moduleAccess.includes('central'))
+      (app.id === 'connect' &&
+        (authUser.moduleAccess.includes('central') ||
+          authUser.moduleAccess.includes('home_health') ||
+          authUser.moduleAccess.includes('home_care')))
   );
 
   const handleSelect = (id: 'central' | 'home_health' | 'home_care' | 'connect') => {

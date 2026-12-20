@@ -35,9 +35,12 @@ const MainAppContent: React.FC = () => {
   }
 
   const rawAllowed = authUser.moduleAccess || ['central', 'home_health', 'home_care', 'connect'];
-  const allowedApps = rawAllowed.includes('home_care')
-    ? rawAllowed
-    : [...rawAllowed, 'home_care'];
+  const allowedSet = new Set(rawAllowed);
+  if (!allowedSet.has('home_care')) allowedSet.add('home_care');
+  if (allowedSet.has('central') || allowedSet.has('home_health') || allowedSet.has('home_care')) {
+    allowedSet.add('connect');
+  }
+  const allowedApps = Array.from(allowedSet);
   const effectiveWebsite = currentWebsite === 'hub'
     ? 'hub'
     : allowedApps.includes(currentWebsite) ? currentWebsite : allowedApps[0] || 'central';
