@@ -415,19 +415,76 @@ export const ReportCenterView: React.FC<ReportCenterViewProps> = () => {
       return true;
     });
 
-    const rows = filtered.map((v) => [
-      v.patientName || '',
-      v.clinicianName || v.employeeName || '',
-      v.visitType || v.taskName || '',
-      v.scheduledDate || v.date || '',
-      v.status || '',
-    ]);
+    let headers: string[] = ['Patient', 'Employee', 'Visit / Discipline', 'Scheduled Date', 'Status'];
+    let rows: string[][] = [];
+
+    if (activeRoute === 'huv-sfv-status') {
+      headers = ['Patient', 'Visit Type (HUV/SFV)', 'Employee', 'Scheduled Date', 'Status'];
+      const huvSfvRows = filtered.filter((v) => {
+        const vt = String(v.visitType || v.taskName || '').toUpperCase();
+        if (!vt.includes('HUV') && !vt.includes('SFV')) return false;
+        if (selectedVisitTypes.length > 0 && !selectedVisitTypes.some((t) => vt.includes(t))) return false;
+        return true;
+      });
+      rows = huvSfvRows.map((v) => [
+        v.patientName || '',
+        v.visitType || v.taskName || '',
+        v.clinicianName || v.employeeName || 'Unassigned',
+        v.scheduledDate || v.date || '',
+        v.status || '',
+      ]);
+    } else if (activeRoute === 'frequency-watch') {
+      headers = ['Patient', 'Discipline', 'Scheduled Visits', 'Completed Visits', 'Missed Visits', 'Compliance Status'];
+      const grouped = new Map<string, { patient: string; disc: string; total: number; completed: number; missed: number }>();
+      for (const v of filtered) {
+        const disc = String(v.visitType || v.taskName || 'Skilled Nursing');
+        if (selectedDisciplines.length > 0 && !selectedDisciplines.some((d) => disc.toUpperCase().includes(d.toUpperCase()))) {
+          continue;
+        }
+        const key = `${v.patientName || 'Unknown'}__${disc}`;
+        const cur = grouped.get(key) || { patient: v.patientName || 'Unknown', disc, total: 0, completed: 0, missed: 0 };
+        cur.total += 1;
+        if (v.status === 'completed') cur.completed += 1;
+        if (v.status === 'missed') cur.missed += 1;
+        grouped.set(key, cur);
+      }
+      rows = Array.from(grouped.values()).map((g) => [
+        g.patient,
+        g.disc,
+        String(g.total),
+        String(g.completed),
+        String(g.missed),
+        g.missed > 0 ? 'Attention Needed' : 'On Track',
+      ]);
+    } else if (activeRoute === 'employee-schedule') {
+      headers = ['Employee', 'Patient', 'Visit Type', 'Scheduled Date', 'Time Slot', 'Status'];
+      rows = filtered
+        .filter((v) => String(v.clinicianName || v.employeeName || '').toLowerCase() !== 'unassigned')
+        .map((v) => [
+          v.clinicianName || v.employeeName || '',
+          v.patientName || '',
+          v.visitType || v.taskName || '',
+          v.scheduledDate || v.date || '',
+          v.timeSlot || v.startTime || '',
+          v.status || '',
+        ]);
+    } else {
+      headers = ['Patient', 'Employee', 'Visit Type', 'Scheduled Date', 'Time Slot', 'Status'];
+      rows = filtered.map((v) => [
+        v.patientName || '',
+        v.clinicianName || v.employeeName || 'Unassigned',
+        v.visitType || v.taskName || '',
+        v.scheduledDate || v.date || '',
+        v.timeSlot || v.startTime || '',
+        v.status || '',
+      ]);
+    }
 
     if (reportFormat === 'Excel') {
       downloadCsvReport(
         `${activeRoute}-${startDate}.csv`,
-        ['Patient', 'Employee', 'Visit / Discipline', 'Scheduled Date', 'Status'],
-        rows.length > 0 ? rows : [['No matching records in selected range', '', '', '', '']]
+        headers,
+        rows.length > 0 ? rows : [['No matching records in selected range', ...headers.slice(1).map(() => '')]]
       );
       setGeneratedBanner(`${reportTitle} generated and downloaded (${reportFormat}).`);
     } else {
