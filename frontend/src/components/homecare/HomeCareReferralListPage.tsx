@@ -328,7 +328,12 @@ export const HomeCareReferralListPage: React.FC<HomeCareReferralListPageProps> =
                       <div className="inline-flex items-center gap-2.5">
                         <button
                           type="button"
-                          onClick={() => onNavigate && onNavigate(r.clientType === 'medical' ? 'create-medical-client' : 'create-non-medical-client')}
+                          onClick={() => {
+                            try {
+                              sessionStorage.setItem('careorbit_admit_referral', JSON.stringify(r));
+                            } catch {}
+                            onNavigate && onNavigate(r.clientType === 'medical' ? 'create-medical-client' : 'create-non-medical-client');
+                          }}
                           className="text-emerald-600 hover:underline font-semibold"
                         >
                           Admit

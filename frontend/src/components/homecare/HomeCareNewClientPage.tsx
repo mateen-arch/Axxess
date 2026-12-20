@@ -188,6 +188,52 @@ export const HomeCareNewClientPage: React.FC<HomeCareNewClientPageProps> = ({
         setTemplates(Array.isArray(res) ? res : res?.templates || []);
       }).catch(() => {});
     }
+    try {
+      const raw = sessionStorage.getItem('careorbit_admit_referral');
+      if (raw) {
+        const r = JSON.parse(raw);
+        sessionStorage.removeItem('careorbit_admit_referral');
+        if (r.firstName) setFirstName(String(r.firstName));
+        if (r.middleInitial) setMiddleInitial(String(r.middleInitial));
+        if (r.lastName) setLastName(String(r.lastName));
+        if (r.dob) {
+          const parts = String(r.dob).slice(0, 10).split('-');
+          if (parts.length === 3) {
+            setDobYear(parts[0]);
+            const mIdx = parseInt(parts[1], 10) - 1;
+            if (mIdx >= 0 && mIdx < 12) setDobMonth(MONTHS[mIdx]);
+            setDobDay(String(parseInt(parts[2], 10)));
+          }
+        }
+        if (r.gender || r.sex) setSex(String(r.gender || r.sex));
+        if (r.phone || r.primaryPhone) setPrimaryPhone(String(r.phone || r.primaryPhone));
+        if (r.email) setEmails(String(r.email));
+        if (r.address || r.addressLine1 || r.street) setAddressLine1(String(r.address || r.addressLine1 || r.street));
+        if (r.addressLine2) setAddressLine2(String(r.addressLine2));
+        if (r.city) setCity(String(r.city));
+        if (r.state) setStateVal(String(r.state));
+        if (r.zip || r.postalCode) {
+          const z = String(r.zip || r.postalCode).split('-');
+          setPostalCode1(z[0] || '');
+          setPostalCode2(z[1] || '');
+        }
+        if (r.branch || r.agencyBranch) setAgencyBranch(String(r.branch || r.agencyBranch));
+        if (r.referralDate) setReferralDate(String(r.referralDate).slice(0, 10));
+        if (r.referralType) setReferralType(String(r.referralType));
+        if (r.referralSource) setReferralSourceName(String(r.referralSource));
+        if (r.referralDetails || r.referralDetail) setReferralDetail(String(r.referralDetails || r.referralDetail));
+        if (r.admissionSource) setAdmissionSource(String(r.admissionSource));
+        if (r.admissionType) setAdmissionType(String(r.admissionType));
+        if (r.requestedSocDate) {
+          setRequestedSocDate(String(r.requestedSocDate).slice(0, 10));
+          setSocDate(String(r.requestedSocDate).slice(0, 10));
+        }
+        if (r.tags) setTags(Array.isArray(r.tags) ? r.tags.join(', ') : String(r.tags));
+        if (r.ssn) setSsn(String(r.ssn));
+        if (r.medicaidNumber) setMedicaidNumber(String(r.medicaidNumber));
+        if (r.language) setLanguage(String(r.language));
+      }
+    } catch {}
   }, []);
 
   // 1. Demographics

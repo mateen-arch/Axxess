@@ -2363,8 +2363,8 @@ app.post('/api/orders', async (req: Request, res: Response) => {
       status
     } = req.body;
 
-    if (!patientId || !summaryTitle || !clinicianSignature) {
-      return res.status(400).json({ error: 'Patient ID, Summary Title, and Clinician Signature are required' });
+    if (!patientId || !summaryTitle) {
+      return res.status(400).json({ error: 'Patient ID and Summary Title are required' });
     }
 
     // Resolve patient & org
@@ -2403,7 +2403,7 @@ app.post('/api/orders', async (req: Request, res: Response) => {
       orderType || 'Medication Orders',
       orderContent || '',
       Boolean(orderReadBackAndVerified),
-      clinicianSignature.trim(),
+      String(clinicianSignature || '').trim(),
       signatureDate || new Date().toISOString().split('T')[0],
       signatureTime || '14:32',
       orderStatus
@@ -3398,8 +3398,8 @@ app.post('/api/orders', async (req: Request, res: Response) => {
       status
     } = req.body;
 
-    if (!patientId || !summaryTitle || !clinicianSignature) {
-      return res.status(400).json({ error: 'Patient ID, Summary Title, and Clinician Signature are required' });
+    if (!patientId || !summaryTitle) {
+      return res.status(400).json({ error: 'Patient ID and Summary Title are required' });
     }
 
     // Resolve patient & org
@@ -3446,7 +3446,7 @@ app.post('/api/orders', async (req: Request, res: Response) => {
       orderType || 'Medication Orders',
       orderContent || '',
       Boolean(orderReadBackAndVerified),
-      clinicianSignature.trim(),
+      String(clinicianSignature || '').trim(),
       signatureDate || new Date().toISOString().split('T')[0],
       signatureTime || '14:32',
       orderStatus

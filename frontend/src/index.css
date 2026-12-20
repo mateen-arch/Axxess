@@ -831,12 +831,16 @@ textarea:focus-visible {
   }
 }
 
-/* Ensure all fixed-inset modal backdrops cover the full viewport cleanly without top gaps */
+/* Ensure all fixed-inset modal backdrops cover the full viewport cleanly without top gaps.
+   Keep z-index scoped to visible/tinted backdrops so transparent dropdown click-catchers
+   respect their Tailwind z-10/z-30/z-40 utilities and never block dropdown option clicks. */
 .fixed.inset-0 {
   top: 0 !important;
   right: 0 !important;
   bottom: 0 !important;
   left: 0 !important;
   margin: 0 !important;
+}
+.fixed.inset-0[class*="bg-"] {
   z-index: 90;
 }

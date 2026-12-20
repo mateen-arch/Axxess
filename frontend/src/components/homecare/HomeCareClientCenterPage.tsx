@@ -15,6 +15,7 @@ import { useHealthcare } from '../../context/HealthcareContext';
 import { api } from '../../services/api';
 import { useAgencyBranches } from '../../hooks/useAgencyBranches';
 import { ClientCenterQuickLinksPanel } from './ClientCenterQuickLinksPanel';
+import { HomeCareEditClientModal } from './HomeCareEditClientModal';
 
 interface HomeCareClientCenterPageProps {
   initialClientId?: string;
@@ -45,8 +46,21 @@ export const HomeCareClientCenterPage: React.FC<HomeCareClientCenterPageProps> =
   const [dateFilter, setDateFilter] = useState('This Care Period');
   const [sortAsc, setSortAsc] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [editingClient, setEditingClient] = useState<any | null>(null);
   const photoInputRef = useRef<HTMLInputElement>(null);
-  const [savedPhotos, setSavedPhotos] = useState<Record<string, string>>({});
+  const [savedPhotos, setSavedPhotos] = useState<Record<string, string>>(() => {
+    const initial: Record<string, string> = {};
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key && key.startsWith('careorbit_client_photo_')) {
+          const val = localStorage.getItem(key);
+          if (val) initial[key.replace('careorbit_client_photo_', '')] = val;
+        }
+      }
+    } catch {}
+    return initial;
+  });
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -318,7 +332,7 @@ export const HomeCareClientCenterPage: React.FC<HomeCareClientCenterPageProps> =
                     <h2 className="text-base font-black text-slate-950 dark:text-white">
                       {selectedClient.lastName}, {selectedClient.firstName}
                     </h2>
-                    <button type="button" onClick={() => onNavigate && onNavigate('edit-client', String(selectedClient.id))} className="text-rose-600 hover:underline font-semibold">
+                    <button type="button" onClick={() => setEditingClient(selectedClient)} className="text-rose-600 hover:underline font-semibold">
                       Edit Client
                     </button>
                   </div>
@@ -446,6 +460,13 @@ export const HomeCareClientCenterPage: React.FC<HomeCareClientCenterPageProps> =
         </div>
       </div>
 
+      {editingClient && (
+        <HomeCareEditClientModal
+          client={editingClient}
+          onClose={() => setEditingClient(null)}
+          onSaved={() => showToast('Client profile updated.')}
+        />
+      )}
     </div>
   );
 };

@@ -13,6 +13,7 @@ import { TablePagination, usePagination } from './TablePagination';
 import { useHealthcare } from '../../context/HealthcareContext';
 import { api } from '../../services/api';
 import { useAgencyBranches } from '../../hooks/useAgencyBranches';
+import { HomeCareEditClientModal } from './HomeCareEditClientModal';
 
 interface HomeCareListClientsPageProps {
   onNavigate?: (tabId: string, recordId?: string) => void;
@@ -33,6 +34,7 @@ export const HomeCareListClientsPage: React.FC<HomeCareListClientsPageProps> = (
   const [sortAsc, setSortAsc] = useState(true);
   const [showNewMenu, setShowNewMenu] = useState(false);
   const [deletedIds, setDeletedIds] = useState<string[]>([]);
+  const [editingClient, setEditingClient] = useState<any | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   const showToast = (msg: string) => {
@@ -330,7 +332,7 @@ export const HomeCareListClientsPage: React.FC<HomeCareListClientsPageProps> = (
                     <td className="py-3 px-4 text-right space-x-3">
                       <button
                         type="button"
-                        onClick={() => onNavigate && onNavigate('client-center', String(p.id))}
+                        onClick={() => setEditingClient(p)}
                         className="text-rose-600 hover:underline font-medium"
                       >
                         Edit
@@ -356,6 +358,19 @@ export const HomeCareListClientsPage: React.FC<HomeCareListClientsPageProps> = (
           Total: {filteredClients.length}
         </div>
       </div>
+
+      {editingClient && (
+        <HomeCareEditClientModal
+          client={editingClient}
+          onClose={() => setEditingClient(null)}
+          onSaved={(updated) => {
+            setPatients((prev) =>
+              prev.map((item) => (String(item.id) === String(updated.id) ? { ...item, ...updated } : item))
+            );
+            showToast('Client updated successfully.');
+          }}
+        />
+      )}
     </div>
   );
 };
