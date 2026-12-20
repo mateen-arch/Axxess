@@ -33,9 +33,16 @@ export const HuvSfvStatusReportView: React.FC = () => {
       .map((v: any) => {
         const vt = String(v.visitType || v.taskName || '').toUpperCase();
         const type: 'HUV' | 'SFV' = vt.includes('SFV') ? 'SFV' : 'HUV';
+        const fullName = String(v.patientName || 'Unknown Patient').trim();
+        const parts = fullName.includes(',') ? fullName.split(',').map((s) => s.trim()) : fullName.split(' ');
+        const patientLastName = fullName.includes(',') ? (parts[0] || '') : (parts.length > 1 ? parts[parts.length - 1] : parts[0] || '');
+        const patientFirstName = fullName.includes(',') ? (parts[1] || '') : (parts.length > 1 ? parts.slice(0, -1).join(' ') : '');
+        const mappedStatus = v.status === 'completed' ? 'Completed' : v.status === 'missed' ? 'Overdue' : 'Not Yet Due';
         return {
           id: v.id,
-          patientName: v.patientName || 'Unknown Patient',
+          patientName: fullName,
+          patientFirstName,
+          patientLastName,
           mrn: v.mrn || '—',
           branch: v.branch || 'Standards Home Care',
           orgId: v.orgId || 'org-hh',
@@ -44,9 +51,13 @@ export const HuvSfvStatusReportView: React.FC = () => {
           clinicianName: v.clinicianName || v.employeeName || 'Unassigned',
           type,
           taskName: v.visitType || v.taskName || type,
+          taskType: type,
+          admissionType: 'Home Health',
           visitDate: v.scheduledDate || v.date || new Date().toISOString().split('T')[0],
+          scheduleDate: v.scheduledDate || v.date || new Date().toISOString().split('T')[0],
           daysRemaining: 3,
-          status: v.status === 'completed' ? 'Completed' : v.status === 'missed' ? 'Overdue' : 'Scheduled',
+          status: mappedStatus,
+          taskStatus: mappedStatus,
         } as any;
       });
     return [...huvSfvRecords, ...derived];
