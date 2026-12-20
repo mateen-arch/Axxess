@@ -176,7 +176,7 @@ export const ScheduleMapView: React.FC = () => {
         <div style="position: relative; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center;">
           <div style="position: absolute; inset: 0; border-radius: 9999px; background-color: rgba(225, 29, 72, 0.25); animation: ping 1.5s cubic-bezier(0, 0, 0.2, 1) infinite;"></div>
           <div style="position: relative; width: 36px; height: 36px; border-radius: 9999px; background: linear-gradient(135deg, #e11d48, #be123c); color: white; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 11px; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.3); border: 2.5px solid white;">
-            ${selectedClinician?.credentials || 'RN'}
+            ${(selectedClinician?.credentials || 'RN').split(/[\s,/]+/)[0].slice(0, 3)}
           </div>
         </div>
       `,
@@ -370,7 +370,7 @@ export const ScheduleMapView: React.FC = () => {
                 }`}
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className={`w-9 h-9 rounded-xl flex items-center justify-center font-black text-xs shrink-0 shadow-2xs ${
+                  <div className={`min-w-[42px] max-w-[56px] h-9 px-1.5 rounded-xl flex items-center justify-center font-black text-[10px] leading-tight text-center overflow-hidden shrink-0 shadow-2xs ${
                     c.credentials === 'RN'
                       ? 'bg-rose-100 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300'
                       : c.credentials === 'OT' || c.credentials === 'PT'
