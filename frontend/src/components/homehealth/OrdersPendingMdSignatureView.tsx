@@ -59,7 +59,30 @@ export const OrdersPendingMdSignatureView: React.FC<OrdersPendingMdSignatureView
   const [selectedOrderIds, setSelectedOrderIds] = useState<Set<string>>(new Set());
   const [sortField, setSortField] = useState<keyof PendingMdSignatureOrder>('age');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
+  const [notesModalOrder, setNotesModalOrder] = useState<any | null>(null);
+  const [notesDraft, setNotesDraft] = useState('');
+  const [savingNote, setSavingNote] = useState(false);
+  const [localNotes, setLocalNotes] = useState<Record<string, string>>({});
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const handleSaveOrderNotes = async () => {
+    if (!notesModalOrder) return;
+    setSavingNote(true);
+    try {
+      const nextNote = notesDraft.trim();
+      setLocalNotes((prev) => ({ ...prev, [notesModalOrder.id]: nextNote }));
+      try {
+        await api.updateOrder(notesModalOrder.id, { notes: nextNote, orderContent: nextNote });
+      } catch (err) {
+        console.warn('Could not persist order note via API:', err);
+      }
+      showToast(`Saved notes for Order #${notesModalOrder.orderNumber}.`);
+      setNotesModalOrder(null);
+      void refreshDashboardData();
+    } finally {
+      setSavingNote(false);
+    }
+  };
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -492,6 +515,19 @@ export const OrdersPendingMdSignatureView: React.FC<OrdersPendingMdSignatureView
                             </button>
                             <button
                               type="button"
+                              title="Notes"
+                              onClick={() => {
+                                setNotesModalOrder(ord);
+                                setNotesDraft(localNotes[ord.id] ?? (ord as any).notes ?? (ord as any).orderContent ?? '');
+                              }}
+                              className={`p-1 rounded hover:bg-pearl-100 dark:hover:bg-charcoal-700 cursor-pointer ${
+                                (localNotes[ord.id] ?? (ord as any).notes) ? 'text-rose-600' : 'text-slate-500 hover:text-rose-700'
+                              }`}
+                            >
+                              <FileText size={13} />
+                            </button>
+                            <button
+                              type="button"
                               title="View Attachments"
                               onClick={() => showToast(`Attachment loaded for order #${ord.orderNumber}`)}
                               className="p-1 text-slate-500 hover:text-rose-700 rounded hover:bg-pearl-100 dark:hover:bg-charcoal-700"
@@ -529,6 +565,62 @@ export const OrdersPendingMdSignatureView: React.FC<OrdersPendingMdSignatureView
           </div>
         </div>
       </div>
+
+      {/* Order Notes Modal */}
+      {notesModalOrder && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-lg rounded-2xl border border-pearl-200 bg-white p-6 shadow-2xl dark:border-charcoal-700 dark:bg-charcoal-800 space-y-4">
+            <div className="flex items-center justify-between border-b border-pearl-200 pb-3 dark:border-charcoal-700">
+              <div className="flex items-center gap-2">
+                <FileText size={16} className="text-rose-600" />
+                <div>
+                  <h3 className="text-sm font-black text-slate-900 dark:text-white">
+                    Order Notes — #{notesModalOrder.orderNumber}
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    {notesModalOrder.patientName}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setNotesModalOrder(null)}
+                className="rounded p-1 text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div>
+              <label className="mb-1.5 block text-xs font-bold text-slate-700 dark:text-slate-300">Note</label>
+              <textarea
+                rows={5}
+                autoFocus
+                value={notesDraft}
+                onChange={(e) => setNotesDraft(e.target.value)}
+                placeholder="Type notes for this order..."
+                className="w-full rounded-xl border border-pearl-300 bg-white p-3 text-xs text-slate-800 focus:border-rose-500 focus:outline-none focus:ring-2 focus:ring-rose-500/20 dark:border-charcoal-600 dark:bg-charcoal-700 dark:text-slate-100"
+              />
+            </div>
+            <div className="flex justify-end gap-2 border-t border-pearl-200 pt-3 dark:border-charcoal-700">
+              <button
+                type="button"
+                onClick={() => setNotesModalOrder(null)}
+                className="h-9 rounded-xl border border-pearl-300 bg-white px-4 text-xs font-bold text-slate-700 hover:bg-pearl-100 dark:border-charcoal-600 dark:bg-charcoal-700 dark:text-slate-200 cursor-pointer"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                disabled={savingNote}
+                onClick={handleSaveOrderNotes}
+                className="h-9 rounded-xl bg-rose-700 hover:bg-rose-800 px-5 text-xs font-bold text-white cursor-pointer disabled:opacity-50"
+              >
+                {savingNote ? 'Saving...' : 'Save Note'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

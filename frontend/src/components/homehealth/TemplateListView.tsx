@@ -491,24 +491,6 @@ export const TemplateListView: React.FC<TemplateListViewProps> = ({
             <form onSubmit={handleCreateTemplate} className="mt-4 space-y-4 text-xs">
               <div>
                 <label className="mb-1 block font-bold text-slate-600 dark:text-slate-300">
-                  Template Type: <span className="text-rose-600">*</span>
-                </label>
-                <select
-                  required
-                  value={newType}
-                  onChange={(e) => setNewType(e.target.value as TemplateType)}
-                  className="h-9 w-full rounded-xl border border-pearl-300 bg-white px-3 text-xs font-medium text-slate-800 focus:border-rose-500 focus:outline-none dark:border-charcoal-600 dark:bg-charcoal-700 dark:text-slate-100"
-                >
-                  {TEMPLATE_TYPES.map((type) => (
-                    <option key={type} value={type}>
-                      {type}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="mb-1 block font-bold text-slate-600 dark:text-slate-300">
                   Template Name: <span className="text-rose-600">*</span>
                 </label>
                 <input

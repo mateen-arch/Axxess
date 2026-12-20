@@ -15,6 +15,7 @@ import {
 import { useHealthcare } from '../../context/HealthcareContext';
 import { useAgencyBranches } from '../../hooks/useAgencyBranches';
 import { api } from '../../services/api';
+import { openClinicalPrintWindow, ClinicalPrintRecord } from './printClinicalNoteTemplate';
 
 interface PrintQueueViewProps {
   onBack: () => void;
@@ -32,6 +33,8 @@ interface PrintQueueItem {
   status: string;
   userName: string;
   branch: string;
+  rawPatient?: any;
+  rawRecord?: any;
 }
 
 export const PrintQueueView: React.FC<PrintQueueViewProps> = ({
@@ -74,6 +77,8 @@ export const PrintQueueView: React.FC<PrintQueueViewProps> = ({
             status: t.status || 'Scheduled',
             userName: t.assignedTo || pat.assignedNurseName || 'Unassigned',
             branch: pat.branch || organization?.name || 'Main Branch',
+            rawPatient: pat,
+            rawRecord: t,
           }));
         })
       );
@@ -102,20 +107,23 @@ export const PrintQueueView: React.FC<PrintQueueViewProps> = ({
           order.printStatus !== 'Printed' &&
           (!order.patientId || hhPatientIds.has(String(order.patientId)))
       )
-      .map((order) => ({
-        id: order.id,
-        sourceType: 'order' as const,
-        patientName: order.patientName,
-        eventDate: String(order.date || '').slice(0, 10) || '—',
-        task: order.summaryTitle || order.orderType,
-        status: order.status,
-        userName: order.clinicianSignature || 'Unassigned',
-        branch:
-          homeHealthPatients.find((patient) => patient.id === order.patientId || patient.mrn === order.patientId)
-            ?.branch ||
-          organization?.name ||
-          'Main Branch',
-      }));
+      .map((order) => {
+        const matchedPat = homeHealthPatients.find(
+          (patient) => patient.id === order.patientId || patient.mrn === order.patientId
+        );
+        return {
+          id: order.id,
+          sourceType: 'order' as const,
+          patientName: order.patientName,
+          eventDate: String(order.date || '').slice(0, 10) || '—',
+          task: order.summaryTitle || order.orderType,
+          status: order.status,
+          userName: order.clinicianSignature || 'Unassigned',
+          branch: matchedPat?.branch || organization?.name || 'Main Branch',
+          rawPatient: matchedPat,
+          rawRecord: order,
+        };
+      });
     return [...orderItems, ...patientTasks];
   }, [orders, homeHealthPatients, patientTasks, organization?.name]);
 
@@ -211,6 +219,68 @@ export const PrintQueueView: React.FC<PrintQueueViewProps> = ({
     catch (error) { showToast(error instanceof Error ? error.message : 'Could not update the print queue.'); }
   };
 
+  const toClinicalRecord = (item: PrintQueueItem): ClinicalPrintRecord => {
+    const p: any = item.rawPatient || {};
+    const r: any = item.rawRecord || {};
+    const extra: any = r.clinicalData || r.details || r.assessment || {};
+    const diagList: any[] = Array.isArray(p.diagnoses) ? p.diagnoses : [];
+    const primaryDx =
+      r.primaryDx ||
+      p.primaryDiagnosis ||
+      (diagList[0] ? `${diagList[0].code ? diagList[0].code + ' - ' : ''}${diagList[0].description || diagList[0].diagnosis || ''}` : '');
+    const secondaryDx =
+      r.secondaryDx ||
+      p.secondaryDiagnosis ||
+      (diagList[1] ? `${diagList[1].code ? diagList[1].code + ' - ' : ''}${diagList[1].description || diagList[1].diagnosis || ''}` : '');
+    const vitals = extra.vitals || r.vitals || p.latestVitals || {};
+
+    return {
+      organizationName: organization?.name || item.branch || 'CareOrbit Agency',
+      taskTitle: item.task || 'Clinical Visit Note',
+      patientName: item.patientName,
+      dob: String(p.dob || p.dateOfBirth || '').slice(0, 10),
+      mrn: String(p.mrn || ''),
+      visitDate: item.eventDate !== '—' ? item.eventDate : '',
+      physicianLastVisit: String(r.physicianLastVisit || p.physicianLastVisit || ''),
+      visitStartTime: String(r.visitStartTime || r.timeIn || r.startTime || ''),
+      visitEndTime: String(r.visitEndTime || r.timeOut || r.endTime || ''),
+      surcharge: String(r.surcharge || ''),
+      mileage: String(r.mileage || ''),
+      travelStartTime: String(r.travelStartTime || ''),
+      travelEndTime: String(r.travelEndTime || ''),
+      primaryDx,
+      secondaryDx,
+      vitals: {
+        temperature: vitals.temperature || vitals.temp || '',
+        temperatureRoute: vitals.temperatureRoute || vitals.tempRoute || '',
+        o2Saturation: vitals.o2Saturation || vitals.o2Sat || '',
+        o2Method: vitals.o2Method || '',
+        pulseRate: vitals.pulseRate || vitals.pulse || '',
+        pulseLocation: vitals.pulseLocation || '',
+        bpSittingLeft: vitals.bpSittingLeft || vitals.bp || '',
+        respirations: vitals.respirations || vitals.resp || '',
+        randomBloodSugar: vitals.randomBloodSugar || vitals.bloodSugar || '',
+      },
+      assessment: extra.assessment || extra,
+      interventions: String(r.interventions || extra.interventions || r.orderContent || ''),
+      responseToCare: String(r.responseToCare || extra.responseToCare || ''),
+      medicalNecessity: String(r.medicalNecessity || extra.medicalNecessity || ''),
+      visitNarrative: String(r.visitNarrative || extra.visitNarrative || r.comments || r.notes || r.description || ''),
+      signedBy: String(r.clinicianSignature || r.signedBy || item.userName || ''),
+      signedDate: String(r.signatureDate || (item.eventDate !== '—' ? item.eventDate : '')).slice(0, 10),
+      signedTime: String(r.signatureTime || r.visitEndTime || ''),
+    };
+  };
+
+  const handlePrintItems = (items: PrintQueueItem[]) => {
+    if (items.length === 0) {
+      showToast('No items available to print.');
+      return;
+    }
+    openClinicalPrintWindow(items.map(toClinicalRecord));
+    showToast(`Opened print view for ${items.length} record(s).`);
+  };
+
   const handleExportToExcel = () => {
     const headers = ['Patient Name', 'Event Date', 'Task', 'Status', 'User Name'];
     const rows = filteredItems.map((i) => [
@@ -293,7 +363,13 @@ export const PrintQueueView: React.FC<PrintQueueViewProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={() => {
+              const target =
+                selectedIds.size > 0
+                  ? filteredItems.filter((i) => selectedIds.has(i.id))
+                  : filteredItems;
+              handlePrintItems(target);
+            }}
             className="flex h-8 items-center gap-1.5 rounded-xl border border-pearl-200 bg-white px-3 text-xs font-bold text-slate-700 shadow-2xs transition hover:border-pearl-300 dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-slate-200 cursor-pointer"
           >
             <Printer size={13} />
@@ -476,10 +552,7 @@ export const PrintQueueView: React.FC<PrintQueueViewProps> = ({
                                   <button
                                     type="button"
                                     title="Print Task"
-                                    onClick={() => {
-                                      showToast(`Printing task document for ${item.patientName}...`);
-                                      setTimeout(() => window.print(), 300);
-                                    }}
+                                    onClick={() => handlePrintItems([item])}
                                     className="text-slate-500 hover:text-rose-700 p-1 rounded hover:bg-pearl-100 dark:hover:bg-charcoal-700 cursor-pointer"
                                   >
                                     <Printer size={14} />
