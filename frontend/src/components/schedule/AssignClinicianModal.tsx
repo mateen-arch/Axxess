@@ -179,7 +179,7 @@ export const AssignClinicianModal: React.FC<AssignClinicianModalProps> = ({
                       className="p-3.5 rounded-2xl border border-pearl-200 dark:border-charcoal-700 bg-white dark:bg-charcoal-800 hover:border-rose-300 dark:hover:border-rose-700 hover:shadow-xs transition-all flex items-center justify-between gap-3 group"
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className={`w-10 h-10 rounded-2xl flex items-center justify-center font-black text-xs shrink-0 shadow-2xs ${
+                        <div className={`min-w-[44px] max-w-[60px] h-10 px-1.5 rounded-2xl flex items-center justify-center font-black text-[10px] leading-tight text-center overflow-hidden shrink-0 shadow-2xs ${
                           isRecommended
                             ? 'bg-rose-100 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-800'
                             : 'bg-slate-100 dark:bg-charcoal-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-charcoal-600'
