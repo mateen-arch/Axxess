@@ -43,6 +43,8 @@ export const HuvSfvStatusReportView: React.FC = () => {
           patientName: fullName,
           patientFirstName,
           patientLastName,
+          firstName: patientFirstName,
+          lastName: patientLastName,
           mrn: v.mrn || '—',
           branch: v.branch || 'Standards Home Care',
           orgId: v.orgId || 'org-hh',
