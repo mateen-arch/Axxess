@@ -31,11 +31,18 @@ import { BulkAssignModal } from './BulkAssignModal';
 import { SearchableMultiSelect } from '../common/SearchableMultiSelect';
 
 export const UnassignedVisitsView: React.FC = () => {
-  const { unassignedVisits: rawUnassignedVisits, employeeVisits, clinicians, deleteUnassignedVisit } = useHealthcare();
+  const { unassignedVisits: rawUnassignedVisits, employeeVisits, visits, clinicians, deleteUnassignedVisit } = useHealthcare();
   const unassignedVisits = useMemo(() => {
     const existingIds = new Set(rawUnassignedVisits.map((u) => u.id));
-    const derived = (employeeVisits || [])
-      .filter((v: any) => (!v.clinicianId || String(v.clinicianName || '').toLowerCase() === 'unassigned' || v.status === 'unassigned') && !existingIds.has(v.id))
+    const combined = [...(employeeVisits || []), ...(visits || [])];
+    const derived = combined
+      .filter((v: any) => {
+        if (existingIds.has(v.id)) return false;
+        const cId = v.clinicianId || v.employeeId || '';
+        const cName = String(v.clinicianName || v.employeeName || '').trim().toLowerCase();
+        const st = String(v.status || '').trim().toLowerCase();
+        return !cId || cName === 'unassigned' || st === 'unassigned';
+      })
       .map((v: any) => ({
         id: v.id,
         patientId: v.patientId || '',
@@ -51,7 +58,7 @@ export const UnassignedVisitsView: React.FC = () => {
         priority: v.priority || 'routine',
       } as any));
     return [...rawUnassignedVisits, ...derived];
-  }, [rawUnassignedVisits, employeeVisits]);
+  }, [rawUnassignedVisits, employeeVisits, visits]);
 
   // Service Line Tab State
   const [selectedServiceTab, setSelectedServiceTab] = useState<'all' | ServiceLine>('all');
