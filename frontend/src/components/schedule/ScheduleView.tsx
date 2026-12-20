@@ -38,10 +38,23 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({ initialSubTab = 'emp
   const inProgressVisits = scheduleStats?.inProgressVisits ?? employeeVisits.filter(v => v.status === 'in_progress').length;
   const activeCliniciansCount = scheduleStats?.activeCliniciansCount ?? clinicians.filter(c => c.status === 'active').length;
 
-  const totalAuditTasks = scheduleStats?.huvSfvReport?.totalAuditTasks ?? huvSfvRecords.length;
-  const huvEncounters = scheduleStats?.huvSfvReport?.huvEncounters ?? huvSfvRecords.filter(r => r.type === 'HUV').length;
-  const sfvEncounters = scheduleStats?.huvSfvReport?.sfvEncounters ?? huvSfvRecords.filter(r => r.type === 'SFV').length;
-  const dueWithin3Days = scheduleStats?.huvSfvReport?.dueWithin3Days ?? huvSfvRecords.filter(r => r.daysRemaining <= 3).length;
+  const derivedHuvSfv = (employeeVisits || []).filter((v: any) => {
+    const vt = String(v.visitType || v.taskName || '').toUpperCase();
+    return vt.includes('HUV') || vt.includes('SFV');
+  });
+  const totalAuditTasks = Math.max(scheduleStats?.huvSfvReport?.totalAuditTasks ?? 0, huvSfvRecords.length + derivedHuvSfv.length);
+  const huvEncounters = Math.max(
+    scheduleStats?.huvSfvReport?.huvEncounters ?? 0,
+    huvSfvRecords.filter(r => r.type === 'HUV').length + derivedHuvSfv.filter((v: any) => String(v.visitType || v.taskName || '').toUpperCase().includes('HUV')).length
+  );
+  const sfvEncounters = Math.max(
+    scheduleStats?.huvSfvReport?.sfvEncounters ?? 0,
+    huvSfvRecords.filter(r => r.type === 'SFV').length + derivedHuvSfv.filter((v: any) => String(v.visitType || v.taskName || '').toUpperCase().includes('SFV')).length
+  );
+  const dueWithin3Days = Math.max(
+    scheduleStats?.huvSfvReport?.dueWithin3Days ?? 0,
+    huvSfvRecords.filter(r => r.daysRemaining <= 3).length + derivedHuvSfv.filter((v: any) => v.status !== 'completed').length
+  );
 
   return (
     <div className="space-y-5 animate-fadeIn">

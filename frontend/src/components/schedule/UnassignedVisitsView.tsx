@@ -31,7 +31,27 @@ import { BulkAssignModal } from './BulkAssignModal';
 import { SearchableMultiSelect } from '../common/SearchableMultiSelect';
 
 export const UnassignedVisitsView: React.FC = () => {
-  const { unassignedVisits, clinicians, deleteUnassignedVisit } = useHealthcare();
+  const { unassignedVisits: rawUnassignedVisits, employeeVisits, clinicians, deleteUnassignedVisit } = useHealthcare();
+  const unassignedVisits = useMemo(() => {
+    const existingIds = new Set(rawUnassignedVisits.map((u) => u.id));
+    const derived = (employeeVisits || [])
+      .filter((v: any) => (!v.clinicianId || String(v.clinicianName || '').toLowerCase() === 'unassigned' || v.status === 'unassigned') && !existingIds.has(v.id))
+      .map((v: any) => ({
+        id: v.id,
+        patientId: v.patientId || '',
+        patientName: v.patientName || 'Unknown Patient',
+        mrn: v.mrn || '—',
+        branch: v.branch || 'Standards Home Care',
+        orgId: v.orgId || 'org-hh',
+        serviceLine: v.serviceLine || 'home_health',
+        taskName: v.visitType || v.taskName || 'Skilled Nurse Visit',
+        scheduleDate: v.scheduledDate || v.date || new Date().toISOString().split('T')[0],
+        timeSlot: v.timeSlot || v.startTime || '09:00 AM',
+        status: 'Unassigned',
+        priority: v.priority || 'routine',
+      } as any));
+    return [...rawUnassignedVisits, ...derived];
+  }, [rawUnassignedVisits, employeeVisits]);
 
   // Service Line Tab State
   const [selectedServiceTab, setSelectedServiceTab] = useState<'all' | ServiceLine>('all');
