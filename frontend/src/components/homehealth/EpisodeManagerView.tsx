@@ -11,7 +11,9 @@ import {
   RefreshCw,
   ExternalLink,
   ChevronRight,
-  Info
+  Info,
+  X,
+  StickyNote
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
 import { api } from '../../services/api';
@@ -25,7 +27,17 @@ export const EpisodeManagerView: React.FC<EpisodeManagerViewProps> = ({
   onBack,
   onNavigateToChart,
 }) => {
-  const { patients: globalPatients, setHomeHealthTab } = useHealthcare();
+  const { patients: globalPatients, clinicians, setHomeHealthTab } = useHealthcare();
+  const [physicians, setPhysicians] = useState<any[]>([]);
+  const [physicianSearch, setPhysicianSearch] = useState('');
+  const [physicianOpen, setPhysicianOpen] = useState(false);
+
+  useEffect(() => {
+    const fn = (api as any).getPhysicians;
+    if (typeof fn === 'function') {
+      fn().then((res: any) => setPhysicians(Array.isArray(res) ? res : res?.physicians || [])).catch(() => {});
+    }
+  }, []);
 
   // Patient State
   const [selectedPatientId, setSelectedPatientId] = useState<string>('');
@@ -50,7 +62,8 @@ export const EpisodeManagerView: React.FC<EpisodeManagerViewProps> = ({
     primaryPhysician: patient.attendingPhysician || '',
     primaryInsurance: patient.insuranceName || '',
     secondaryInsurance: '',
-    visitAuthRequired: '',
+    authorizationType: '',
+    visitAuthRequired: 'No',
     comments: ''
   });
 
@@ -78,11 +91,12 @@ export const EpisodeManagerView: React.FC<EpisodeManagerViewProps> = ({
             primaryPhysician: activeEpisode.primaryPhysician || '',
             primaryInsurance: activeEpisode.primaryInsurance || '',
             secondaryInsurance: activeEpisode.secondaryInsurance || '',
-            visitAuthRequired: '',
+            authorizationType: activeEpisode.authorizationType || '',
+            visitAuthRequired: activeEpisode.visitAuthRequired || 'No',
             comments: activeEpisode.comments || ''
           });
         } else {
-          setEpisodeForm({ startOfCareDate: '', episodeStartDate: '', episodeEndDate: '', caseManager: '', primaryPhysician: patient.attendingPhysician || '', primaryInsurance: patient.insuranceName || '', secondaryInsurance: '', visitAuthRequired: '', comments: '' });
+          setEpisodeForm({ startOfCareDate: '', episodeStartDate: '', episodeEndDate: '', caseManager: '', primaryPhysician: patient.attendingPhysician || '', primaryInsurance: patient.insuranceName || '', secondaryInsurance: '', authorizationType: '', visitAuthRequired: 'No', comments: '' });
         }
       })
       .catch(() => {
@@ -246,7 +260,7 @@ export const EpisodeManagerView: React.FC<EpisodeManagerViewProps> = ({
               <Clock size={14} />
               <span>Episode Frequencies</span>
               <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 font-bold">
-                59
+                {episodeFrequencies.length}
               </span>
             </button>
             <button
@@ -266,90 +280,273 @@ export const EpisodeManagerView: React.FC<EpisodeManagerViewProps> = ({
           {/* TAB 1: Directives & Details */}
           {activeTab === 'directives' && (
             <div className="p-6 space-y-6">
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {/* Patient Header Row */}
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-pearl-200 pb-3 dark:border-charcoal-700">
+                <h3 className="text-xs font-black uppercase tracking-wider text-rose-700 dark:text-rose-400">
+                  Patient &amp; Episode Details
+                </h3>
+                <span className="text-[11px] font-semibold text-slate-500">
+                  <span className="text-rose-600 font-bold">*</span> Required Field
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 rounded-xl border border-pearl-200 bg-pearl-50/50 p-4 text-xs dark:border-charcoal-700 dark:bg-charcoal-800/40">
                 <div>
-                  <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1.5">
-                    Start of Care (SOC) Date: <span className="text-rose-500">*</span>
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Patient</span>
+                  <div className="font-black text-slate-900 dark:text-white">{patientName || 'No patient selected'}</div>
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                    Start of Care Date <span className="text-rose-500">*</span>
                   </label>
-                  <input
-                    type="text"
+                  <select
                     value={episodeForm.startOfCareDate}
                     onChange={(e) => setEpisodeForm({ ...episodeForm, startOfCareDate: e.target.value })}
-                    className="w-full py-2 px-3 rounded-xl border border-pearl-300 dark:border-charcoal-700 bg-white dark:bg-charcoal-900 text-xs font-semibold focus:ring-2 focus:ring-rose-500/20"
-                  />
+                    className="w-full py-2 px-3 rounded-xl border border-pearl-300 dark:border-charcoal-700 bg-white dark:bg-charcoal-900 text-xs font-semibold"
+                  >
+                    <option value="">-- Select SOC Date --</option>
+                    {Array.from(
+                      new Set(
+                        [
+                          patient.startOfCareDate,
+                          patient.startOfCare,
+                          patient.admissionDate,
+                          ...episodeRows.map((r) => r.startOfCareDate),
+                          episodeForm.startOfCareDate,
+                        ].filter(Boolean)
+                      )
+                    ).map((dt: any) => (
+                      <option key={String(dt)} value={String(dt).slice(0, 10)}>
+                        {String(dt).slice(0, 10)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <p className="flex items-center gap-1.5 text-[11px] font-semibold text-sky-700 bg-sky-50 border border-sky-200 rounded-xl px-3 py-2 dark:bg-sky-950/30 dark:border-sky-900 dark:text-sky-300">
+                <Info size={13} />
+                Last episode&apos;s end date:{' '}
+                <strong>{episodeRows[0]?.episodeEndDate ? String(episodeRows[0].episodeEndDate).slice(0, 10) : 'None recorded'}</strong>
+              </p>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                {/* Left Column */}
+                <div className="space-y-4">
+                  <div>
+                    <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1.5">
+                      Episode Start Date: <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="date"
+                      value={String(episodeForm.episodeStartDate || '').slice(0, 10)}
+                      onChange={(e) => setEpisodeForm({ ...episodeForm, episodeStartDate: e.target.value })}
+                      className="w-full py-2 px-3 rounded-xl border border-pearl-300 dark:border-charcoal-700 bg-white dark:bg-charcoal-900 text-xs font-semibold focus:ring-2 focus:ring-rose-500/20"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1.5">
+                      Episode End Date: <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="date"
+                      value={String(episodeForm.episodeEndDate || '').slice(0, 10)}
+                      onChange={(e) => setEpisodeForm({ ...episodeForm, episodeEndDate: e.target.value })}
+                      className="w-full py-2 px-3 rounded-xl border border-pearl-300 dark:border-charcoal-700 bg-white dark:bg-charcoal-900 text-xs font-semibold focus:ring-2 focus:ring-rose-500/20"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1.5">
+                      Case Manager: <span className="text-rose-500">*</span>
+                    </label>
+                    <select
+                      value={episodeForm.caseManager}
+                      onChange={(e) => setEpisodeForm({ ...episodeForm, caseManager: e.target.value })}
+                      className="w-full py-2 px-3 rounded-xl border border-pearl-300 dark:border-charcoal-700 bg-white dark:bg-charcoal-900 text-xs font-semibold focus:ring-2 focus:ring-rose-500/20"
+                    >
+                      <option value="">-- Select Case Manager --</option>
+                      {(clinicians || []).map((c: any) => (
+                        <option key={c.id} value={c.name}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <span className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1.5">
+                      Visit Authorization Required:
+                    </span>
+                    <div className="flex items-center gap-6 pt-1 text-xs font-semibold">
+                      <label className="inline-flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="radio"
+                          name="ep-auth-req"
+                          checked={episodeForm.visitAuthRequired === 'Yes'}
+                          onChange={() => setEpisodeForm({ ...episodeForm, visitAuthRequired: 'Yes' })}
+                          className="accent-rose-600"
+                        />
+                        Yes
+                      </label>
+                      <label className="inline-flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="radio"
+                          name="ep-auth-req"
+                          checked={episodeForm.visitAuthRequired !== 'Yes'}
+                          onChange={() => setEpisodeForm({ ...episodeForm, visitAuthRequired: 'No' })}
+                          className="accent-rose-600"
+                        />
+                        No
+                      </label>
+                    </div>
+                  </div>
                 </div>
 
-                <div>
-                  <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1.5">
-                    Case Manager: <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={episodeForm.caseManager}
-                    onChange={(e) => setEpisodeForm({ ...episodeForm, caseManager: e.target.value })}
-                    className="w-full py-2 px-3 rounded-xl border border-pearl-300 dark:border-charcoal-700 bg-white dark:bg-charcoal-900 text-xs font-semibold focus:ring-2 focus:ring-rose-500/20"
-                  />
-                </div>
+                {/* Right Column */}
+                <div className="space-y-4">
+                  <div className="relative">
+                    <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1.5">
+                      Primary Physician: <span className="text-rose-500">*</span>
+                    </label>
+                    <div className="relative flex items-center">
+                      <input
+                        type="text"
+                        value={physicianOpen ? physicianSearch : episodeForm.primaryPhysician}
+                        onFocus={() => {
+                          setPhysicianSearch(episodeForm.primaryPhysician || '');
+                          setPhysicianOpen(true);
+                        }}
+                        onChange={(e) => {
+                          setPhysicianSearch(e.target.value);
+                          setPhysicianOpen(true);
+                        }}
+                        onBlur={() => setTimeout(() => setPhysicianOpen(false), 150)}
+                        placeholder="Search primary physician..."
+                        className="w-full py-2 pl-3 pr-8 rounded-xl border border-pearl-300 dark:border-charcoal-700 bg-white dark:bg-charcoal-900 text-xs font-semibold focus:ring-2 focus:ring-rose-500/20"
+                      />
+                      {episodeForm.primaryPhysician && (
+                        <button
+                          type="button"
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            setEpisodeForm({ ...episodeForm, primaryPhysician: '' });
+                            setPhysicianSearch('');
+                          }}
+                          className="absolute right-2.5 text-slate-400 hover:text-rose-600 cursor-pointer"
+                          title="Clear physician"
+                        >
+                          <X size={14} />
+                        </button>
+                      )}
+                    </div>
+                    {physicianOpen && (
+                      <div className="absolute left-0 right-0 top-full mt-1 z-50 max-h-48 overflow-y-auto rounded-xl border border-pearl-300 bg-white shadow-xl dark:border-charcoal-600 dark:bg-charcoal-900">
+                        {physicians
+                          .map((ph: any) => ph.name || `${ph.firstName || ''} ${ph.lastName || ''}`.trim())
+                          .filter(Boolean)
+                          .filter((nm: string, idx: number, arr: string[]) => arr.indexOf(nm) === idx)
+                          .filter((nm: string) => nm.toLowerCase().includes(physicianSearch.toLowerCase()))
+                          .map((nm: string) => (
+                            <button
+                              key={nm}
+                              type="button"
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                                setEpisodeForm({ ...episodeForm, primaryPhysician: nm });
+                                setPhysicianSearch(nm);
+                                setPhysicianOpen(false);
+                              }}
+                              className="w-full text-left px-3 py-2 text-xs hover:bg-rose-50 dark:hover:bg-charcoal-800 cursor-pointer"
+                            >
+                              {nm}
+                            </button>
+                          ))}
+                      </div>
+                    )}
+                  </div>
 
-                <div>
-                  <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1.5">
-                    Episode Start Date: <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={episodeForm.episodeStartDate}
-                    onChange={(e) => setEpisodeForm({ ...episodeForm, episodeStartDate: e.target.value })}
-                    className="w-full py-2 px-3 rounded-xl border border-pearl-300 dark:border-charcoal-700 bg-white dark:bg-charcoal-900 text-xs font-semibold focus:ring-2 focus:ring-rose-500/20"
-                  />
-                </div>
+                  <div>
+                    <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1.5">
+                      Primary Insurance: <span className="text-rose-500">*</span>
+                    </label>
+                    <select
+                      value={episodeForm.primaryInsurance}
+                      onChange={(e) => setEpisodeForm({ ...episodeForm, primaryInsurance: e.target.value })}
+                      className="w-full py-2 px-3 rounded-xl border border-pearl-300 dark:border-charcoal-700 bg-white dark:bg-charcoal-900 text-xs font-semibold"
+                    >
+                      <option value="">-- Select Insurance --</option>
+                      {Array.from(
+                        new Set(
+                          [
+                            episodeForm.primaryInsurance,
+                            'Medicare Traditional',
+                            'Medicaid',
+                            'Private (Self) Pay',
+                            'Blue Cross Blue Shield',
+                            'UnitedHealthcare',
+                            'Humana',
+                            'Aetna',
+                            'Commonwealth Care Alliance',
+                            'MassHealth Standard',
+                          ].filter(Boolean)
+                        )
+                      ).map((ins) => (
+                        <option key={ins} value={ins}>{ins}</option>
+                      ))}
+                    </select>
+                  </div>
 
-                <div>
-                  <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1.5">
-                    Episode End Date: <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={episodeForm.episodeEndDate}
-                    onChange={(e) => setEpisodeForm({ ...episodeForm, episodeEndDate: e.target.value })}
-                    className="w-full py-2 px-3 rounded-xl border border-pearl-300 dark:border-charcoal-700 bg-white dark:bg-charcoal-900 text-xs font-semibold focus:ring-2 focus:ring-rose-500/20"
-                  />
-                </div>
+                  <div>
+                    <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1.5">
+                      Secondary Insurance:
+                    </label>
+                    <select
+                      value={episodeForm.secondaryInsurance}
+                      onChange={(e) => setEpisodeForm({ ...episodeForm, secondaryInsurance: e.target.value })}
+                      className="w-full py-2 px-3 rounded-xl border border-pearl-300 dark:border-charcoal-700 bg-white dark:bg-charcoal-900 text-xs font-semibold"
+                    >
+                      <option value="">-- Select Insurance --</option>
+                      <option value="Medicare Traditional">Medicare Traditional</option>
+                      <option value="Medicaid">Medicaid</option>
+                      <option value="Blue Cross Blue Shield">Blue Cross Blue Shield</option>
+                      <option value="UnitedHealthcare">UnitedHealthcare</option>
+                      <option value="Humana">Humana</option>
+                      <option value="Aetna">Aetna</option>
+                    </select>
+                  </div>
 
-                <div>
-                  <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1.5">
-                    Primary Attending Physician: <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={episodeForm.primaryPhysician}
-                    onChange={(e) => setEpisodeForm({ ...episodeForm, primaryPhysician: e.target.value })}
-                    className="w-full py-2 px-3 rounded-xl border border-pearl-300 dark:border-charcoal-700 bg-white dark:bg-charcoal-900 text-xs font-semibold focus:ring-2 focus:ring-rose-500/20"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1.5">
-                    Primary Insurance / Payer: <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={episodeForm.primaryInsurance}
-                    onChange={(e) => setEpisodeForm({ ...episodeForm, primaryInsurance: e.target.value })}
-                    className="w-full py-2 px-3 rounded-xl border border-pearl-300 dark:border-charcoal-700 bg-white dark:bg-charcoal-900 text-xs font-semibold focus:ring-2 focus:ring-rose-500/20"
-                  />
+                  <div>
+                    <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1.5">
+                      Authorization Type:
+                    </label>
+                    <select
+                      value={(episodeForm as any).authorizationType || ''}
+                      onChange={(e) => setEpisodeForm({ ...episodeForm, authorizationType: e.target.value } as any)}
+                      className="w-full py-2 px-3 rounded-xl border border-pearl-300 dark:border-charcoal-700 bg-white dark:bg-charcoal-900 text-xs font-semibold"
+                    >
+                      <option value="">-- Select Authorization Type --</option>
+                      <option value="Initial Episode">Initial Episode</option>
+                      <option value="Recertification">Recertification</option>
+                      <option value="Prior Episode">Prior Episode</option>
+                      <option value="Subsequent Episode">Subsequent Episode</option>
+                    </select>
+                  </div>
                 </div>
               </div>
 
               <div>
-                <label className="text-xs font-bold text-slate-700 dark:text-slate-300 block mb-1.5">
-                  Clinical Directives & Interdisciplinary Instructions:
+                <label className="flex items-center gap-1.5 text-xs font-bold text-sky-700 dark:text-sky-400 mb-1.5">
+                  <StickyNote size={14} className="fill-sky-200 text-sky-600" />
+                  Comments (Blue Sticky Note)
                 </label>
                 <textarea
                   rows={4}
                   value={episodeForm.comments}
                   onChange={(e) => setEpisodeForm({ ...episodeForm, comments: e.target.value })}
-                  placeholder="Enter episode directives, orders adherence, or specialized physician instructions..."
-                  className="w-full p-3 rounded-xl border border-pearl-300 dark:border-charcoal-700 bg-white dark:bg-charcoal-900 text-xs font-medium focus:ring-2 focus:ring-rose-500/20 leading-relaxed"
+                  placeholder="Enter episode comments (displayed as a blue sticky note)..."
+                  className="w-full p-3 rounded-xl border border-sky-300 dark:border-sky-800 bg-sky-50/60 dark:bg-sky-950/20 text-xs font-medium resize-y focus:ring-2 focus:ring-sky-500/20 leading-relaxed"
                 />
               </div>
 
@@ -366,7 +563,8 @@ export const EpisodeManagerView: React.FC<EpisodeManagerViewProps> = ({
                       primaryPhysician: activeEpisode?.primaryPhysician || '',
                       primaryInsurance: activeEpisode?.primaryInsurance || '',
                       secondaryInsurance: activeEpisode?.secondaryInsurance || '',
-                      visitAuthRequired: '',
+                      authorizationType: activeEpisode?.authorizationType || '',
+                      visitAuthRequired: activeEpisode?.visitAuthRequired || 'No',
                       comments: activeEpisode?.comments || ''
                     });
                     showToast('Form reset to the saved episode values.');

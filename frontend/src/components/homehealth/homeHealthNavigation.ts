@@ -121,7 +121,15 @@ export const HOME_HEALTH_NAV_SECTIONS: HomeHealthNavNode[] = [
         children: [
           { id: 'schedule-center', label: 'Schedule Center' },
           { id: 'episode-manager', label: 'Episode Manager' },
-          { id: 'schedule-manager', label: 'Schedule Manager' },
+          {
+            id: 'schedule-manager-group',
+            label: 'Schedule Manager',
+            children: [
+              { id: 'master-calendar', label: 'Master Calendar' },
+              { id: 'quick-employee-scheduler', label: 'Quick Employee Scheduler' },
+              { id: 'reassign-tasks', label: 'Reassign Tasks' },
+            ],
+          },
           { id: 'authorizations', label: 'Authorizations' },
           { id: 'thirty-day-calendar', label: '30-Day Calendar' },
         ],

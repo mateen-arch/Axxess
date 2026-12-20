@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
+import { TablePagination } from '../homecare/TablePagination';
 import {
   ArrowLeft,
   Calendar,
@@ -135,6 +137,9 @@ export const ScheduleCenterView: React.FC<ScheduleCenterViewProps> = ({
   const [openScheduleManager, setOpenScheduleManager] = useState<boolean>(false);
   const [openActionsMenu, setOpenActionsMenu] = useState<boolean>(false);
   const [activeMenuVisitId, setActiveMenuVisitId] = useState<string | null>(null);
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
+  const [visitPage, setVisitPage] = useState(1);
+  const [visitPageSize, setVisitPageSize] = useState(10);
 
   // Calendar Hover Tooltip & Selection
   const [hoveredDate, setHoveredDate] = useState<string | null>(null);
@@ -1209,7 +1214,7 @@ export const ScheduleCenterView: React.FC<ScheduleCenterViewProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-pearl-100 dark:divide-charcoal-750 font-medium">
-                  {displayedVisits.map((v) => (
+                  {displayedVisits.slice((visitPage - 1) * visitPageSize, visitPage * visitPageSize).map((v) => (
                     <tr
                       key={v.id}
                       className="hover:bg-rose-50/30 dark:hover:bg-charcoal-800 transition-colors"
@@ -1292,53 +1297,81 @@ export const ScheduleCenterView: React.FC<ScheduleCenterViewProps> = ({
                         <div className="relative inline-block">
                           <button
                             type="button"
-                            onClick={() =>
-                              setActiveMenuVisitId(activeMenuVisitId === v.id ? null : v.id)
-                            }
+                            onClick={(e) => {
+                              if (activeMenuVisitId === v.id) {
+                                setActiveMenuVisitId(null);
+                                setMenuPos(null);
+                              } else {
+                                const rect = e.currentTarget.getBoundingClientRect();
+                                const menuHeight = 112;
+                                const openUp = rect.bottom + menuHeight > window.innerHeight - 12;
+                                setMenuPos({
+                                  top: openUp ? rect.top - menuHeight - 4 : rect.bottom + 4,
+                                  left: Math.max(8, rect.right - 144),
+                                });
+                                setActiveMenuVisitId(v.id);
+                              }
+                            }}
                             className="font-extrabold text-rose-600 dark:text-rose-400 hover:underline flex items-center space-x-0.5 cursor-pointer ml-auto"
                           >
                             <span>Menu</span>
                             <ChevronDown size={11} />
                           </button>
 
-                          {/* Menu Dropdown */}
-                          {activeMenuVisitId === v.id && (
-                            <div className="absolute right-0 top-full mt-1.5 w-36 bg-white dark:bg-charcoal-800 rounded-xl shadow-xl border border-pearl-200 dark:border-charcoal-700 z-50 py-1 text-left">
-                              <button
-                                type="button"
+                          {/* Menu Dropdown rendered in portal so it never clips behind table */}
+                          {activeMenuVisitId === v.id && menuPos && createPortal(
+                            <>
+                              <div
+                                className="fixed inset-0 z-[95]"
                                 onClick={() => {
                                   setActiveMenuVisitId(null);
-                                  setSelectedVisitForModal(v);
-                                  setIsVisitDetailsModalOpen(true);
+                                  setMenuPos(null);
                                 }}
-                                className="w-full text-left px-3 py-1.5 hover:bg-rose-50/50 dark:hover:bg-charcoal-700 font-semibold text-slate-800 dark:text-slate-200 hover:text-rose-600 cursor-pointer"
+                              />
+                              <div
+                                style={{ top: menuPos.top, left: menuPos.left }}
+                                className="fixed w-36 bg-white dark:bg-charcoal-800 rounded-xl shadow-2xl border border-pearl-200 dark:border-charcoal-700 z-[100] py-1 text-left text-xs"
                               >
-                                Details
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setActiveMenuVisitId(null);
-                                  setSelectedVisitForModal(v);
-                                  setReassignFromUser(v.assignedTo);
-                                  setIsReassignTasksModalOpen(true);
-                                }}
-                                className="w-full text-left px-3 py-1.5 hover:bg-rose-50/50 dark:hover:bg-charcoal-700 font-semibold text-slate-800 dark:text-slate-200 hover:text-rose-600 cursor-pointer"
-                              >
-                                Reassign
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setActiveMenuVisitId(null);
-                                  setVisits(prev => prev.map(item => item.id === v.id ? { ...item, status: 'Completed' } : item));
-                                  showToast(`Marked ${v.task} as Completed.`);
-                                }}
-                                className="w-full text-left px-3 py-1.5 hover:bg-rose-50/50 dark:hover:bg-charcoal-700 font-semibold text-emerald-700 dark:text-emerald-400 cursor-pointer"
-                              >
-                                Mark Complete
-                              </button>
-                            </div>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setActiveMenuVisitId(null);
+                                    setMenuPos(null);
+                                    setSelectedVisitForModal(v);
+                                    setIsVisitDetailsModalOpen(true);
+                                  }}
+                                  className="w-full text-left px-3 py-1.5 hover:bg-rose-50/50 dark:hover:bg-charcoal-700 font-semibold text-slate-800 dark:text-slate-200 hover:text-rose-600 cursor-pointer"
+                                >
+                                  Details
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setActiveMenuVisitId(null);
+                                    setMenuPos(null);
+                                    setSelectedVisitForModal(v);
+                                    setReassignFromUser(v.assignedTo);
+                                    setIsReassignTasksModalOpen(true);
+                                  }}
+                                  className="w-full text-left px-3 py-1.5 hover:bg-rose-50/50 dark:hover:bg-charcoal-700 font-semibold text-slate-800 dark:text-slate-200 hover:text-rose-600 cursor-pointer"
+                                >
+                                  Reassign
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setActiveMenuVisitId(null);
+                                    setMenuPos(null);
+                                    setVisits(prev => prev.map(item => item.id === v.id ? { ...item, status: 'Completed' } : item));
+                                    showToast(`Marked ${v.task} as Completed.`);
+                                  }}
+                                  className="w-full text-left px-3 py-1.5 hover:bg-rose-50/50 dark:hover:bg-charcoal-700 font-semibold text-emerald-700 dark:text-emerald-400 cursor-pointer"
+                                >
+                                  Mark Complete
+                                </button>
+                              </div>
+                            </>,
+                            document.body
                           )}
                         </div>
                       </td>
@@ -1354,6 +1387,17 @@ export const ScheduleCenterView: React.FC<ScheduleCenterViewProps> = ({
                 </tbody>
               </table>
             </div>
+            <TablePagination
+              page={visitPage}
+              totalPages={Math.max(1, Math.ceil(displayedVisits.length / visitPageSize))}
+              totalItems={displayedVisits.length}
+              pageSize={visitPageSize}
+              onPageChange={setVisitPage}
+              onPageSizeChange={(sz) => {
+                setVisitPageSize(sz);
+                setVisitPage(1);
+              }}
+            />
 
             {/* Printable Clinician & Supervisor Certification Block */}
             <div className="hidden print:block mt-8 pt-4 border-t border-slate-400 text-xs">

@@ -202,6 +202,9 @@ export const CareOrbitHomeHealthApp: React.FC = () => {
     'schedule-center': 'Schedule Center',
     'episode-manager': 'Episode Manager',
     'schedule-manager': 'Schedule Manager',
+    'master-calendar': 'Master Calendar',
+    'quick-employee-scheduler': 'Quick Employee Scheduler',
+    'reassign-tasks': 'Reassign Tasks',
     'authorizations': 'Authorizations',
     'thirty-day-calendar': '30-Day Calendar',
     'reassign-schedule': 'Reassign Schedule',
@@ -493,6 +496,9 @@ export const CareOrbitHomeHealthApp: React.FC = () => {
     'schedule-center',
     'episode-manager',
     'schedule-manager',
+    'master-calendar',
+    'quick-employee-scheduler',
+    'reassign-tasks',
     'authorizations',
     'thirty-day-calendar',
     'completed-reports',
@@ -918,8 +924,18 @@ export const CareOrbitHomeHealthApp: React.FC = () => {
             />
           )}
 
-          {currentTab === 'schedule-manager' && (
+          {(currentTab === 'schedule-manager' ||
+            currentTab === 'master-calendar' ||
+            currentTab === 'quick-employee-scheduler' ||
+            currentTab === 'reassign-tasks') && (
             <ScheduleManagerView
+              initialPage={
+                currentTab === 'quick-employee-scheduler'
+                  ? 'quick-employee-scheduler'
+                  : currentTab === 'reassign-tasks'
+                  ? 'reassign-tasks'
+                  : 'master-calendar'
+              }
               onBack={() => setCurrentTab('schedule-center')}
               onNavigateToChart={(patientId) => {
                 setSelectedEditPatientId(patientId);
@@ -1308,6 +1324,9 @@ export const CareOrbitHomeHealthApp: React.FC = () => {
             'schedule-center',
             'episode-manager',
             'schedule-manager',
+    'master-calendar',
+    'quick-employee-scheduler',
+    'reassign-tasks',
             'authorizations',
             'thirty-day-calendar',
             'reassign-schedule',
