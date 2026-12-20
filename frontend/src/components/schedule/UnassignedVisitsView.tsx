@@ -73,24 +73,8 @@ export const UnassignedVisitsView: React.FC = () => {
   const [selectedServiceTab, setSelectedServiceTab] = useState<'all' | ServiceLine>('all');
 
   // Filter States
-  const [dateFrom, setDateFrom] = useState<string>(() => {
-    const d = new Date();
-    d.setHours(0, 0, 0, 0);
-    d.setDate(d.getDate() - 7);
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${y}-${m}-${day}`;
-  });
-  const [dateTo, setDateTo] = useState<string>(() => {
-    const d = new Date();
-    d.setHours(0, 0, 0, 0);
-    d.setDate(d.getDate() + 21);
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${y}-${m}-${day}`;
-  });
+  const [dateFrom, setDateFrom] = useState<string>('');
+  const [dateTo, setDateTo] = useState<string>('');
   const [selectedOrgs, setSelectedOrgs] = useState<string[]>(['org-hh', 'org-hc']);
   const [selectedBranches, setSelectedBranches] = useState<string[]>([]);
   const [selectedTasks, setSelectedTasks] = useState<string[]>([
