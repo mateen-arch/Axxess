@@ -290,13 +290,48 @@ export const CareOrbitConnectView: React.FC = () => {
     setActiveNavTab('patients');
   };
 
+  const getConversationTitle = (conv: any): string => {
+    if (!conv) return '';
+    if (conv.type !== 'direct') return conv.title || 'Care Team Chat';
+
+    const myId = String(authUser?.id || '').toLowerCase();
+    const myName = String(authUser?.fullName || '').trim().toLowerCase();
+
+    const otherParticipant = (Array.isArray(conv.participants) ? conv.participants : []).find((p: any) => {
+      const pId = String(p.userId || p.id || '').toLowerCase();
+      const pName = String(p.name || '').trim().toLowerCase();
+      if (myId && pId && pId === myId) return false;
+      if (myName && pName && (pName === myName || pName.startsWith(myName + ',') || myName.startsWith(pName + ','))) return false;
+      return Boolean(p.name);
+    });
+
+    const titleLower = String(conv.title || '').trim().toLowerCase();
+    const titleIsMe = Boolean(myName && (titleLower === myName || titleLower.startsWith(myName + ',') || myName.startsWith(titleLower + ',')));
+    if (titleIsMe) {
+      if (otherParticipant?.name) return otherParticipant.name;
+      const loadedMsgs = messagesByConv[conv.id] || messagesMap[conv.id] || [];
+      const otherMsg = loadedMsgs.find((m: any) => {
+        const sId = String(m.senderId || '').toLowerCase();
+        const sName = String(m.senderName || '').trim();
+        return sName && (!myId || sId !== myId) && sName.toLowerCase() !== myName;
+      });
+      if (otherMsg?.senderName) return otherMsg.senderName;
+      if (conv.lastMessage?.senderName && conv.lastMessage.senderName.trim().toLowerCase() !== myName) {
+        return conv.lastMessage.senderName;
+      }
+    }
+
+    return conv.title || 'Direct Chat';
+  };
+
   // Export Chat Transcript as File
   const handleExportTranscript = () => {
     if (!activeConversation) return;
+    const convDisplayTitle = getConversationTitle(activeConversation);
     const lines = [
       `============================================================`,
       `CAREORBIT SECURE CARE TEAM CHAT TRANSCRIPT`,
-      `Conversation: ${activeConversation.title}`,
+      `Conversation: ${convDisplayTitle}`,
       `Date: ${new Date().toLocaleString()}`,
       `Service Line: ${activeConversation.serviceLine || 'Home Health'}`,
       `============================================================\n`
@@ -567,7 +602,7 @@ export const CareOrbitConnectView: React.FC = () => {
                               : 'bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-300'
                           }`}
                         >
-                          {conv.type === 'care_team' ? <Users size={16} /> : conv.title.charAt(0)}
+                          {conv.type === 'care_team' ? <Users size={16} /> : getConversationTitle(conv).charAt(0)}
                         </div>
                         {conv.type === 'direct' && (
                           <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-charcoal-850" />
@@ -578,7 +613,7 @@ export const CareOrbitConnectView: React.FC = () => {
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between gap-1">
                           <h4 className="font-bold text-xs text-slate-900 dark:text-white truncate">
-                            {conv.title}
+                            {getConversationTitle(conv)}
                           </h4>
                           <span className="text-[10px] text-slate-400 font-mono shrink-0">
                             {conv.lastMessage?.timestamp || 'Today'}
@@ -629,12 +664,12 @@ export const CareOrbitConnectView: React.FC = () => {
                     </button>
 
                     <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-rose-100 dark:bg-rose-900/40 text-rose-600 dark:text-rose-300 font-black flex items-center justify-center shrink-0">
-                      {activeConversation.type === 'care_team' ? <Users size={18} /> : activeConversation.title.charAt(0)}
+                      {activeConversation.type === 'care_team' ? <Users size={18} /> : getConversationTitle(activeConversation).charAt(0)}
                     </div>
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 sm:gap-2">
                         <h4 className="font-extrabold text-xs sm:text-sm text-slate-900 dark:text-white truncate">
-                          {activeConversation.title}
+                          {getConversationTitle(activeConversation)}
                         </h4>
                         <span className="hidden sm:inline-block px-2 py-0.2 rounded text-[9.5px] font-bold uppercase tracking-wider bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border border-rose-200/80 dark:border-rose-800/60 shrink-0">
                           {activeConversation.serviceLine?.replace('_', ' ') || 'Home Health'}
