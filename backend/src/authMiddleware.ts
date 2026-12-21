@@ -83,9 +83,25 @@ export function requireAgencyAdmin(req: Request, res: Response, next: NextFuncti
   return next();
 }
 
-export function requireModuleAccess(moduleName: 'central' | 'home_health' | 'connect') {
+export function requireModuleAccess(moduleName: 'central' | 'home_health' | 'home_care' | 'connect') {
   return (req: Request, res: Response, next: NextFunction) => {
-    if (!req.auth?.moduleAccess?.includes(moduleName)) return res.status(403).json({ success: false, error: `This account does not have ${moduleName.replace('_', ' ')} workspace access.` });
+    const access = req.auth?.moduleAccess || [];
+    const isAdmin = Boolean(
+      req.auth?.isSuperAdmin ||
+        ['admin', 'agency_admin', 'administrator'].includes(String(req.auth?.role || '').toLowerCase())
+    );
+    const hasAccess =
+      access.includes(moduleName) ||
+      (isAdmin && moduleName === 'home_care' && access.includes('home_health')) ||
+      (isAdmin &&
+        moduleName === 'connect' &&
+        (access.includes('central') || access.includes('home_health') || access.includes('home_care')));
+    if (!hasAccess) {
+      return res.status(403).json({
+        success: false,
+        error: `This account does not have ${moduleName.replace('_', ' ')} workspace access.`,
+      });
+    }
     return next();
   };
 }
