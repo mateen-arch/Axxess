@@ -5366,7 +5366,11 @@ app.get('/api/schedule/clinicians', async (req: Request, res: Response) => {
              'active', ARRAY['home_health', 'home_care']::TEXT[]
       FROM users u
       WHERE u.organization_id = $1
-        AND LOWER(u.role) IN ('clinician', 'staff')
+        AND LOWER(u.role) IN (
+          'clinician', 'staff', 'agency_admin', 'clinical_manager', 'case_manager',
+          'rn', 'lpn', 'pt', 'ot', 'st', 'hha',
+          'intake_coordinator', 'scheduler', 'billing_specialist', 'qa_reviewer'
+        )
         AND u.status = 'active' AND u.is_active = true
         AND NOT EXISTS (
           SELECT 1 FROM clinicians existing
