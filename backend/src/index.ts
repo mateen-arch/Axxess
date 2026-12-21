@@ -8317,6 +8317,7 @@ app.get('/api/connect/conversations/:id/messages', async (req: Request, res: Res
         senderRole: m.senderRole,
         content: m.content,
         timestamp: m.timestamp,
+        createdAt: m.createdAt,
         date: 'Today',
         isRead: m.isRead,
         isOutgoing: isMe,
