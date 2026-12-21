@@ -8179,7 +8179,7 @@ app.post('/api/connect/conversations', async (req: Request, res: Response) => {
     const configuredValues: Record<string, unknown> = { subject: title, participants: Array.isArray(participants) && participants.length ? participants : '', message: initialMessage };
     for (const field of configuredRequired) if (!String(configuredValues[field] ?? '').trim()) return res.status(400).json({ error: `${field} is required by this agency’s conversation settings.` });
     const conversationTitle = String(title || '').trim() || 'New Conversation';
-    const conversationId = `conv-${Date.now()}`;
+    const conversationId = `conv-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
     const requestedClinicianIds = Array.isArray(participants)
       ? [...new Set(participants.map((participant: any) => String(participant.clinicianId || '').trim()).filter(Boolean))]
@@ -8216,11 +8216,13 @@ app.post('/api/connect/conversations', async (req: Request, res: Response) => {
 
     // The creator and every selected recipient receive explicit membership.
     const savedParticipants: any[] = [];
+    const creatorName = String(req.auth!.fullName || req.auth!.email || 'Care Team Member').trim();
+    const creatorRole = String(req.auth!.role || 'Staff Member').trim();
     const creatorRes = await pool.query(`
       INSERT INTO conversation_participants (organization_id, conversation_id, user_id, name, role, status, last_read_at)
       VALUES ($1, $2, $3, $4, $5, 'online', NOW())
       RETURNING id, name, role, status;
-    `, [req.auth!.organizationId, conversationId, req.auth!.id, req.auth!.fullName, req.auth!.role || 'Staff Member']);
+    `, [req.auth!.organizationId, conversationId, req.auth!.id, creatorName, creatorRole]);
     savedParticipants.push(creatorRes.rows[0]);
     for (const recipient of recipientRes.rows) {
       if (String(recipient.userId) === String(req.auth!.id)) continue;
@@ -8228,7 +8230,7 @@ app.post('/api/connect/conversations', async (req: Request, res: Response) => {
         INSERT INTO conversation_participants (organization_id, conversation_id, clinician_id, user_id, name, role, status)
         VALUES ($1, $2, $3, $4, $5, $6, 'online')
         RETURNING id, name, role, status;
-      `, [req.auth!.organizationId, conversationId, recipient.clinicianId, recipient.userId, recipient.name, recipient.role]);
+      `, [req.auth!.organizationId, conversationId, recipient.clinicianId, recipient.userId, recipient.name || 'Care Team Member', recipient.role || 'Care Team Member']);
       savedParticipants.push(pRes.rows[0]);
     }
 
@@ -8241,12 +8243,12 @@ app.post('/api/connect/conversations', async (req: Request, res: Response) => {
     };
 
     if (initialMessage && initialMessage.trim()) {
-      const msgId = `msg-${Date.now()}`;
+      const msgId = `msg-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       const msgRes = await pool.query(`
         INSERT INTO chat_messages (id, organization_id, conversation_id, sender_id, sender_name, sender_role, content, is_read)
         VALUES ($1, $2, $3, $4, $5, $6, $7, true)
         RETURNING id, sender_name as "senderName", content, TO_CHAR(created_at, 'HH12:MI AM') as "timestamp", created_at as "createdAt", is_read as "isRead";
-      `, [msgId, req.auth!.organizationId, conversationId, req.auth!.id, req.auth!.fullName, req.auth!.role, initialMessage.trim()]);
+      `, [msgId, req.auth!.organizationId, conversationId, req.auth!.id, creatorName, creatorRole, initialMessage.trim()]);
       lastMessage = msgRes.rows[0];
     }
 
@@ -8266,7 +8268,7 @@ app.post('/api/connect/conversations', async (req: Request, res: Response) => {
     });
   } catch (err: any) {
     console.error('Error creating conversation:', err);
-    res.status(500).json({ error: 'Failed to create conversation' });
+    res.status(500).json({ error: err?.message || 'Failed to create conversation' });
   }
 });
 
