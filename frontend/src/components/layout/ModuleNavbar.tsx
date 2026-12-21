@@ -147,7 +147,13 @@ export const ModuleNavbar: React.FC<ModuleNavbarProps> = ({ groups, current, onS
                     setOpenPath((prev) => [...prev.slice(0, depth), item.id]);
                   }}
                 >
-                  <div className="min-w-[230px] max-h-[75vh] overflow-y-auto rounded-xl border border-pearl-200 bg-white p-1.5 shadow-2xl dark:border-charcoal-700 dark:bg-charcoal-850">
+                  <div
+                    className={`min-w-[230px] rounded-xl border border-pearl-200 bg-white p-1.5 shadow-2xl dark:border-charcoal-700 dark:bg-charcoal-850 ${
+                      item.children?.some((c) => Boolean(c.children?.length))
+                        ? 'overflow-visible'
+                        : 'max-h-[75vh] overflow-y-auto'
+                    }`}
+                  >
                     {renderDesktopFlyoutItems(item.children!, depth + 1)}
                   </div>
                 </div>
