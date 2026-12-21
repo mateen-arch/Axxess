@@ -1066,12 +1066,28 @@ app.post('/api/agency/users', requireAgencyAdmin, requireModuleAccess('central')
   const fullName = String(req.body.fullName || '').trim();
   const email = String(req.body.email || '').trim().toLowerCase();
   const role = String(req.body.role || 'clinician').trim().toLowerCase();
-  const requestedModules = Array.isArray(req.body.moduleAccess) ? req.body.moduleAccess.map((value: unknown) => String(value)) : ['central', 'home_health', 'connect'];
-  const allowedModules = new Set(['central', 'home_health', 'connect']);
+  const requestedModules = Array.isArray(req.body.moduleAccess) ? req.body.moduleAccess.map((value: unknown) => String(value)) : ['central', 'home_health', 'home_care', 'connect'];
+  const allowedModules = new Set(['central', 'home_health', 'home_care', 'connect']);
   const title = String(req.body.title || 'Staff Member').trim();
   const department = String(req.body.department || 'Clinical Operations').trim();
   const mobilePhone = String(req.body.mobilePhone || '').trim();
-  const permittedRoles = new Set(['staff', 'clinician']);
+  const permittedRoles = new Set([
+    'staff',
+    'clinician',
+    'agency_admin',
+    'clinical_manager',
+    'case_manager',
+    'rn',
+    'lpn',
+    'pt',
+    'ot',
+    'st',
+    'hha',
+    'intake_coordinator',
+    'scheduler',
+    'billing_specialist',
+    'qa_reviewer',
+  ]);
   if (!fullName || fullName.length > 255 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 255 || !permittedRoles.has(role) || requestedModules.length === 0 || requestedModules.some((module: string) => !allowedModules.has(module))) {
     return res.status(400).json({ success: false, error: 'Enter a valid name and email, and choose an allowed agency role.' });
   }
