@@ -757,12 +757,17 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   }, []);
 
   const refreshConnectConversations = useCallback(async () => {
+    const isAdminUser = Boolean(
+      authUser?.isSuperAdmin ||
+        ['admin', 'agency_admin', 'administrator'].includes((authUser?.role || '').toLowerCase())
+    );
     const hasConnectAccess =
       !authUser?.moduleAccess ||
       authUser.moduleAccess.includes('connect') ||
-      authUser.moduleAccess.includes('central') ||
-      authUser.moduleAccess.includes('home_health') ||
-      authUser.moduleAccess.includes('home_care');
+      (isAdminUser &&
+        (authUser.moduleAccess.includes('central') ||
+          authUser.moduleAccess.includes('home_health') ||
+          authUser.moduleAccess.includes('home_care')));
     if (!hasConnectAccess) return;
     const requestedAccountId = authUserIdRef.current;
     try {
@@ -784,12 +789,17 @@ export const HealthcareProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       setActiveConversationId(null);
       setMessagesMap({});
       setCallLogs([]);
+      const isAdminUser = Boolean(
+        authUser.isSuperAdmin ||
+          ['admin', 'agency_admin', 'administrator'].includes((authUser.role || '').toLowerCase())
+      );
       const hasConnectAccess =
         !authUser.moduleAccess ||
         authUser.moduleAccess.includes('connect') ||
-        authUser.moduleAccess.includes('central') ||
-        authUser.moduleAccess.includes('home_health') ||
-        authUser.moduleAccess.includes('home_care');
+        (isAdminUser &&
+          (authUser.moduleAccess.includes('central') ||
+            authUser.moduleAccess.includes('home_health') ||
+            authUser.moduleAccess.includes('home_care')));
       if (hasConnectAccess) {
         void Promise.allSettled([api.getConnectConversations(), api.getConnectCallLogs()]).then(([convs, calls]) => {
           if (!isCurrentAccount) return;

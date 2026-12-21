@@ -34,11 +34,19 @@ const MainAppContent: React.FC = () => {
     return <ModulesAuthPage />;
   }
 
-  const rawAllowed = authUser.moduleAccess || ['central', 'home_health', 'home_care', 'connect'];
+  const isAdminUser = Boolean(
+    authUser.isSuperAdmin ||
+      ['admin', 'agency_admin', 'administrator'].includes((authUser.role || '').toLowerCase())
+  );
+  const rawAllowed = Array.isArray(authUser.moduleAccess)
+    ? authUser.moduleAccess
+    : ['central', 'home_health', 'home_care', 'connect'];
   const allowedSet = new Set(rawAllowed);
-  if (!allowedSet.has('home_care')) allowedSet.add('home_care');
-  if (allowedSet.has('central') || allowedSet.has('home_health') || allowedSet.has('home_care')) {
-    allowedSet.add('connect');
+  if (isAdminUser) {
+    if (!allowedSet.has('home_care') && allowedSet.has('home_health')) allowedSet.add('home_care');
+    if (allowedSet.has('central') || allowedSet.has('home_health') || allowedSet.has('home_care')) {
+      allowedSet.add('connect');
+    }
   }
   const allowedApps = Array.from(allowedSet);
   const effectiveWebsite = currentWebsite === 'hub'

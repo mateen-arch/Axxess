@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useHealthcare } from '../../context/HealthcareContext';
 import { TopHeader } from '../layout/TopHeader';
 import { ModuleNavbar, type ModuleNavItem } from '../layout/ModuleNavbar';
@@ -15,6 +15,16 @@ import { BookDemoModal } from '../portal/DemoRequestPage';
 export const CareOrbitCentralApp: React.FC = () => {
   const { activeNavTab, setActiveNavTab, organization, authUser, inquiries, referrals, census, setCurrentWebsite, setHomeHealthTab } = useHealthcare();
   const [demoModalOpen, setDemoModalOpen] = useState(false);
+  const isAgencyAdmin = Boolean(
+    authUser?.isSuperAdmin ||
+      ['admin', 'agency_admin', 'administrator'].includes((authUser?.role || '').toLowerCase())
+  );
+
+  useEffect(() => {
+    if (activeNavTab === 'agency-admin' && !isAgencyAdmin) {
+      setActiveNavTab('dashboard');
+    }
+  }, [activeNavTab, isAgencyAdmin, setActiveNavTab]);
 
   const navGroups: ModuleNavItem[] = [
     {
@@ -80,7 +90,7 @@ export const CareOrbitCentralApp: React.FC = () => {
       case 'reports':
         return <ReportCenterView />;
       case 'agency-admin':
-        return <AgencyAdministrationView />;
+        return isAgencyAdmin ? <AgencyAdministrationView /> : <BentoGrid />;
       case 'support-tickets':
         return <SupportTicketsView />;
       default:

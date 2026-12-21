@@ -50,12 +50,17 @@ export const AppSwitcherModal: React.FC<AppSwitcherModalProps> = ({ isOpen, onCl
       description: 'Non-medical and medical home care workspace for client management, shift scheduling, EVV compliance, and QA.'
     }
   ];
+  const isAdminUser = Boolean(
+    authUser?.isSuperAdmin ||
+      ['admin', 'agency_admin', 'administrator'].includes((authUser?.role || '').toLowerCase())
+  );
   const accessibleWebsites = websites.filter(
     (app) =>
       !authUser?.moduleAccess ||
       authUser.moduleAccess.includes(app.id) ||
-      (app.id === 'home_care' && authUser.moduleAccess.includes('home_health')) ||
-      (app.id === 'connect' &&
+      (isAdminUser && app.id === 'home_care' && authUser.moduleAccess.includes('home_health')) ||
+      (isAdminUser &&
+        app.id === 'connect' &&
         (authUser.moduleAccess.includes('central') ||
           authUser.moduleAccess.includes('home_health') ||
           authUser.moduleAccess.includes('home_care')))
