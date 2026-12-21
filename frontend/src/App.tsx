@@ -49,12 +49,45 @@ const MainAppContent: React.FC = () => {
     }
   }
   const allowedApps = Array.from(allowedSet);
-  const effectiveWebsite = currentWebsite === 'hub'
-    ? 'hub'
-    : allowedApps.includes(currentWebsite) ? currentWebsite : allowedApps[0] || 'central';
+  const hasAccess = currentWebsite === 'hub' || allowedApps.includes(currentWebsite);
+
+  const renderAccessDenied = () => (
+    <div className="min-h-screen w-full flex items-center justify-center bg-pearl-100 dark:bg-charcoal-900 px-4">
+      <div className="max-w-md w-full rounded-2xl border border-pearl-200 dark:border-charcoal-700 bg-white dark:bg-charcoal-850 p-8 text-center shadow-xl space-y-4">
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-500/10 text-rose-600 dark:text-rose-400">
+          <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+          </svg>
+        </div>
+        <h2 className="text-lg font-black text-slate-950 dark:text-white">Access Restricted</h2>
+        <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+          You don&apos;t have permissions to access this channel. Contact your agency administrator if you need access.
+        </p>
+        <div className="flex items-center justify-center gap-2 pt-2">
+          <button
+            type="button"
+            onClick={() => setCurrentWebsite('hub')}
+            className="h-9 rounded-xl border border-pearl-300 dark:border-charcoal-600 px-4 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-pearl-100 dark:hover:bg-charcoal-800 cursor-pointer"
+          >
+            Back to Hub
+          </button>
+          {allowedApps.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setCurrentWebsite(allowedApps[0] as any)}
+              className="h-9 rounded-xl bg-rose-700 hover:bg-rose-800 px-4 text-xs font-bold text-white cursor-pointer"
+            >
+              Open My Workspace
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
 
   const renderCurrentWebsite = () => {
-    switch (effectiveWebsite) {
+    if (!hasAccess) return renderAccessDenied();
+    switch (currentWebsite) {
       case 'hub':
         return <CareOrbitHubLanding />;
       case 'central':

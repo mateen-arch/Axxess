@@ -113,7 +113,35 @@ export const CareOrbitHubLanding: React.FC = () => {
     },
   ];
 
-  const launchWorkspace = (id: WorkspaceId) => setCurrentWebsite(id);
+  const isAdminUser = Boolean(
+    authUser?.isSuperAdmin ||
+      ['admin', 'agency_admin', 'administrator'].includes((authUser?.role || '').toLowerCase())
+  );
+  const allowedWorkspaces = workspaces.filter((ws) => {
+    if (!authUser?.moduleAccess) return true;
+    if (authUser.moduleAccess.includes(ws.id)) return true;
+    if (isAdminUser && ws.id === 'home_care' && authUser.moduleAccess.includes('home_health')) return true;
+    if (
+      isAdminUser &&
+      ws.id === 'connect' &&
+      (authUser.moduleAccess.includes('central') ||
+        authUser.moduleAccess.includes('home_health') ||
+        authUser.moduleAccess.includes('home_care'))
+    ) {
+      return true;
+    }
+    return false;
+  });
+
+  const launchWorkspace = (id: WorkspaceId) => {
+    if (allowedWorkspaces.some((w) => w.id === id)) {
+      setCurrentWebsite(id);
+    } else if (allowedWorkspaces[0]) {
+      setCurrentWebsite(allowedWorkspaces[0].id);
+    } else {
+      setCurrentWebsite(id);
+    }
+  };
 
   return (
     <div className="portal-site">
@@ -314,7 +342,7 @@ export const CareOrbitHubLanding: React.FC = () => {
           </div>
 
           <div className="portal-workspace-grid !grid !grid-cols-1 md:!grid-cols-2 !gap-6 [&>*]:!col-span-1">
-            {workspaces.map((workspace) => {
+            {allowedWorkspaces.map((workspace) => {
               const Icon = workspace.icon;
               return (
                 <article className={`portal-workspace-card ${workspace.tone}`} key={workspace.id}>
