@@ -290,6 +290,18 @@ export const CareOrbitConnectView: React.FC = () => {
     setActiveNavTab('patients');
   };
 
+  const formatLocalTime = (msg?: any, fallback = ''): string => {
+    if (!msg) return fallback;
+    const raw = msg.createdAt || msg.created_at;
+    if (raw) {
+      const dt = new Date(raw);
+      if (!isNaN(dt.getTime())) {
+        return dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      }
+    }
+    return msg.timestamp || fallback;
+  };
+
   const getConversationTitle = (conv: any): string => {
     if (!conv) return '';
     if (conv.type !== 'direct') return conv.title || 'Care Team Chat';
@@ -616,7 +628,7 @@ export const CareOrbitConnectView: React.FC = () => {
                             {getConversationTitle(conv)}
                           </h4>
                           <span className="text-[10px] text-slate-400 font-mono shrink-0">
-                            {conv.lastMessage?.timestamp || 'Today'}
+                            {formatLocalTime(conv.lastMessage, 'Today')}
                           </span>
                         </div>
 
@@ -724,7 +736,7 @@ export const CareOrbitConnectView: React.FC = () => {
                           <div className="flex items-center gap-2 px-1 text-[10px] text-slate-400">
                             <span className="font-bold text-slate-600 dark:text-slate-300">{isMe ? 'You' : msg.senderName}</span>
                             <span>•</span>
-                            <span className="font-mono">{msg.timestamp}</span>
+                            <span className="font-mono">{formatLocalTime(msg)}</span>
                           </div>
 
                           {/* Bubble */}

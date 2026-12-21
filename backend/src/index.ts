@@ -8130,6 +8130,7 @@ app.get('/api/connect/conversations', async (req: Request, res: Response) => {
           sender_name as "senderName",
           content,
           TO_CHAR(created_at, 'HH12:MI AM') as "timestamp",
+          created_at as "createdAt",
           is_read as "isRead"
         FROM chat_messages
         WHERE conversation_id = $1
@@ -8244,7 +8245,7 @@ app.post('/api/connect/conversations', async (req: Request, res: Response) => {
       const msgRes = await pool.query(`
         INSERT INTO chat_messages (id, organization_id, conversation_id, sender_id, sender_name, sender_role, content, is_read)
         VALUES ($1, $2, $3, $4, $5, $6, $7, true)
-        RETURNING id, sender_name as "senderName", content, TO_CHAR(created_at, 'HH12:MI AM') as "timestamp", is_read as "isRead";
+        RETURNING id, sender_name as "senderName", content, TO_CHAR(created_at, 'HH12:MI AM') as "timestamp", created_at as "createdAt", is_read as "isRead";
       `, [msgId, req.auth!.organizationId, conversationId, req.auth!.id, req.auth!.fullName, req.auth!.role, initialMessage.trim()]);
       lastMessage = msgRes.rows[0];
     }
@@ -8380,7 +8381,7 @@ app.post('/api/connect/conversations/:id/messages', async (req: Request, res: Re
       RETURNING 
         id, conversation_id as "conversationId", sender_id as "senderId",
         sender_name as "senderName", sender_role as "senderRole", content,
-        is_read as "isRead", TO_CHAR(created_at, 'HH12:MI AM') as "timestamp",
+        is_read as "isRead", TO_CHAR(created_at, 'HH12:MI AM') as "timestamp", created_at as "createdAt",
         attachment_name as "attachmentName", attachment_type as "attachmentType",
         attachment_size as "attachmentSize", attachment_url as "attachmentUrl";
     `, [
