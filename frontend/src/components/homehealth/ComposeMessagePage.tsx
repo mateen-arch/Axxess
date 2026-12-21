@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -51,27 +51,65 @@ export interface MessageAttachment {
 
 export const ComposeMessagePage: React.FC<ComposeMessagePageProps> = ({ onBack, onMessageSent }) => {
   const { organization, patients, clinicians, addMessage, refreshDashboardData, setHomeHealthTab } = useHealthcare();
+  const [agencyUsers, setAgencyUsers] = useState<any[]>([]);
 
-  // Populate recipients dynamically from actual clinicians with standardized roles (no dummy hardcoded data)
+  useEffect(() => {
+    let active = true;
+    if (typeof api.getAgencyUsers === 'function') {
+      api.getAgencyUsers()
+        .then((res: any) => {
+          const list = Array.isArray(res) ? res : res?.users || res?.data || [];
+          if (active) setAgencyUsers(list);
+        })
+        .catch(() => {});
+    }
+    return () => { active = false; };
+  }, []);
+
+  // Populate recipients dynamically from actual clinicians + all agency users (all roles)
   const recipientsList: RecipientItem[] = useMemo(() => {
-    return clinicians.map((c, idx) => {
-      let role = c.credentials || c.title || 'Staff';
-      const upper = role.toUpperCase();
-      if (upper.includes('RN')) role = 'RN';
-      else if (upper.includes('LPN')) role = 'LPN';
-      else if (upper.includes('HHA') || upper.includes('AIDE')) role = 'HHA';
-      else if (upper.includes('PT') || upper.includes('PHYSICAL')) role = 'PT';
-      else if (upper.includes('OT') || upper.includes('OCCUPATIONAL')) role = 'OT';
-      else if (upper.includes('PTA')) role = 'PTA';
+    const map = new Map<string, RecipientItem>();
+    const normalizeRole = (raw: string) => {
+      const upper = raw.toUpperCase();
+      if (upper.includes('RN')) return 'RN';
+      if (upper.includes('LPN')) return 'LPN';
+      if (upper.includes('HHA') || upper.includes('AIDE')) return 'HHA';
+      if (upper.includes('PT') && !upper.includes('PTA')) return 'PT';
+      if (upper.includes('OT')) return 'OT';
+      if (upper.includes('PTA')) return 'PTA';
+      return raw || 'Staff';
+    };
 
-      return {
+    clinicians.forEach((c, idx) => {
+      const role = normalizeRole(c.credentials || c.title || 'Staff');
+      const email = (c as any).email ? String((c as any).email).trim().toLowerCase() : '';
+      const key = email || `name:${String(c.name || '').trim().toLowerCase()}`;
+      if (!key || key === 'name:') return;
+      map.set(key, {
         id: c.id || `recip-${idx}`,
         fullName: c.name,
         role,
         email: (c as any).email,
-      };
+      });
     });
-  }, [clinicians]);
+
+    agencyUsers.forEach((u, idx) => {
+      const fullName = String(u.full_name || u.fullName || u.name || '').trim();
+      const email = String(u.email || '').trim().toLowerCase();
+      if (!fullName && !email) return;
+      const key = email || `name:${fullName.toLowerCase()}`;
+      if (map.has(key)) return;
+      const rawRole = String(u.title || u.role || 'Staff').replace(/_/g, ' ');
+      map.set(key, {
+        id: u.id || `user-${idx}`,
+        fullName: fullName || email,
+        role: normalizeRole(rawRole),
+        email: u.email,
+      });
+    });
+
+    return Array.from(map.values()).sort((a, b) => a.fullName.localeCompare(b.fullName));
+  }, [clinicians, agencyUsers]);
 
   // Recipient search & selection state
   const [searchQuery, setSearchQuery] = useState('');
