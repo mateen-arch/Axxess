@@ -38,6 +38,7 @@ interface ReportTableRow {
   id: string;
   branch: string;
   patient: string;
+  employee?: string;
   task: string;
   status: string;
   scheduleDate: string;
@@ -175,7 +176,7 @@ export const HomeHealthReportCenterView: React.FC<ReportCenterViewProps> = ({
         infectionsRes,
         episodesRes,
       ] = await Promise.allSettled([
-        api.getPatients(),
+        api.getPatients('home_health'),
         api.getClinicians(),
         api.getScheduleVisits(),
         api.getUnassignedVisits(),
@@ -239,27 +240,47 @@ export const HomeHealthReportCenterView: React.FC<ReportCenterViewProps> = ({
         if (activeReport.id === 'pat-discharged') {
           targetPatients = patients.filter((p) => String(p.status || '').toLowerCase() === 'discharged');
         }
-        rows = targetPatients.map((p) => ({
-          id: String(p.id),
-          branch: p.branch || defaultBranch,
-          patient: `${p.lastName || ''}, ${p.firstName || ''}`.replace(/^,\s*/, '') || p.name || 'Patient',
-          task: `${activeReport.name}${p.primaryDiagnosis ? ` — ${p.primaryDiagnosis}` : ''}`,
-          status: p.status || 'Active',
-          scheduleDate: String(p.episodeStart || p.startOfCareDate || '').slice(0, 10) || '—',
-          visitDate: String(p.admissionDate || '').slice(0, 10) || '—',
-        }));
+        rows = targetPatients.map((p) => {
+          const addr =
+            typeof p.address === 'string'
+              ? p.address
+              : p.address
+              ? [p.address.street || p.address.addressLine1, p.address.city, p.address.state, p.address.zipCode].filter(Boolean).join(', ')
+              : '—';
+          const detailByReport: Record<string, string> = {
+            'pat-address': `${addr}${p.phone ? ` | ${p.phone}` : ''}`,
+            'pat-birthday': `DOB: ${String(p.dob || p.dateOfBirth || '—').slice(0, 10)}`,
+            'pat-physician': `Physician: ${p.attendingPhysician || p.primaryPhysician || '—'}`,
+            'pat-case-mgr': `Case Manager: ${p.caseManager || p.admissionDetails?.caseManager || '—'}`,
+            'pat-emp': `Assigned To: ${p.assignedNurseName || p.assignedClinician || '—'}`,
+            'pat-emerg-contact': `Emergency Contact: ${p.emergencyContactName || p.emergencyContact || '—'} ${p.emergencyContactPhone || p.phone || ''}`.trim(),
+            'pat-emerg-prep': `Triage: ${p.triageLevel || p.admissionDetails?.triageLevel || '—'} | Zone: ${p.evacuationZone || p.admissionDetails?.evacZone || '—'}`,
+          };
+          return {
+            id: String(p.id),
+            branch: p.branch || defaultBranch,
+            patient: `${p.lastName || ''}, ${p.firstName || ''}`.replace(/^,\s*/, '') || p.name || 'Patient',
+            employee: p.assignedNurseName || p.caseManager || '',
+            task: detailByReport[activeReport.id] || `${activeReport.name}${p.primaryDiagnosis ? ` — ${p.primaryDiagnosis}` : ''}`,
+            status: p.status || 'Active',
+            scheduleDate: String(p.episodeStart || p.startOfCareDate || p.startOfCare || '').slice(0, 10) || '—',
+            visitDate: String(p.dischargeDate || p.admissionDate || '').slice(0, 10) || '—',
+          };
+        });
       } else if (activeReport.category === 'employee') {
         if (activeReport.id === 'emp-visits-range' || activeReport.id === 'emp-tasks-range') {
           rows = visits.map((v) => {
             const pat = patients.find((p) => String(p.id) === String(v.patientId));
+            const empName = v.employeeName || v.clinicianName || 'Staff';
             return {
               id: String(v.id),
               branch: pat?.branch || defaultBranch,
               patient: v.patientName || (pat ? `${pat.lastName}, ${pat.firstName}` : '—'),
-              task: `${v.visitType || 'Visit'} (${v.employeeName || v.clinicianName || 'Staff'})`,
+              employee: empName,
+              task: `${v.visitType || 'Visit'} (${empName})`,
               status: v.status || 'Scheduled',
               scheduleDate: String(v.scheduledDate || '').slice(0, 10) || '—',
-              visitDate: v.status === 'completed' ? String(v.scheduledDate || '').slice(0, 10) : '—',
+              visitDate: String(v.status || '').toLowerCase() === 'completed' ? String(v.scheduledDate || '').slice(0, 10) : '—',
             };
           });
         } else {
@@ -267,7 +288,8 @@ export const HomeHealthReportCenterView: React.FC<ReportCenterViewProps> = ({
             id: String(c.id),
             branch: c.branch || defaultBranch,
             patient: '—',
-            task: `${c.name || 'Employee'}${c.credentials ? ` (${c.credentials})` : ''} — ${activeReport.name}`,
+            employee: c.name || 'Employee',
+            task: `${c.name || 'Employee'}${c.credentials ? ` (${c.credentials})` : ''} — ${c.title || activeReport.name}`,
             status: c.status || 'Active',
             scheduleDate: String(c.hireDate || c.createdAt || '').slice(0, 10) || '—',
             visitDate: String(c.licenseExpiration || '').slice(0, 10) || '—',
@@ -275,18 +297,26 @@ export const HomeHealthReportCenterView: React.FC<ReportCenterViewProps> = ({
         }
       } else {
         // Schedule Reports
+        const todayIso = new Date().toISOString().slice(0, 10);
         const sourceVisits =
           activeReport.id === 'sch-unassigned'
             ? unassigned.map((u) => ({
                 id: u.id,
                 patientId: u.patientId,
                 patientName: u.patientName,
-                employeeId: '',
+                employeeName: 'Unassigned',
                 visitType: u.visitType || 'Unassigned Visit',
                 status: 'Unassigned',
                 scheduledDate: u.scheduledDate || u.targetDate,
               }))
-            : visits;
+            : visits.filter((v) => {
+                const st = String(v.status || '').toLowerCase();
+                const d = String(v.scheduledDate || '').slice(0, 10);
+                if (activeReport.id === 'sch-past-visits' || activeReport.id === 'sch-past-disc') {
+                  return st !== 'completed' && Boolean(d) && d < todayIso;
+                }
+                return true;
+              });
 
         rows = sourceVisits.map((v) => {
           const pat = patients.find((p) => String(p.id) === String(v.patientId));
@@ -294,6 +324,7 @@ export const HomeHealthReportCenterView: React.FC<ReportCenterViewProps> = ({
             id: String(v.id),
             branch: pat?.branch || defaultBranch,
             patient: v.patientName || (pat ? `${pat.lastName}, ${pat.firstName}` : 'Unknown Patient'),
+            employee: v.employeeName || v.clinicianName || 'Unassigned',
             task: v.visitType || activeReport.name,
             status: v.status || 'Scheduled',
             scheduleDate: String(v.scheduledDate || '').slice(0, 10) || '—',
@@ -317,13 +348,18 @@ export const HomeHealthReportCenterView: React.FC<ReportCenterViewProps> = ({
           }
         }
         if (filterEmployeeId !== 'All' && selectedEmp) {
-          if (!row.task.toLowerCase().includes(String(selectedEmp.name || '').toLowerCase())) {
+          const empName = String(selectedEmp.name || '').toLowerCase();
+          if (
+            !String(row.employee || '').toLowerCase().includes(empName) &&
+            !row.task.toLowerCase().includes(empName)
+          ) {
             return false;
           }
         }
         const compareDate = row.scheduleDate !== '—' ? row.scheduleDate : row.visitDate;
-        if (startDate && compareDate !== '—' && compareDate < startDate) return false;
-        if (endDate && compareDate !== '—' && compareDate > endDate) return false;
+        if ((startDate || endDate) && (!compareDate || compareDate === '—')) return false;
+        if (startDate && compareDate < startDate) return false;
+        if (endDate && compareDate > endDate) return false;
         return true;
       });
 
