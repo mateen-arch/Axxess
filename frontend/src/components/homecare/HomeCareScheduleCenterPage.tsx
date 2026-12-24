@@ -22,6 +22,7 @@ import { HomeCareTaskManagerModal } from './HomeCareTaskManagerModal';
 import { HomeCareListCarePeriodsModal } from './HomeCareListCarePeriodsModal';
 import { HomeCareVisitLogModal } from './HomeCareVisitLogModal';
 import { HomeCareEditClientModal } from './HomeCareEditClientModal';
+import { HomeCareStaffPreferencesModal } from './HomeCareStaffPreferencesModal';
 
 interface HomeCareScheduleCenterPageProps {
   onNavigate?: (tabId: string) => void;
@@ -98,6 +99,7 @@ export const HomeCareScheduleCenterPage: React.FC<HomeCareScheduleCenterPageProp
   const [showListCarePeriods, setShowListCarePeriods] = useState(false);
   const [showVisitLog, setShowVisitLog] = useState(false);
   const [showMatchCriteriaModal, setShowMatchCriteriaModal] = useState(false);
+  const [showStaffPreferences, setShowStaffPreferences] = useState(false);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -306,12 +308,15 @@ export const HomeCareScheduleCenterPage: React.FC<HomeCareScheduleCenterPageProp
                   type="button"
                   onClick={() => {
                     setOpenMenu(null);
-                    setComingSoonTitle('Matching — Preferences');
+                    if (!selectedPerson) {
+                      showToast('Please select a client first.');
+                      return;
+                    }
+                    setShowStaffPreferences(true);
                   }}
                   className="w-full text-left px-3 py-2 hover:bg-rose-50 dark:hover:bg-slate-800 font-medium flex items-center justify-between cursor-pointer"
                 >
                   <span>Preferences</span>
-                  <span className="text-[9px] font-bold uppercase text-amber-600">Soon</span>
                 </button>
                 <button
                   type="button"
@@ -405,6 +410,14 @@ export const HomeCareScheduleCenterPage: React.FC<HomeCareScheduleCenterPageProp
             setShowMatchCriteriaModal(false);
             showToast('Match criteria updated.');
           }}
+        />
+      )}
+
+      {showStaffPreferences && selectedPerson && (
+        <HomeCareStaffPreferencesModal
+          client={selectedPerson}
+          onClose={() => setShowStaffPreferences(false)}
+          onSaved={() => showToast('Staff preferences saved.')}
         />
       )}
 
