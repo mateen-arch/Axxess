@@ -354,7 +354,12 @@ export const HomeCareScheduleCenterPage: React.FC<HomeCareScheduleCenterPageProp
           {/* Unassigned Shifts */}
           <button
             type="button"
-            onClick={() => onNavigate && onNavigate('unassigned-shifts')}
+            onClick={() => {
+              if (selectedPerson?.id) {
+                try { sessionStorage.setItem('careorbit_selected_client_id', String(selectedPerson.id)); } catch {}
+              }
+              onNavigate && onNavigate('unassigned-shifts');
+            }}
             className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-semibold hover:bg-slate-50 cursor-pointer"
           >
             Unassigned Shifts
@@ -363,7 +368,12 @@ export const HomeCareScheduleCenterPage: React.FC<HomeCareScheduleCenterPageProp
           {/* Schedule Summary */}
           <button
             type="button"
-            onClick={() => onNavigate && onNavigate('organization-schedule')}
+            onClick={() => {
+              if (selectedPerson?.id) {
+                try { sessionStorage.setItem('careorbit_selected_client_id', String(selectedPerson.id)); } catch {}
+              }
+              onNavigate && onNavigate('organization-schedule');
+            }}
             className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-semibold hover:bg-slate-50 cursor-pointer"
           >
             Schedule Summary

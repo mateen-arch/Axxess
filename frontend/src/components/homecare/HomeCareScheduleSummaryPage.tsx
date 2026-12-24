@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   CalendarRange,
   ChevronLeft,
@@ -41,7 +41,19 @@ export const HomeCareScheduleSummaryPage: React.FC<HomeCareScheduleSummaryPagePr
   const { patients, clinicians, visits } = useHealthcare();
 
   const [branch, setBranch] = useState('All Branches');
+  const [clientFilter, setClientFilter] = useState('All Clients');
   const [statusFilter, setStatusFilter] = useState('Active');
+  useEffect(() => {
+    try {
+      const savedId = sessionStorage.getItem('careorbit_selected_client_id');
+      if (savedId && (patients || []).some((p: any) => String(p.id) === String(savedId))) {
+        setClientFilter(String(savedId));
+        setRowMode('Clients');
+        setStatusFilter('All');
+        sessionStorage.removeItem('careorbit_selected_client_id');
+      }
+    } catch {}
+  }, [patients]);
   const [tagFilter, setTagFilter] = useState('');
   const [viewType, setViewType] = useState<'Daily' | 'Weekly'>('Weekly');
   const [rowMode, setRowMode] = useState<'Clients' | 'Employee'>('Clients');
@@ -89,12 +101,13 @@ export const HomeCareScheduleSummaryPage: React.FC<HomeCareScheduleSummaryPagePr
     return raw.filter((r: any) => {
       if (rowMode === 'Clients') {
         if (branch !== 'All Branches' && (r.branch || 'Standard Home Care') !== branch) return false;
+        if (clientFilter !== 'All Clients' && String(r.id) !== clientFilter) return false;
         if (statusFilter !== 'All' && (r.status || 'Active') !== statusFilter) return false;
         if (tagFilter && !String(r.tags || '').toLowerCase().includes(tagFilter.toLowerCase())) return false;
       }
       return true;
     });
-  }, [rowMode, patients, clinicians, branch, statusFilter, tagFilter]);
+  }, [rowMode, patients, clinicians, branch, clientFilter, statusFilter, tagFilter]);
 
   const statusCounts = useMemo(() => {
     const counts: Record<string, number> = {
@@ -208,6 +221,18 @@ export const HomeCareScheduleSummaryPage: React.FC<HomeCareScheduleSummaryPagePr
           <button type="button" onClick={() => setAnchorDate(new Date())} className="px-3 py-1.5 rounded-xl border border-slate-200 font-semibold hover:bg-slate-50">
             Today
           </button>
+          <select
+            value={clientFilter}
+            onChange={(e) => setClientFilter(e.target.value)}
+            className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 max-w-[180px]"
+          >
+            <option value="All Clients">All Clients</option>
+            {(patients || []).map((p: any) => (
+              <option key={p.id} value={String(p.id)}>
+                {p.lastName ? `${p.lastName}, ${p.firstName || ''}` : p.name || p.id}
+              </option>
+            ))}
+          </select>
           <input
             type="text"
             value={tagFilter}

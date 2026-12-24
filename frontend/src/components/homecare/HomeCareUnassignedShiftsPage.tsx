@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   UserMinus,
   Download,
@@ -20,6 +20,17 @@ export const HomeCareUnassignedShiftsPage: React.FC = () => {
 
   const [branch, setBranch] = useState('All Branches');
   const [clientFilter, setClientFilter] = useState('All Clients');
+  useEffect(() => {
+    try {
+      const savedId = sessionStorage.getItem('careorbit_selected_client_id');
+      if (savedId) {
+        if ((patients || []).some((p: any) => String(p.id) === String(savedId))) {
+          setClientFilter(String(savedId));
+          sessionStorage.removeItem('careorbit_selected_client_id');
+        }
+      }
+    } catch {}
+  }, [patients]);
   const [taskFilter, setTaskFilter] = useState('All');
   const [tagFilter, setTagFilter] = useState('');
   const [searchText, setSearchText] = useState('');

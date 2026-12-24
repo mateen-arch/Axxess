@@ -880,6 +880,9 @@ export const ScheduleCenterView: React.FC<ScheduleCenterViewProps> = ({
                       type="button"
                       onClick={() => {
                         setOpenActionsMenu(false);
+                        if (selectedPatientId) {
+                          try { sessionStorage.setItem('careorbit_selected_patient_id', String(selectedPatientId)); } catch {}
+                        }
                         setHomeHealthTab('episode-manager');
                       }}
                       className="w-full text-left px-3 py-2 hover:bg-rose-50/50 dark:hover:bg-charcoal-700 font-semibold flex items-center gap-2 text-slate-800 dark:text-slate-200 cursor-pointer"
@@ -891,6 +894,9 @@ export const ScheduleCenterView: React.FC<ScheduleCenterViewProps> = ({
                       type="button"
                       onClick={() => {
                         setOpenActionsMenu(false);
+                        if (selectedPatientId) {
+                          try { sessionStorage.setItem('careorbit_selected_patient_id', String(selectedPatientId)); } catch {}
+                        }
                         setHomeHealthTab('schedule-manager');
                       }}
                       className="w-full text-left px-3 py-2 hover:bg-rose-50/50 dark:hover:bg-charcoal-700 font-semibold flex items-center gap-2 text-slate-800 dark:text-slate-200 cursor-pointer"
@@ -902,6 +908,9 @@ export const ScheduleCenterView: React.FC<ScheduleCenterViewProps> = ({
                       type="button"
                       onClick={() => {
                         setOpenActionsMenu(false);
+                        if (selectedPatientId) {
+                          try { sessionStorage.setItem('careorbit_selected_patient_id', String(selectedPatientId)); } catch {}
+                        }
                         setHomeHealthTab('episode-manager');
                       }}
                       className="w-full text-left px-3 py-2 hover:bg-rose-50/50 dark:hover:bg-charcoal-700 font-semibold flex items-center gap-2 text-slate-800 dark:text-slate-200 cursor-pointer"
@@ -913,6 +922,9 @@ export const ScheduleCenterView: React.FC<ScheduleCenterViewProps> = ({
                       type="button"
                       onClick={() => {
                         setOpenActionsMenu(false);
+                        if (selectedPatientId) {
+                          try { sessionStorage.setItem('careorbit_selected_patient_id', String(selectedPatientId)); } catch {}
+                        }
                         setHomeHealthTab('episode-manager');
                       }}
                       className="w-full text-left px-3 py-2 hover:bg-rose-50/50 dark:hover:bg-charcoal-700 font-semibold flex items-center gap-2 text-slate-800 dark:text-slate-200 cursor-pointer"
@@ -924,6 +936,9 @@ export const ScheduleCenterView: React.FC<ScheduleCenterViewProps> = ({
                       type="button"
                       onClick={() => {
                         setOpenActionsMenu(false);
+                        if (selectedPatientId) {
+                          try { sessionStorage.setItem('careorbit_selected_patient_id', String(selectedPatientId)); } catch {}
+                        }
                         setHomeHealthTab('thirty-day-calendar');
                       }}
                       className="w-full text-left px-3 py-2 hover:bg-rose-50/50 dark:hover:bg-charcoal-700 font-semibold flex items-center gap-2 text-slate-800 dark:text-slate-200 cursor-pointer"
@@ -935,6 +950,9 @@ export const ScheduleCenterView: React.FC<ScheduleCenterViewProps> = ({
                       type="button"
                       onClick={() => {
                         setOpenActionsMenu(false);
+                        if (selectedPatientId) {
+                          try { sessionStorage.setItem('careorbit_selected_patient_id', String(selectedPatientId)); } catch {}
+                        }
                         setHomeHealthTab('authorizations');
                       }}
                       className="w-full text-left px-3 py-2 hover:bg-rose-50/50 dark:hover:bg-charcoal-700 font-semibold flex items-center gap-2 text-slate-800 dark:text-slate-200 cursor-pointer"
