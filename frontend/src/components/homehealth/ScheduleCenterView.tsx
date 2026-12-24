@@ -1359,11 +1359,22 @@ export const ScheduleCenterView: React.FC<ScheduleCenterViewProps> = ({
                                 </button>
                                 <button
                                   type="button"
-                                  onClick={() => {
+                                  onClick={async () => {
                                     setActiveMenuVisitId(null);
                                     setMenuPos(null);
-                                    setVisits(prev => prev.map(item => item.id === v.id ? { ...item, status: 'Completed' } : item));
-                                    showToast(`Marked ${v.task} as Completed.`);
+                                    try {
+                                      const rawId = String(v.id || '');
+                                      if (rawId.startsWith('task-') && selectedPatientId) {
+                                        await api.updatePatientTask(selectedPatientId, rawId.replace(/^task-/, ''), { status: 'Completed' });
+                                      } else {
+                                        await api.updateScheduleVisit(rawId, { status: 'completed' });
+                                      }
+                                      setVisits(prev => prev.map(item => item.id === v.id ? { ...item, status: 'Completed' } : item));
+                                      showToast(`Marked ${v.task} as Completed.`);
+                                    } catch (err: any) {
+                                      console.error('Failed to mark visit complete:', err);
+                                      showToast(err?.message || 'Could not update visit status. Please try again.');
+                                    }
                                   }}
                                   className="w-full text-left px-3 py-1.5 hover:bg-rose-50/50 dark:hover:bg-charcoal-700 font-semibold text-emerald-700 dark:text-emerald-400 cursor-pointer"
                                 >
