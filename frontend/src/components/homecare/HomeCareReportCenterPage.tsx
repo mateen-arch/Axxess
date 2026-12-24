@@ -305,8 +305,8 @@ export const HomeCareReportCenterPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Category Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 items-start">
+        {/* Category Cards (masonry columns so short cards pack tightly with no gaps) */}
+        <div className="columns-1 md:columns-2 xl:columns-3 gap-5 space-y-5">
           {HOME_CARE_REPORT_CATEGORIES.map((category) => {
             const catReports = HOME_CARE_REPORTS.filter((r) => r.category === category);
             const mainReports = catReports.filter((r) => !r.subHeading);
@@ -315,7 +315,7 @@ export const HomeCareReportCenterPage: React.FC = () => {
             return (
               <div
                 key={category}
-                className="rounded-2xl border border-pearl-200/90 bg-white p-5 shadow-xs dark:border-charcoal-700 dark:bg-charcoal-850 space-y-3"
+                className="break-inside-avoid rounded-2xl border border-pearl-200/90 bg-white p-5 shadow-xs dark:border-charcoal-700 dark:bg-charcoal-850 space-y-3"
               >
                 <h2 className="text-sm font-black uppercase tracking-wider text-rose-600 border-b border-slate-200 dark:border-slate-800 pb-2">
                   {category}
