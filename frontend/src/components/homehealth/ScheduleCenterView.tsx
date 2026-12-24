@@ -613,7 +613,12 @@ export const ScheduleCenterView: React.FC<ScheduleCenterViewProps> = ({
             <button
               key={btn.id}
               type="button"
-              onClick={() => setHomeHealthTab(btn.id)}
+              onClick={() => {
+                if (selectedPatientId) {
+                  try { sessionStorage.setItem('careorbit_selected_patient_id', String(selectedPatientId)); } catch {}
+                }
+                setHomeHealthTab(btn.id);
+              }}
               className="rounded-lg px-2.5 py-1 text-slate-700 transition hover:bg-white hover:text-rose-700 hover:shadow-2xs dark:text-slate-200 dark:hover:bg-charcoal-700 dark:hover:text-rose-300 cursor-pointer whitespace-nowrap"
             >
               {btn.label}

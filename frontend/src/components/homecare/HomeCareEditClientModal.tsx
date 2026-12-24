@@ -28,6 +28,7 @@ export interface HomeCareEditClientModalProps {
   client: any;
   onClose: () => void;
   onSaved?: (updatedClient: any) => void;
+  initialTab?: TabKey;
 }
 
 type TabKey =
@@ -135,10 +136,11 @@ export const HomeCareEditClientModal: React.FC<HomeCareEditClientModalProps> = (
   client,
   onClose,
   onSaved,
+  initialTab = 'information',
 }) => {
   const { patients, clinicians } = useHealthcare();
   const branches = useAgencyBranches();
-  const [activeTab, setActiveTab] = useState<TabKey>('information');
+  const [activeTab, setActiveTab] = useState<TabKey>(initialTab);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [physicians, setPhysicians] = useState<any[]>([]);

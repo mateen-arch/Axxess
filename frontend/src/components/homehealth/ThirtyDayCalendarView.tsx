@@ -76,6 +76,15 @@ export const ThirtyDayCalendarView: React.FC<ThirtyDayCalendarViewProps> = ({
   );
 
   useEffect(() => {
+    if (!patients?.length) return;
+    try {
+      const savedId = sessionStorage.getItem('careorbit_selected_patient_id');
+      if (savedId && patients.some((item: any) => String(item.id) === String(savedId))) {
+        setSelectedPatientId(savedId);
+        sessionStorage.removeItem('careorbit_selected_patient_id');
+        return;
+      }
+    } catch {}
     setSelectedPatientId((current) =>
       patients.some((item: any) => String(item.id) === String(current)) ? current : patients[0]?.id || ''
     );

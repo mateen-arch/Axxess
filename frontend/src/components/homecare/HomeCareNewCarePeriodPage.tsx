@@ -40,6 +40,15 @@ export const HomeCareNewCarePeriodPage: React.FC<HomeCareNewCarePeriodPageProps>
   }, []);
 
   const [selectedClientId, setSelectedClientId] = useState('');
+  useEffect(() => {
+    try {
+      const savedId = sessionStorage.getItem('careorbit_selected_client_id');
+      if (savedId && (patients || []).some((p: any) => String(p.id) === String(savedId))) {
+        setSelectedClientId(savedId);
+        sessionStorage.removeItem('careorbit_selected_client_id');
+      }
+    } catch {}
+  }, [patients]);
   const [clientOpen, setClientOpen] = useState(false);
   const [clientSearch, setClientSearch] = useState('');
   const [carePeriodStartDate, setCarePeriodStartDate] = useState('');

@@ -18,6 +18,10 @@ import {
 import { useHealthcare } from '../../context/HealthcareContext';
 import { ScheduleNewVisitModal } from '../schedule/ScheduleNewVisitModal';
 import { useAgencyBranches } from '../../hooks/useAgencyBranches';
+import { HomeCareTaskManagerModal } from './HomeCareTaskManagerModal';
+import { HomeCareListCarePeriodsModal } from './HomeCareListCarePeriodsModal';
+import { HomeCareVisitLogModal } from './HomeCareVisitLogModal';
+import { HomeCareEditClientModal } from './HomeCareEditClientModal';
 
 interface HomeCareScheduleCenterPageProps {
   onNavigate?: (tabId: string) => void;
@@ -90,6 +94,10 @@ export const HomeCareScheduleCenterPage: React.FC<HomeCareScheduleCenterPageProp
   const [scheduleModalDate, setScheduleModalDate] = useState('');
   const [editingVisit, setEditingVisit] = useState<any | null>(null);
   const [comingSoonTitle, setComingSoonTitle] = useState<string | null>(null);
+  const [showTaskManager, setShowTaskManager] = useState(false);
+  const [showListCarePeriods, setShowListCarePeriods] = useState(false);
+  const [showVisitLog, setShowVisitLog] = useState(false);
+  const [showMatchCriteriaModal, setShowMatchCriteriaModal] = useState(false);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -241,6 +249,9 @@ export const HomeCareScheduleCenterPage: React.FC<HomeCareScheduleCenterPageProp
                   type="button"
                   onClick={() => {
                     setOpenMenu(null);
+                    if (selectedPerson?.id) {
+                      try { sessionStorage.setItem('careorbit_selected_client_id', String(selectedPerson.id)); } catch {}
+                    }
                     onNavigate && onNavigate('create-care-period');
                   }}
                   className="w-full text-left px-3 py-2 hover:bg-rose-50 dark:hover:bg-slate-800 font-medium cursor-pointer"
@@ -251,12 +262,15 @@ export const HomeCareScheduleCenterPage: React.FC<HomeCareScheduleCenterPageProp
                   type="button"
                   onClick={() => {
                     setOpenMenu(null);
-                    setComingSoonTitle('List Care Periods');
+                    if (!selectedPerson) {
+                      showToast('Select a client first.');
+                      return;
+                    }
+                    setShowListCarePeriods(true);
                   }}
-                  className="w-full text-left px-3 py-2 hover:bg-rose-50 dark:hover:bg-slate-800 font-medium flex items-center justify-between cursor-pointer"
+                  className="w-full text-left px-3 py-2 hover:bg-rose-50 dark:hover:bg-slate-800 font-medium cursor-pointer"
                 >
-                  <span>List Care Periods</span>
-                  <span className="text-[9px] font-bold uppercase text-amber-600">Soon</span>
+                  List Care Periods
                 </button>
               </div>
             )}
@@ -265,7 +279,13 @@ export const HomeCareScheduleCenterPage: React.FC<HomeCareScheduleCenterPageProp
           {/* Task Manager */}
           <button
             type="button"
-            onClick={() => setComingSoonTitle('Task Manager')}
+            onClick={() => {
+              if (!selectedPerson) {
+                showToast('Select a client first.');
+                return;
+              }
+              setShowTaskManager(true);
+            }}
             className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-semibold hover:bg-slate-50 cursor-pointer"
           >
             Task Manager
@@ -297,12 +317,15 @@ export const HomeCareScheduleCenterPage: React.FC<HomeCareScheduleCenterPageProp
                   type="button"
                   onClick={() => {
                     setOpenMenu(null);
-                    setComingSoonTitle('Matching — Match Criteria');
+                    if (!selectedPerson) {
+                      showToast('Please select a client first.');
+                      return;
+                    }
+                    setShowMatchCriteriaModal(true);
                   }}
                   className="w-full text-left px-3 py-2 hover:bg-rose-50 dark:hover:bg-slate-800 font-medium flex items-center justify-between cursor-pointer"
                 >
                   <span>Match Criteria</span>
-                  <span className="text-[9px] font-bold uppercase text-amber-600">Soon</span>
                 </button>
               </div>
             )}
@@ -311,7 +334,13 @@ export const HomeCareScheduleCenterPage: React.FC<HomeCareScheduleCenterPageProp
           {/* Visit Log */}
           <button
             type="button"
-            onClick={() => setComingSoonTitle('Visit Log')}
+            onClick={() => {
+              if (!selectedPerson) {
+                showToast('Please select a client first.');
+                return;
+              }
+              setShowVisitLog(true);
+            }}
             className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-semibold hover:bg-slate-50 cursor-pointer"
           >
             Visit Log
@@ -336,6 +365,48 @@ export const HomeCareScheduleCenterPage: React.FC<HomeCareScheduleCenterPageProp
           </button>
         </div>
       </div>
+
+      {showTaskManager && selectedPerson && (
+        <HomeCareTaskManagerModal
+          client={selectedPerson}
+          onClose={() => setShowTaskManager(false)}
+          onTasksChanged={() => showToast('Tasks updated.')}
+        />
+      )}
+
+      {showListCarePeriods && selectedPerson && (
+        <HomeCareListCarePeriodsModal
+          client={selectedPerson}
+          onClose={() => setShowListCarePeriods(false)}
+          onNewCarePeriod={() => {
+            setShowListCarePeriods(false);
+            if (selectedPerson?.id) {
+              try { sessionStorage.setItem('careorbit_selected_client_id', String(selectedPerson.id)); } catch {}
+            }
+            onNavigate && onNavigate('create-care-period');
+          }}
+        />
+      )}
+
+      {showVisitLog && selectedPerson && (
+        <HomeCareVisitLogModal
+          client={selectedPerson}
+          onClose={() => setShowVisitLog(false)}
+          onSaved={() => showToast('Visit log updated.')}
+        />
+      )}
+
+      {showMatchCriteriaModal && selectedPerson && (
+        <HomeCareEditClientModal
+          client={selectedPerson}
+          initialTab="match"
+          onClose={() => setShowMatchCriteriaModal(false)}
+          onSaved={() => {
+            setShowMatchCriteriaModal(false);
+            showToast('Match criteria updated.');
+          }}
+        />
+      )}
 
       {/* Coming Soon Modal */}
       {comingSoonTitle && (

@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   ArrowLeft,
   Calendar,
@@ -141,6 +141,18 @@ export const CreateEpisodePage: React.FC<CreateEpisodePageProps> = ({ onBack, on
       }
     }
   };
+
+  useEffect(() => {
+    if (!patients?.length) return;
+    try {
+      const savedId = sessionStorage.getItem('careorbit_selected_patient_id');
+      if (savedId && patients.some((p) => String(p.id) === String(savedId) || String(p.mrn) === String(savedId))) {
+        handlePatientSelect(savedId);
+        sessionStorage.removeItem('careorbit_selected_patient_id');
+      }
+    } catch {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [patients]);
 
   // Handle start date change & automatically compute end date
   const handleStartDateChange = (newStart: string) => {

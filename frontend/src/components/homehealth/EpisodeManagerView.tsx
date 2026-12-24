@@ -42,7 +42,16 @@ export const EpisodeManagerView: React.FC<EpisodeManagerViewProps> = ({
   // Patient State
   const [selectedPatientId, setSelectedPatientId] = useState<string>('');
   useEffect(() => {
-    setSelectedPatientId(globalPatients?.[0]?.id || '');
+    if (!globalPatients?.length) return;
+    try {
+      const savedId = sessionStorage.getItem('careorbit_selected_patient_id');
+      if (savedId && globalPatients.some((p: any) => String(p.id) === String(savedId))) {
+        setSelectedPatientId(savedId);
+        sessionStorage.removeItem('careorbit_selected_patient_id');
+        return;
+      }
+    } catch {}
+    setSelectedPatientId((cur) => (cur && globalPatients.some((p: any) => String(p.id) === String(cur)) ? cur : globalPatients[0]?.id || ''));
   }, [globalPatients]);
   const patient = globalPatients?.find(p => p.id === selectedPatientId) || ({} as any);
   const patientName = patient.name || ((patient as any).firstName ? `${(patient as any).firstName} ${(patient as any).lastName}` : '');
