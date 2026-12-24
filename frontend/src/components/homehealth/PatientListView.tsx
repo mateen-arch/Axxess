@@ -423,8 +423,8 @@ export const PatientListView: React.FC<PatientListViewProps> = ({
                       <td className="py-2.5 px-3">
                         <button
                           type="button"
-                          onClick={() => setViewingPatient(patient)}
-                          title="View Patient Details"
+                          onClick={() => onEditPatient(patient.id)}
+                          title="Edit Patient"
                           className="text-left font-bold text-rose-700 hover:text-rose-800 hover:underline dark:text-rose-400 cursor-pointer"
                         >
                           {patient.lastName}, {patient.firstName}
