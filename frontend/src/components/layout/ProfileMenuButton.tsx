@@ -123,8 +123,8 @@ export const ProfileMenuButton: React.FC<ProfileMenuButtonProps> = ({ onSwitchPa
         )}
       </div>
 
-      {isProfileModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+      {isProfileModalOpen && createPortal(
+        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
           <div className="w-full max-w-md rounded-2xl bg-white dark:bg-charcoal-900 border border-pearl-200 dark:border-charcoal-700 shadow-2xl overflow-hidden">
             <div className="px-5 py-4 border-b border-pearl-100 dark:border-charcoal-800 flex items-center justify-between">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">Profile Details</h3>
@@ -174,7 +174,8 @@ export const ProfileMenuButton: React.FC<ProfileMenuButtonProps> = ({ onSwitchPa
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </>
   );

@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Users,
   Search,
@@ -47,6 +48,9 @@ export const HomeCareClientCenterPage: React.FC<HomeCareClientCenterPageProps> =
   const [sortAsc, setSortAsc] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [editingClient, setEditingClient] = useState<any | null>(null);
+  const [actionMenuVisit, setActionMenuVisit] = useState<{ visit: any; top: number; left: number } | null>(null);
+  const [localStatusMap, setLocalStatusMap] = useState<Record<string, string>>({});
+  const [deletedVisitIds, setDeletedVisitIds] = useState<string[]>([]);
   const photoInputRef = useRef<HTMLInputElement>(null);
   const [savedPhotos, setSavedPhotos] = useState<Record<string, string>>(() => {
     const initial: Record<string, string> = {};
@@ -420,19 +424,39 @@ export const HomeCareClientCenterPage: React.FC<HomeCareClientCenterPageProps> =
                           </td>
                         </tr>
                       ) : (
-                        clientActivities.map((v: any) => (
+                        clientActivities
+                          .filter((v: any) => !deletedVisitIds.includes(String(v.id)))
+                          .map((v: any) => (
                           <tr key={v.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
                             <td className="py-2.5 px-3 font-semibold">{v.visitType || 'Home Care Visit'}</td>
                             <td className="py-2.5 px-3">{String(v.scheduledDate || '').slice(0, 10)}</td>
                             <td className="py-2.5 px-3">{v.timeSlot || '09:00 AM - 10:00 AM'}</td>
                             <td className="py-2.5 px-3">{v.clinicianName || '—'}</td>
-                            <td className="py-2.5 px-3">{v.status || 'Scheduled'}</td>
+                            <td className="py-2.5 px-3">{localStatusMap[String(v.id)] || v.status || 'Scheduled'}</td>
                             <td className="py-2.5 px-3">{v.evvVerified ? 'Verified' : 'Pending'}</td>
-                            <td className="py-2.5 px-3 text-right space-x-2">
-                              <button type="button" onClick={() => window.print()} className="text-slate-500 hover:text-slate-900">
+                            <td className="py-2.5 px-3 text-right space-x-2 whitespace-nowrap">
+                              <button
+                                type="button"
+                                title="Print Activity"
+                                onClick={() => window.print()}
+                                className="text-slate-500 hover:text-slate-900 cursor-pointer"
+                              >
                                 <Printer className="w-3.5 h-3.5 inline" />
                               </button>
-                              <button type="button" className="text-slate-500 hover:text-slate-900">
+                              <button
+                                type="button"
+                                title="Actions"
+                                onClick={(e) => {
+                                  const rect = e.currentTarget.getBoundingClientRect();
+                                  const openUp = rect.bottom + 140 > window.innerHeight - 12;
+                                  setActionMenuVisit({
+                                    visit: v,
+                                    top: openUp ? rect.top - 132 : rect.bottom + 4,
+                                    left: Math.max(8, rect.right - 160),
+                                  });
+                                }}
+                                className="text-slate-500 hover:text-rose-600 cursor-pointer p-0.5 rounded hover:bg-rose-50"
+                              >
                                 <MoreVertical className="w-3.5 h-3.5 inline" />
                               </button>
                             </td>
@@ -466,6 +490,73 @@ export const HomeCareClientCenterPage: React.FC<HomeCareClientCenterPageProps> =
           onClose={() => setEditingClient(null)}
           onSaved={() => showToast('Client profile updated.')}
         />
+      )}
+
+      {actionMenuVisit && createPortal(
+        <>
+          <div className="fixed inset-0 z-[95]" onClick={() => setActionMenuVisit(null)} />
+          <div
+            style={{ top: actionMenuVisit.top, left: actionMenuVisit.left }}
+            className="fixed z-[100] w-40 rounded-xl border border-slate-200 bg-white py-1 text-left text-xs shadow-2xl dark:border-slate-700 dark:bg-slate-900"
+          >
+            <button
+              type="button"
+              onClick={async () => {
+                const v = actionMenuVisit.visit;
+                setActionMenuVisit(null);
+                try {
+                  await api.updateScheduleVisit(String(v.id), { status: 'completed' });
+                } catch {}
+                setLocalStatusMap((prev) => ({ ...prev, [String(v.id)]: 'Completed' }));
+                showToast('Activity marked as Completed.');
+              }}
+              className="w-full px-3 py-1.5 text-left font-semibold text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-slate-800 cursor-pointer"
+            >
+              Mark Completed
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                const v = actionMenuVisit.visit;
+                setActionMenuVisit(null);
+                try {
+                  await api.updateScheduleVisit(String(v.id), { status: 'missed' });
+                } catch {}
+                setLocalStatusMap((prev) => ({ ...prev, [String(v.id)]: 'Missed' }));
+                showToast('Activity marked as Missed.');
+              }}
+              className="w-full px-3 py-1.5 text-left font-semibold text-amber-700 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-slate-800 cursor-pointer"
+            >
+              Mark Missed
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActionMenuVisit(null);
+                window.print();
+              }}
+              className="w-full px-3 py-1.5 text-left font-semibold text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
+            >
+              Print Activity
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                const v = actionMenuVisit.visit;
+                setActionMenuVisit(null);
+                try {
+                  await api.deleteScheduleVisit(String(v.id));
+                } catch {}
+                setDeletedVisitIds((prev) => [...prev, String(v.id)]);
+                showToast('Activity removed.');
+              }}
+              className="w-full px-3 py-1.5 text-left font-semibold text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-slate-800 cursor-pointer"
+            >
+              Delete
+            </button>
+          </div>
+        </>,
+        document.body
       )}
     </div>
   );

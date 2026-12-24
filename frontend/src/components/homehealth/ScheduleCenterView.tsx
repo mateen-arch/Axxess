@@ -601,6 +601,26 @@ export const ScheduleCenterView: React.FC<ScheduleCenterViewProps> = ({
           </div>
         </div>
 
+        {/* Quick Schedule Center Sub-Navbar */}
+        <div className="hidden lg:flex items-center gap-1 rounded-xl border border-pearl-200 bg-pearl-50/80 p-1 text-[11px] font-bold dark:border-charcoal-700 dark:bg-charcoal-800">
+          {[
+            { id: 'create-episode', label: 'New Episode' },
+            { id: 'episode-manager', label: 'Episode Manager' },
+            { id: 'schedule-manager', label: 'Schedule Manager' },
+            { id: 'authorizations', label: 'Authorizations' },
+            { id: 'thirty-day-calendar', label: '30-Day Calendar' },
+          ].map((btn) => (
+            <button
+              key={btn.id}
+              type="button"
+              onClick={() => setHomeHealthTab(btn.id)}
+              className="rounded-lg px-2.5 py-1 text-slate-700 transition hover:bg-white hover:text-rose-700 hover:shadow-2xs dark:text-slate-200 dark:hover:bg-charcoal-700 dark:hover:text-rose-300 cursor-pointer whitespace-nowrap"
+            >
+              {btn.label}
+            </button>
+          ))}
+        </div>
+
         {/* Search bar & quick actions */}
         <div className="flex items-center gap-2 self-start sm:self-auto">
           <div className="relative w-64 sm:w-72">

@@ -89,6 +89,7 @@ export const HomeCareScheduleCenterPage: React.FC<HomeCareScheduleCenterPageProp
   const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
   const [scheduleModalDate, setScheduleModalDate] = useState('');
   const [editingVisit, setEditingVisit] = useState<any | null>(null);
+  const [comingSoonTitle, setComingSoonTitle] = useState<string | null>(null);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -199,46 +200,164 @@ export const HomeCareScheduleCenterPage: React.FC<HomeCareScheduleCenterPageProp
 
         {/* 3. TOP MENU BAR */}
         <div ref={menuBarRef} className="flex flex-wrap items-center gap-1.5 text-xs">
-          {[
-            { id: 'new', label: 'New', hasSub: true },
-            { id: 'care-period', label: 'Care Period', hasSub: true },
-            { id: 'task-manager', label: 'Task Manager', hasSub: false },
-            { id: 'matching', label: 'Matching', hasSub: true },
-            { id: 'visit-log', label: 'Visit Log', hasSub: false },
-            { id: 'unassigned-shifts', label: 'Unassigned Shifts', hasSub: false },
-            { id: 'schedule-summary', label: 'Schedule Summary', hasSub: false },
-          ].map((item) => (
-            <div key={item.id} className="relative">
-              <button
-                type="button"
-                onClick={() => {
-                  if (item.id === 'unassigned-shifts') onNavigate && onNavigate('unassigned-shifts');
-                  else if (item.hasSub) setOpenMenu(openMenu === item.id ? null : item.id);
-                  else showToast(`${item.label} opened.`);
-                }}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-semibold hover:bg-slate-50"
-              >
-                {item.label}
-                {item.hasSub && <ChevronDown className="w-3 h-3" />}
-              </button>
-              {openMenu === item.id && item.hasSub && (
-                <div className="absolute right-0 mt-1 w-44 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-lg z-20 py-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setOpenMenu(null);
-                      onNavigate && onNavigate(item.id === 'care-period' ? 'create-care-period' : 'create-order');
-                    }}
-                    className="w-full text-left px-3 py-2 hover:bg-rose-50 font-medium"
-                  >
-                    Create {item.label}
-                  </button>
-                </div>
-              )}
-            </div>
-          ))}
+          {/* New dropdown -> Client Task */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setOpenMenu(openMenu === 'new' ? null : 'new')}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-semibold hover:bg-slate-50 cursor-pointer"
+            >
+              New <ChevronDown className="w-3 h-3" />
+            </button>
+            {openMenu === 'new' && (
+              <div className="absolute left-0 mt-1 w-44 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-lg z-30 py-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenMenu(null);
+                    setEditingVisit(null);
+                    setScheduleModalOpen(true);
+                  }}
+                  className="w-full text-left px-3 py-2 hover:bg-rose-50 dark:hover:bg-slate-800 font-medium cursor-pointer"
+                >
+                  Client Task
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Care Period dropdown -> New Care Period, List Care Periods */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setOpenMenu(openMenu === 'care-period' ? null : 'care-period')}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-semibold hover:bg-slate-50 cursor-pointer"
+            >
+              Care Period <ChevronDown className="w-3 h-3" />
+            </button>
+            {openMenu === 'care-period' && (
+              <div className="absolute left-0 mt-1 w-48 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-lg z-30 py-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenMenu(null);
+                    onNavigate && onNavigate('create-care-period');
+                  }}
+                  className="w-full text-left px-3 py-2 hover:bg-rose-50 dark:hover:bg-slate-800 font-medium cursor-pointer"
+                >
+                  New Care Period
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenMenu(null);
+                    setComingSoonTitle('List Care Periods');
+                  }}
+                  className="w-full text-left px-3 py-2 hover:bg-rose-50 dark:hover:bg-slate-800 font-medium flex items-center justify-between cursor-pointer"
+                >
+                  <span>List Care Periods</span>
+                  <span className="text-[9px] font-bold uppercase text-amber-600">Soon</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Task Manager */}
+          <button
+            type="button"
+            onClick={() => setComingSoonTitle('Task Manager')}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-semibold hover:bg-slate-50 cursor-pointer"
+          >
+            Task Manager
+          </button>
+
+          {/* Matching dropdown -> Preferences, Match Criteria */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setOpenMenu(openMenu === 'matching' ? null : 'matching')}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-semibold hover:bg-slate-50 cursor-pointer"
+            >
+              Matching <ChevronDown className="w-3 h-3" />
+            </button>
+            {openMenu === 'matching' && (
+              <div className="absolute left-0 mt-1 w-48 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-lg z-30 py-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenMenu(null);
+                    setComingSoonTitle('Matching — Preferences');
+                  }}
+                  className="w-full text-left px-3 py-2 hover:bg-rose-50 dark:hover:bg-slate-800 font-medium flex items-center justify-between cursor-pointer"
+                >
+                  <span>Preferences</span>
+                  <span className="text-[9px] font-bold uppercase text-amber-600">Soon</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenMenu(null);
+                    setComingSoonTitle('Matching — Match Criteria');
+                  }}
+                  className="w-full text-left px-3 py-2 hover:bg-rose-50 dark:hover:bg-slate-800 font-medium flex items-center justify-between cursor-pointer"
+                >
+                  <span>Match Criteria</span>
+                  <span className="text-[9px] font-bold uppercase text-amber-600">Soon</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Visit Log */}
+          <button
+            type="button"
+            onClick={() => setComingSoonTitle('Visit Log')}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-semibold hover:bg-slate-50 cursor-pointer"
+          >
+            Visit Log
+          </button>
+
+          {/* Unassigned Shifts */}
+          <button
+            type="button"
+            onClick={() => onNavigate && onNavigate('unassigned-shifts')}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-semibold hover:bg-slate-50 cursor-pointer"
+          >
+            Unassigned Shifts
+          </button>
+
+          {/* Schedule Summary */}
+          <button
+            type="button"
+            onClick={() => onNavigate && onNavigate('organization-schedule')}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-semibold hover:bg-slate-50 cursor-pointer"
+          >
+            Schedule Summary
+          </button>
         </div>
       </div>
+
+      {/* Coming Soon Modal */}
+      {comingSoonTitle && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-sm rounded-2xl border border-pearl-200 bg-white p-6 text-center shadow-2xl dark:border-charcoal-700 dark:bg-charcoal-850 space-y-3">
+            <span className="inline-flex rounded-full bg-amber-100 px-3 py-1 text-[10px] font-black uppercase tracking-wider text-amber-700">
+              Coming Soon
+            </span>
+            <h3 className="text-base font-black text-slate-950 dark:text-white">{comingSoonTitle}</h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              This page is coming soon. Share the field specifications to enable it.
+            </p>
+            <button
+              type="button"
+              onClick={() => setComingSoonTitle(null)}
+              className="mt-2 h-9 rounded-xl bg-rose-700 px-5 text-xs font-bold text-white hover:bg-rose-800 cursor-pointer"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Main Split Workspace */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
