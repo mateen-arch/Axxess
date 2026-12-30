@@ -17,6 +17,12 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { CareOrbitLogo } from '../../assets/CareOrbitLogo';
+import {
+  ALL_COUNTRIES,
+  getDialCodeForCountry,
+  getStatesForCountry,
+} from '../homecare/countryData';
+import { isValidPhoneForDialCode } from '../../utils/validation';
 
 export const COUNTRY_STATE_MAP: Record<string, string[]> = {
   'United States': [
@@ -79,10 +85,19 @@ export const BookDemoForm: React.FC<BookDemoFormProps> = ({ onClose, compact = f
   const [error, setError] = useState('');
   const [submittedInquiry, setSubmittedInquiry] = useState<{ id: string; createdAt: string } | null>(null);
 
-  const availableStates = useMemo(() => COUNTRY_STATE_MAP[form.country] || [], [form.country]);
+  const availableStates = useMemo(() => getStatesForCountry(form.country), [form.country]);
+  const dialCode = useMemo(() => getDialCodeForCountry(form.country), [form.country]);
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (!isValidPhoneForDialCode(form.phone, dialCode)) {
+      setError(
+        dialCode === '+1'
+          ? 'Please enter a valid 10-digit phone number for United States/Canada.'
+          : `Please enter a valid phone number (7–15 digits) for ${form.country} (${dialCode}).`
+      );
+      return;
+    }
     setBusy(true);
     setError('');
     try {
@@ -262,7 +277,7 @@ export const BookDemoForm: React.FC<BookDemoFormProps> = ({ onClose, compact = f
 
         <div>
           <label className="mb-1 block text-xs font-bold text-slate-700 dark:text-slate-300">
-            Phone Number *
+            Phone Number ({dialCode}) *
           </label>
           <div className="relative">
             <Phone size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -271,7 +286,7 @@ export const BookDemoForm: React.FC<BookDemoFormProps> = ({ onClose, compact = f
               type="tel"
               value={form.phone}
               onChange={(e) => setForm((c) => ({ ...c, phone: e.target.value }))}
-              placeholder="+1 (555) 234-5678"
+              placeholder={`${dialCode} ...`}
               className="w-full rounded-xl border border-pearl-200 bg-pearl-50/60 py-2.5 pl-9 pr-3 text-xs font-medium text-slate-900 focus:border-rose-500 focus:bg-white focus:outline-none dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-white"
             />
           </div>
@@ -286,18 +301,21 @@ export const BookDemoForm: React.FC<BookDemoFormProps> = ({ onClose, compact = f
             <select
               required
               value={form.country}
-              onChange={(e) =>
+              onChange={(e) => {
+                const nextCountry = e.target.value;
+                const nextDial = getDialCodeForCountry(nextCountry);
                 setForm((c) => ({
                   ...c,
-                  country: e.target.value,
+                  country: nextCountry,
                   state: '',
-                }))
-              }
+                  phone: c.phone.trim() ? c.phone : `${nextDial} `,
+                }));
+              }}
               className="w-full rounded-xl border border-pearl-200 bg-pearl-50/60 py-2.5 pl-9 pr-3 text-xs font-medium text-slate-900 focus:border-rose-500 focus:bg-white focus:outline-none dark:border-charcoal-700 dark:bg-charcoal-800 dark:text-white"
             >
-              {Object.keys(COUNTRY_STATE_MAP).map((country) => (
-                <option key={country} value={country}>
-                  {country}
+              {ALL_COUNTRIES.map((c) => (
+                <option key={c.name} value={c.name}>
+                  {c.name} ({c.dialCode})
                 </option>
               ))}
             </select>
