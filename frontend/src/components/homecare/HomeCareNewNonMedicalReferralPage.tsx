@@ -24,7 +24,7 @@ const MONTHS = [
   'July', 'August', 'September', 'October', 'November', 'December',
 ];
 
-import { ALL_COUNTRIES as COUNTRIES } from './countryData';
+import { ALL_COUNTRIES as COUNTRIES, getDialCodeForCountry, getStatesForCountry } from './countryData';
 import { useAgencyBranches } from '../../hooks/useAgencyBranches';
 
 const US_STATES = [
@@ -437,7 +437,18 @@ export const HomeCareNewNonMedicalReferralPage: React.FC<HomeCareNewNonMedicalRe
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Country <span className="text-rose-600">*</span></label>
                 <div className="flex gap-1.5">
-                  <select required value={country} onChange={(e) => setCountry(e.target.value)} className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+                  <select
+                    required
+                    value={country}
+                    onChange={(e) => {
+                      const nextCountry = e.target.value;
+                      setCountry(nextCountry);
+                      const nextStates = getStatesForCountry(nextCountry);
+                      if (stateVal && nextStates.length > 0 && !nextStates.includes(stateVal)) setStateVal('');
+                      setPrimaryCountryCode(getDialCodeForCountry(nextCountry));
+                    }}
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+                  >
                     {COUNTRIES.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
                   </select>
                   {country && (
@@ -459,10 +470,14 @@ export const HomeCareNewNonMedicalReferralPage: React.FC<HomeCareNewNonMedicalRe
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">State <span className="text-rose-600">*</span></label>
-                <select required value={stateVal} onChange={(e) => setStateVal(e.target.value)} className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
-                  <option value="">Select State</option>
-                  {US_STATES.map((s) => <option key={s} value={s}>{s}</option>)}
-                </select>
+                {getStatesForCountry(country).length > 0 ? (
+                  <select required value={stateVal} onChange={(e) => setStateVal(e.target.value)} className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+                    <option value="">Select State</option>
+                    {getStatesForCountry(country).map((s) => <option key={s} value={s}>{s}</option>)}
+                  </select>
+                ) : (
+                  <input type="text" required value={stateVal} onChange={(e) => setStateVal(e.target.value)} placeholder="State / Province" className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" />
+                )}
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Postal Code <span className="text-rose-600">*</span></label>

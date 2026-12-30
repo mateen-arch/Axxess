@@ -22,7 +22,8 @@ import {
 import { useHealthcare } from '../../context/HealthcareContext';
 import { useAgencyBranches } from '../../hooks/useAgencyBranches';
 import { api } from '../../services/api';
-import { ALL_COUNTRIES } from './countryData';
+import { ALL_COUNTRIES, getDialCodeForCountry, getStatesForCountry } from './countryData';
+import { isValidPhoneForDialCode } from '../../utils/validation';
 
 export interface HomeCareEditClientModalProps {
   client: any;
@@ -358,6 +359,10 @@ export const HomeCareEditClientModal: React.FC<HomeCareEditClientModalProps> = (
       showToast('error', 'First Name and Last Name are required.');
       return;
     }
+    if (phone.trim() && !isValidPhoneForDialCode(phone, countryCode)) {
+      showToast('error', countryCode === '+1' ? 'Please enter a valid 10-digit phone number.' : `Please enter a valid phone number for ${countryCode}.`);
+      return;
+    }
     setSaving(true);
     try {
       const payload = buildPayload();
@@ -522,8 +527,18 @@ export const HomeCareEditClientModal: React.FC<HomeCareEditClientModalProps> = (
 
                     <div>
                       <label className={lbl}>Country <span className="text-rose-600">*</span></label>
-                      <select className={inp} value={country} onChange={(e) => setCountry(e.target.value)}>
-                        {ALL_COUNTRIES.map((c: any) => <option key={c.code || c.name || c} value={c.name || c}>{c.name || c}</option>)}
+                      <select
+                        className={inp}
+                        value={country}
+                        onChange={(e) => {
+                          const nextCountry = e.target.value;
+                          setCountry(nextCountry);
+                          const nextStates = getStatesForCountry(nextCountry);
+                          if (stateVal && nextStates.length > 0 && !nextStates.includes(stateVal)) setStateVal('');
+                          setCountryCode(getDialCodeForCountry(nextCountry));
+                        }}
+                      >
+                        {ALL_COUNTRIES.map((c: any) => <option key={c.name} value={c.name}>{c.name}</option>)}
                       </select>
                     </div>
                     <div>
@@ -541,10 +556,14 @@ export const HomeCareEditClientModal: React.FC<HomeCareEditClientModalProps> = (
                       </div>
                       <div>
                         <label className={lbl}>State <span className="text-rose-600">*</span></label>
-                        <select className={inp} value={stateVal} onChange={(e) => setStateVal(e.target.value)}>
-                          <option value="">Select</option>
-                          {US_STATES.map((s) => <option key={s} value={s}>{s}</option>)}
-                        </select>
+                        {getStatesForCountry(country).length > 0 ? (
+                          <select className={inp} value={stateVal} onChange={(e) => setStateVal(e.target.value)}>
+                            <option value="">Select</option>
+                            {getStatesForCountry(country).map((s) => <option key={s} value={s}>{s}</option>)}
+                          </select>
+                        ) : (
+                          <input className={inp} value={stateVal} onChange={(e) => setStateVal(e.target.value)} placeholder="State / Province" />
+                        )}
                       </div>
                       <div>
                         <label className={lbl}>Postal Code <span className="text-rose-600">*</span></label>

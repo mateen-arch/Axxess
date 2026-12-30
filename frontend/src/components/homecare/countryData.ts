@@ -16,3 +16,17 @@ export const ALL_COUNTRIES: CountryInfo[] = Country.getAllCountries().map((c) =>
     states: State.getStatesOfCountry(c.isoCode).map((s) => s.name),
   };
 });
+
+export function getCountryByName(name: string): CountryInfo | undefined {
+  const clean = String(name || '').trim().toLowerCase();
+  if (!clean) return undefined;
+  return ALL_COUNTRIES.find((c) => c.name.toLowerCase() === clean);
+}
+
+export function getStatesForCountry(name: string): string[] {
+  return getCountryByName(name)?.states || [];
+}
+
+export function getDialCodeForCountry(name: string): string {
+  return getCountryByName(name)?.dialCode || '+1';
+}

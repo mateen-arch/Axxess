@@ -55,6 +55,21 @@ export function isValidPhone10(value: string): boolean {
   return countDigits(clean) === 10;
 }
 
+/**
+ * Validates a local phone number against an optional country dial code.
+ * - Rejects letters or invalid characters
+ * - +1 (US/Canada/NANP) requires exactly 10 digits
+ * - All other dial codes allow 7-15 digits (ITU-T E.164)
+ */
+export function isValidPhoneForDialCode(value: string, dialCode = '+1'): boolean {
+  const clean = value.trim();
+  if (!clean) return false;
+  if (!/^\+?[\d\s().-]+$/.test(clean)) return false;
+  const digits = countDigits(clean);
+  if (dialCode === '+1') return digits === 10;
+  return digits >= 7 && digits <= 15;
+}
+
 export function isValidEmail(value: string): boolean {
   const clean = value.trim();
   if (!clean) return false;

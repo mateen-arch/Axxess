@@ -579,7 +579,21 @@ export const HomeCareNewMedicalClientPage: React.FC<HomeCareNewMedicalClientPage
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Country <span className="text-rose-600">*</span></label>
                 <div className="flex gap-1.5">
-                  <select value={country} onChange={(e) => setCountry(e.target.value)} className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+                  <select
+                    value={country}
+                    onChange={(e) => {
+                      const nextCountry = e.target.value;
+                      setCountry(nextCountry);
+                      const match = COUNTRIES.find((c) => c.name === nextCountry);
+                      if (match) {
+                        setPrimaryCountryCode(match.code);
+                        if (stateVal && match.states.length > 0 && !match.states.includes(stateVal)) {
+                          setStateVal('');
+                        }
+                      }
+                    }}
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+                  >
                     {COUNTRIES.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
                   </select>
                   {country && (
