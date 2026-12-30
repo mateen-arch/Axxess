@@ -1,5 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ALL_COUNTRIES,
+  getDialCodeForCountry,
+  getStatesForCountry,
+  isValidPhoneForDialCode,
+} from '../utils/countryData';
+import {
   Building2,
   Plus,
   RefreshCw,
@@ -249,6 +255,16 @@ export const AgencyManagementPage: React.FC = () => {
     e.preventDefault();
     if (!form.displayName.trim() || !form.legalName.trim() || !form.ownerName.trim() || !form.email.trim()) {
       showToast('Please fill in Legal Company Name, Display Name, Owner Name, and Official Email.', 'warning');
+      return;
+    }
+    const dialCode = getDialCodeForCountry(form.country);
+    if (form.phone.trim() && !isValidPhoneForDialCode(form.phone, dialCode)) {
+      showToast(
+        dialCode === '+1'
+          ? 'Please enter a valid 10-digit phone number for United States/Canada.'
+          : `Please enter a valid phone number (7–15 digits) for ${form.country || 'the selected country'} (${dialCode}).`,
+        'warning'
+      );
       return;
     }
 
@@ -844,29 +860,63 @@ export const AgencyManagementPage: React.FC = () => {
                     />
                   </div>
                   <div>
-                    <label className="block font-bold mb-1">Phone Number</label>
-                    <input
-                      type="text"
-                      value={form.phone}
-                      onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                      className="w-full px-3 py-2 rounded-xl border border-pearl-200 dark:border-charcoal-700 bg-pearl-50/50 dark:bg-charcoal-800"
-                    />
-                  </div>
-                  <div>
                     <label className="block font-bold mb-1">Country</label>
-                    <input
-                      type="text"
+                    <select
                       value={form.country}
-                      onChange={(e) => setForm({ ...form, country: e.target.value })}
+                      onChange={(e) => {
+                        const nextCountry = e.target.value;
+                        const nextStates = getStatesForCountry(nextCountry);
+                        const nextState = form.state && nextStates.length > 0 && !nextStates.includes(form.state) ? '' : form.state;
+                        const dial = getDialCodeForCountry(nextCountry);
+                        setForm({
+                          ...form,
+                          country: nextCountry,
+                          state: nextState,
+                          phone: form.phone.trim() ? form.phone : `${dial} `,
+                        });
+                      }}
                       className="w-full px-3 py-2 rounded-xl border border-pearl-200 dark:border-charcoal-700 bg-pearl-50/50 dark:bg-charcoal-800"
-                    />
+                    >
+                      <option value="">Select Country</option>
+                      {ALL_COUNTRIES.map((c) => (
+                        <option key={c.name} value={c.name}>
+                          {c.name} ({c.dialCode})
+                        </option>
+                      ))}
+                    </select>
                   </div>
                   <div>
                     <label className="block font-bold mb-1">State / Province</label>
+                    {getStatesForCountry(form.country).length > 0 ? (
+                      <select
+                        value={form.state}
+                        onChange={(e) => setForm({ ...form, state: e.target.value })}
+                        className="w-full px-3 py-2 rounded-xl border border-pearl-200 dark:border-charcoal-700 bg-pearl-50/50 dark:bg-charcoal-800"
+                      >
+                        <option value="">Select State / Province</option>
+                        {getStatesForCountry(form.country).map((st) => (
+                          <option key={st} value={st}>{st}</option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        type="text"
+                        value={form.state}
+                        onChange={(e) => setForm({ ...form, state: e.target.value })}
+                        placeholder="State / Province"
+                        className="w-full px-3 py-2 rounded-xl border border-pearl-200 dark:border-charcoal-700 bg-pearl-50/50 dark:bg-charcoal-800"
+                      />
+                    )}
+                  </div>
+                  <div>
+                    <label className="block font-bold mb-1">
+                      Phone Number {form.country ? `(${getDialCodeForCountry(form.country)})` : ''}
+                    </label>
                     <input
-                      type="text"
-                      value={form.state}
-                      onChange={(e) => setForm({ ...form, state: e.target.value })}
+                      type="tel"
+                      value={form.phone}
+                      onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                      placeholder={`${getDialCodeForCountry(form.country)} ...`}
                       className="w-full px-3 py-2 rounded-xl border border-pearl-200 dark:border-charcoal-700 bg-pearl-50/50 dark:bg-charcoal-800"
                     />
                   </div>
