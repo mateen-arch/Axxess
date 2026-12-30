@@ -20,7 +20,7 @@ import {
 
 export const HomeCareReportCenterPage: React.FC = () => {
   const branches = useAgencyBranches();
-  const { patients, clinicians, visits, referrals, orders } = useHealthcare();
+  const { patients, clinicians, visits, referrals } = useHealthcare();
 
   const [activeReport, setActiveReport] = useState<ReportDefinition | null>(null);
   const [showHelp, setShowHelp] = useState(false);
@@ -43,9 +43,18 @@ export const HomeCareReportCenterPage: React.FC = () => {
   const openReport = (rep: ReportDefinition) => {
     setActiveReport(rep);
     setSelectedColumns(rep.columns);
+    setBranch('All Branches');
+    setStartDate('');
+    setEndDate('');
+    setStatusFilter('All');
+    setClientTypeFilter('All');
+    setSelectedClientId('');
+    setSelectedEmployeeId('');
+    setBirthMonth('');
     setGeneratedRows(null);
     setShowHelp(false);
     setSortCol('');
+    setSortAsc(true);
   };
 
   const buildRowsForReport = (
@@ -53,11 +62,48 @@ export const HomeCareReportCenterPage: React.FC = () => {
     livePatients: any[],
     liveClinicians: any[],
     liveVisits: any[],
-    liveReferrals: any[]
+    liveReferrals: any[],
+    livePhysicians: any[],
+    liveAuthorizations: any[]
   ): Record<string, any>[] => {
     const cat = rep.category;
     const selClient = livePatients.find((p: any) => String(p.id) === String(selectedClientId));
     const selEmp = liveClinicians.find((c: any) => String(c.id) === String(selectedEmployeeId));
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    const fmtDate = (raw: any) => {
+      if (!raw) return '—';
+      const s = String(raw).slice(0, 10);
+      return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : String(raw);
+    };
+
+    const daysBetween = (a: any, b: any): string => {
+      const da = a ? new Date(a) : null;
+      const db = b ? new Date(b) : null;
+      if (!da || !db || isNaN(da.getTime()) || isNaN(db.getTime())) return '—';
+      return String(Math.round((db.getTime() - da.getTime()) / (1000 * 60 * 60 * 24)));
+    };
+
+    const clientName = (p: any) =>
+      `${p.lastName || ''}, ${p.firstName || ''}`.replace(/^,\s*|,\s*$/g, '').trim() || p.name || '—';
+
+    const formatAddress = (p: any) => {
+      if (typeof p.address === 'string') return p.address || '—';
+      if (p.address && typeof p.address === 'object') {
+        const joined = [p.address.street || p.address.line1, p.address.city, p.address.state, p.address.zipCode || p.address.zip]
+          .filter(Boolean)
+          .join(', ');
+        return joined || '—';
+      }
+      const joined = [p.addressLine1, p.city, p.state, p.zipCode || p.postalCode].filter(Boolean).join(', ');
+      return joined || '—';
+    };
+
+    const getPostal = (p: any) =>
+      String(p.address?.zipCode || p.address?.zip || p.zipCode || p.postalCode || '').trim();
+    const getCity = (p: any) => String(p.address?.city || p.city || '').trim();
+    const getState = (p: any) => String(p.address?.state || p.state || '').trim();
 
     const matchMonth = (dateRaw: any) => {
       if (!birthMonth) return true;
@@ -76,6 +122,54 @@ export const HomeCareReportCenterPage: React.FC = () => {
       return true;
     };
 
+    const filterPatient = (p: any) => {
+      if (branch !== 'All Branches' && (p.branch || 'Standard Home Care') !== branch) return false;
+      if (clientTypeFilter === 'Medical' && p.clientType !== 'medical') return false;
+      if (clientTypeFilter === 'Non-Medical' && p.clientType === 'medical') return false;
+      if (selectedClientId && String(p.id) !== String(selectedClientId)) return false;
+      if (selectedEmployeeId && selEmp) {
+        const empName = String(selEmp.name || '').toLowerCase();
+        const matchesEmp =
+          String(p.caseManager || '').toLowerCase().includes(empName) ||
+          String(p.assignedClinician || p.assignedNurseName || '').toLowerCase().includes(empName);
+        if (!matchesEmp) return false;
+      }
+      return true;
+    };
+
+    const homeCareIds = new Set(
+      livePatients.flatMap((p: any) => [String(p.id), String(p.mrn || '')]).filter(Boolean)
+    );
+    const homeCareVisits = liveVisits.filter((v: any) => {
+      const isHomeCare =
+        String(v.serviceLine || '').toLowerCase() === 'home_care' ||
+        homeCareIds.has(String(v.patientId || ''));
+      if (!isHomeCare) return false;
+      if (
+        selClient &&
+        String(v.patientId) !== String(selClient.id) &&
+        !String(v.patientName || '').toLowerCase().includes(`${selClient.lastName || ''}`.toLowerCase())
+      ) {
+        return false;
+      }
+      if (
+        selEmp &&
+        !String(v.clinicianName || v.employeeName || '').toLowerCase().includes(String(selEmp.name || '').toLowerCase())
+      ) {
+        return false;
+      }
+      const pat = livePatients.find((p: any) => String(p.id) === String(v.patientId));
+      if (branch !== 'All Branches' && (pat?.branch || 'Standard Home Care') !== branch) return false;
+      return true;
+    });
+
+    const getVisitHours = (v: any) => {
+      if (v.durationHours != null && Number(v.durationHours) > 0) return Number(v.durationHours);
+      if (v.durationMinutes != null && Number(v.durationMinutes) > 0) return Number(v.durationMinutes) / 60;
+      return 1;
+    };
+
+    // 1. CLIENT REPORTS
     if (cat === 'Client Reports') {
       if (rep.id === 'referral-tracking') {
         return liveReferrals
@@ -86,37 +180,172 @@ export const HomeCareReportCenterPage: React.FC = () => {
             return true;
           })
           .map((r: any) => ({
-            'Referral Date': String(r.referralDate || r.createdAt || '').slice(0, 10) || '—',
-            Client: `${r.lastName || ''}, ${r.firstName || ''}`.trim() || '—',
+            'Referral Date': fmtDate(r.referralDate || r.createdAt),
+            Client: clientName(r),
             'Referral Type': r.referralType || '—',
             'Referral Source': r.referralSource || '—',
             'Admission Source': r.admissionSource || '—',
             Marketer: r.marketer || '—',
             Status: r.status || 'Pending',
-            'Admit/Non-Admit Date': r.admitDate || '—',
+            'Admit/Non-Admit Date': fmtDate(r.admitDate || r.nonAdmitDate),
             'Non-Admit Reason': r.nonAdmitReason || '—',
-            'Days to Decision': '—',
+            'Days to Decision': daysBetween(r.referralDate || r.createdAt, r.admitDate || r.nonAdmitDate),
           }));
+      }
+
+      if (rep.id === 'physician-license-expiration') {
+        return livePhysicians
+          .filter((ph: any) => {
+            if (statusFilter !== 'All' && String(ph.status || 'Active').toLowerCase() !== statusFilter.toLowerCase()) return false;
+            if (!matchDateRange(ph.licenseExpiration || ph.expirationDate)) return false;
+            return true;
+          })
+          .map((ph: any) => {
+            const phName = ph.name || `${ph.firstName || ''} ${ph.lastName || ''}`.trim() || '—';
+            const exp = ph.licenseExpiration || ph.expirationDate || '';
+            const activeCount = livePatients.filter((p: any) =>
+              String(p.primaryPhysician || p.attendingPhysician || '').toLowerCase().includes(phName.toLowerCase())
+            ).length;
+            return {
+              Physician: phName,
+              NPI: ph.npi || '—',
+              'License Number': ph.licenseNumber || ph.license || '—',
+              State: ph.state || ph.licenseState || '—',
+              'Issue Date': fmtDate(ph.licenseIssueDate || ph.issueDate),
+              'Expiration Date': fmtDate(exp),
+              'Days Until Expiration': exp ? daysBetween(today, exp) : '—',
+              'Active Clients': activeCount,
+            };
+          });
+      }
+
+      if (rep.id === 'client-by-physician') {
+        return livePatients
+          .filter((p: any) => filterPatient(p) && (statusFilter === 'All' || String(p.status || 'Active').toLowerCase() === statusFilter.toLowerCase()))
+          .map((p: any) => {
+            const phName = String(p.primaryPhysician || p.attendingPhysician || '').trim();
+            const ph = livePhysicians.find((doc: any) => {
+              const dName = doc.name || `${doc.firstName || ''} ${doc.lastName || ''}`.trim();
+              return phName && dName.toLowerCase() === phName.toLowerCase();
+            });
+            return {
+              Physician: phName || 'Unassigned Physician',
+              NPI: ph?.npi || '—',
+              'Physician Phone': ph?.phone || ph?.workPhone || '—',
+              Client: clientName(p),
+              MRN: p.mrn || '—',
+              'Start of Care': fmtDate(p.startOfCare || p.startOfCareDate || p.admissionDate),
+              Status: p.status || 'Active',
+            };
+          })
+          .sort((a, b) => String(a.Physician).localeCompare(String(b.Physician)));
+      }
+
+      if (rep.id === 'postal-code') {
+        return livePatients
+          .filter((p: any) => filterPatient(p) && (statusFilter === 'All' || String(p.status || 'Active').toLowerCase() === statusFilter.toLowerCase()))
+          .map((p: any) => ({
+            'Postal Code': getPostal(p) || '—',
+            City: getCity(p) || '—',
+            State: getState(p) || '—',
+            Client: clientName(p),
+            MRN: p.mrn || '—',
+            Address: formatAddress(p),
+            Phone: p.phone || '—',
+          }))
+          .sort((a, b) => String(a['Postal Code']).localeCompare(String(b['Postal Code'])));
+      }
+
+      if (rep.id === 'durable-medical-equipment') {
+        const rows: Record<string, any>[] = [];
+        livePatients.filter(filterPatient).forEach((p: any) => {
+          const dmeItems = Array.isArray(p.dmeList)
+            ? p.dmeList
+            : Array.isArray(p.admissionDetails?.dmeList)
+              ? p.admissionDetails.dmeList
+              : [];
+          dmeItems.forEach((dme: any) => {
+            rows.push({
+              Client: clientName(p),
+              MRN: p.mrn || '—',
+              'Equipment Name': dme.name || dme.equipmentName || '—',
+              'Provider Name': dme.provider || dme.providerName || '—',
+              'Model No.': dme.model || dme.modelNumber || '—',
+              'Serial No.': dme.serial || dme.serialNumber || '—',
+              'Date Added': fmtDate(dme.dateAdded || p.createdAt),
+              'Non-Standard Items': p.admissionDetails?.dmeNonStandard || '—',
+            });
+          });
+        });
+        return rows;
+      }
+
+      if (rep.id === 'oxygen-safety-risk') {
+        return livePatients
+          .filter((p: any) => {
+            if (!filterPatient(p)) return false;
+            if (statusFilter !== 'All' && String(p.status || 'Active').toLowerCase() !== statusFilter.toLowerCase()) return false;
+            const hasOxygen = Boolean(p.oxygenRequired || p.admissionDetails?.oxygenRequired || p.oxygenUse);
+            return hasOxygen;
+          })
+          .map((p: any) => ({
+            Client: clientName(p),
+            MRN: p.mrn || '—',
+            Address: formatAddress(p),
+            'Oxygen Use': 'Yes',
+            'Smoking in Home': p.admissionDetails?.smokingInHome || '—',
+            'Other Safety Risks': p.admissionDetails?.safetyRisks || '—',
+            'Assessment Date': fmtDate(p.updatedAt || p.startOfCare),
+            Clinician: p.caseManager || p.assignedNurseName || '—',
+          }));
+      }
+
+      if (rep.id === 'fall-risk') {
+        return livePatients
+          .filter((p: any) => {
+            if (!filterPatient(p)) return false;
+            if (statusFilter !== 'All' && String(p.status || 'Active').toLowerCase() !== statusFilter.toLowerCase()) return false;
+            return Boolean(p.fallRiskScore != null || p.fallRisk || p.admissionDetails?.fallRisk);
+          })
+          .map((p: any) => ({
+            Client: clientName(p),
+            MRN: p.mrn || '—',
+            'Assessment Type': 'Fall Risk Assessment',
+            'Assessment Date': fmtDate(p.fallRiskDate || p.updatedAt || p.startOfCare),
+            'Fall Risk Score': p.fallRiskScore ?? '—',
+            'Risk Level': p.fallRiskLevel || (p.fallRisk ? 'High' : '—'),
+            Clinician: p.caseManager || p.assignedNurseName || '—',
+          }));
+      }
+
+      if (rep.id === 'client-mar') {
+        const rows: Record<string, any>[] = [];
+        livePatients.filter(filterPatient).forEach((p: any) => {
+          const meds = Array.isArray(p.medications) ? p.medications : [];
+          meds.forEach((m: any) => {
+            rows.push({
+              'Medication and Dosage': m.name || m.medicationAndDosage || '—',
+              Route: m.route || '—',
+              Frequency: m.frequency || '—',
+              'Scheduled Times': m.time || m.scheduledTimes || '—',
+            });
+          });
+        });
+        return rows;
+      }
+
+      if (rep.id === 'supply-utilization') {
+        return [];
       }
 
       return livePatients
         .filter((p: any) => {
-          if (branch !== 'All Branches' && (p.branch || 'Standard Home Care') !== branch) return false;
+          if (!filterPatient(p)) return false;
           if (rep.id === 'client-discharge') {
             if (String(p.status || '').toLowerCase() !== 'discharged') return false;
             if (!matchDateRange(p.dischargeDate)) return false;
           } else if (statusFilter !== 'All' && String(p.status || 'Active').toLowerCase() !== statusFilter.toLowerCase()) {
             return false;
-          }
-          if (clientTypeFilter === 'Medical' && p.clientType !== 'medical') return false;
-          if (clientTypeFilter === 'Non-Medical' && p.clientType === 'medical') return false;
-          if (selectedClientId && String(p.id) !== String(selectedClientId)) return false;
-          if (selectedEmployeeId && selEmp) {
-            const empName = String(selEmp.name || '').toLowerCase();
-            const matchesEmp =
-              String(p.caseManager || '').toLowerCase().includes(empName) ||
-              String(p.assignedClinician || p.assignedNurseName || '').toLowerCase().includes(empName);
-            if (!matchesEmp) return false;
           }
           if (rep.id === 'client-birthday-listing' || birthMonth) {
             if (!matchMonth(p.dob || p.dateOfBirth)) return false;
@@ -124,113 +353,375 @@ export const HomeCareReportCenterPage: React.FC = () => {
           if (rep.id === 'client-admission' || rep.id === 'census-by-date-range') {
             if (!matchDateRange(p.startOfCare || p.startOfCareDate || p.admissionDate)) return false;
           } else if (rep.id === 'care-period-ending') {
-            if (!matchDateRange(p.episodeEnd || p.carePeriodEndDate)) return false;
+            const end = p.episodeEnd || p.carePeriodEndDate;
+            if (!end) return false;
+            if (endDate && String(end).slice(0, 10) > endDate) return false;
           }
           return true;
         })
-        .map((p: any) => ({
-          Branch: p.branch || 'Standard Home Care',
-          Client: `${p.lastName || ''}, ${p.firstName || ''}`.trim() || '—',
-          MRN: p.mrn || '—',
-          Status: p.status || 'Active',
-          'Start of Care': String(p.startOfCare || p.startOfCareDate || '').slice(0, 10) || '—',
-          'Admission Date': String(p.admissionDate || p.startOfCare || '').slice(0, 10) || '—',
-          'Discharge Date': String(p.dischargeDate || '').slice(0, 10) || '—',
-          'Birth Date': String(p.dob || p.dateOfBirth || '').slice(0, 10) || '—',
-          DOB: String(p.dob || p.dateOfBirth || '').slice(0, 10) || '—',
-          Sex: p.gender || p.sex || '—',
-          Payer: p.primaryInsurance || p.insuranceName || 'Private (Self) Pay',
-          Address: typeof p.address === 'string' ? p.address : p.address ? [p.address.street, p.address.city, p.address.state, p.address.zipCode].filter(Boolean).join(', ') : '—',
-          Phone: p.phone || '—',
-          Physician: p.primaryPhysician || p.attendingPhysician || '—',
-          'Case Manager': p.caseManager || '—',
-          Tags: Array.isArray(p.tags) ? p.tags.join(', ') : p.tags || '—',
-          'Triage Level': p.triageLevel || p.admissionDetails?.triageLevel || '—',
-          'Evacuation Zone': p.evacuationZone || p.admissionDetails?.evacZone || '—',
-        }));
+        .map((p: any) => {
+          const dob = p.dob || p.dateOfBirth || '';
+          const age = dob && !isNaN(new Date(dob).getTime())
+            ? String(Math.max(0, Math.floor((today.getTime() - new Date(dob).getTime()) / (365.25 * 24 * 60 * 60 * 1000))))
+            : '—';
+          const soc = p.startOfCare || p.startOfCareDate || p.admissionDate || '';
+          const disch = p.dischargeDate || '';
+          const cpEnd = p.episodeEnd || p.carePeriodEndDate || '';
+          return {
+            Branch: p.branch || 'Standard Home Care',
+            Client: clientName(p),
+            MRN: p.mrn || '—',
+            Status: p.status || 'Active',
+            'Start of Care': fmtDate(soc),
+            'Admission Date': fmtDate(p.admissionDate || soc),
+            'Discharge Date': fmtDate(disch),
+            'Length of Stay': soc && disch ? daysBetween(soc, disch) : '—',
+            'Days on Service': soc ? daysBetween(soc, disch || today) : '—',
+            'Discharge Reason': p.dischargeReason || '—',
+            'Care Period Start': fmtDate(p.episodeStart || p.carePeriodStartDate || soc),
+            'Care Period End': fmtDate(cpEnd),
+            'Days Remaining': cpEnd ? daysBetween(today, cpEnd) : '—',
+            'Referral Date': fmtDate(p.referralDate || p.admissionDetails?.referralDate),
+            'Admission Source': p.admissionSource || p.admissionDetails?.admissionSource || '—',
+            'Admission Type': p.admissionType || p.admissionDetails?.admissionType || '—',
+            'Referral Source': p.referralSource || p.admissionDetails?.referralSourceName || '—',
+            Marketer: p.marketer || p.admissionDetails?.marketer || '—',
+            'Birth Date': fmtDate(dob),
+            DOB: fmtDate(dob),
+            Age: age,
+            Sex: p.gender || p.sex || '—',
+            Payer: p.primaryInsurance || p.insuranceName || 'Private (Self) Pay',
+            Address: formatAddress(p),
+            Phone: p.phone || '—',
+            Physician: p.primaryPhysician || p.attendingPhysician || '—',
+            'Case Manager': p.caseManager || '—',
+            Tags: Array.isArray(p.tags) ? p.tags.join(', ') : p.tags || '—',
+            'Triage Level': p.triageLevel || p.admissionDetails?.triageLevel || '—',
+            'Evacuation Zone': p.evacuationZone || p.admissionDetails?.evacZone || '—',
+            'Evacuation Address': p.admissionDetails?.evacAddress || '—',
+            'Needs Assistance': p.admissionDetails?.needsEmergencyAssistance ? 'Yes' : 'No',
+            'Medical Needs/Equipment': p.admissionDetails?.medicalNeedsEquipment ? 'Yes' : 'No',
+            'Emergency Contact Name': p.emergencyContact?.name || p.admissionDetails?.emergencyContactName || '—',
+            'Emergency Contact Phone': p.emergencyContact?.phone || p.admissionDetails?.emergencyContactPhone || '—',
+            'Emergency Preparedness Comments': p.admissionDetails?.epComments || '—',
+          };
+        });
     }
 
+    // 2. EMPLOYEE REPORTS
     if (cat === 'Employee Reports') {
-      return liveClinicians
-        .filter((c: any) => {
-          if (selectedEmployeeId && String(c.id) !== String(selectedEmployeeId)) return false;
-          if (branch !== 'All Branches' && c.branch && c.branch !== branch) return false;
-          if (statusFilter !== 'All' && String(c.status || 'Active').toLowerCase() !== statusFilter.toLowerCase()) return false;
-          if ((rep.id === 'employee-birthday-listing' || birthMonth) && !matchMonth(c.dob || c.birthDate)) return false;
-          return true;
-        })
-        .map((c: any) => ({
-          Employee: c.name || '—',
-          'Employee ID': String(c.id || '').slice(0, 8) || '—',
-          Title: c.title || c.role || 'Clinician',
-          Credentials: c.credentials || '—',
-          'Employment Type': c.employmentType || 'Full-Time',
-          'Hire Date': String(c.hireDate || c.createdAt || '').slice(0, 10) || '—',
-          'Birth Date': String(c.dob || c.birthDate || '').slice(0, 10) || '—',
-          Phone: c.phone || '—',
-          Email: c.email || '—',
-          Status: c.status || 'Active',
-          Visits: liveVisits.filter((v: any) =>
-            String(v.clinicianName || v.employeeName || '').toLowerCase() === String(c.name || '').toLowerCase()
-          ).length,
-        }));
+      const filteredCli = liveClinicians.filter((c: any) => {
+        if (selectedEmployeeId && String(c.id) !== String(selectedEmployeeId)) return false;
+        if (branch !== 'All Branches' && c.branch && c.branch !== branch) return false;
+        if (statusFilter !== 'All' && String(c.status || 'Active').toLowerCase() !== statusFilter.toLowerCase()) return false;
+        if ((rep.id === 'employee-birthday-listing' || birthMonth) && !matchMonth(c.dob || c.birthDate)) return false;
+        return true;
+      });
+
+      if (rep.id === 'payroll-summary') {
+        return filteredCli.map((c: any) => {
+          const empVisits = homeCareVisits.filter(
+            (v: any) =>
+              matchDateRange(v.scheduledDate) &&
+              String(v.clinicianName || v.employeeName || '').toLowerCase() === String(c.name || '').toLowerCase()
+          );
+          const totalHrs = empVisits.reduce((acc, v) => acc + getVisitHours(v), 0);
+          const regHrs = Math.min(40, totalHrs);
+          const otHrs = Math.max(0, totalHrs - 40);
+          const rate = Number(c.payRate || 0);
+          return {
+            Employee: c.name || '—',
+            Visits: empVisits.length,
+            'Regular Hours': regHrs.toFixed(1),
+            'Overtime Hours': otHrs.toFixed(1),
+            Mileage: empVisits.reduce((acc, v) => acc + Number(v.mileage || 0), 0).toFixed(1),
+            'Pay Rate': rate > 0 ? `$${rate.toFixed(2)}` : '—',
+            Expenses: '$0.00',
+            'Gross Pay': rate > 0 ? `$${(regHrs * rate + otHrs * rate * 1.5).toFixed(2)}` : '—',
+          };
+        });
+      }
+
+      if (rep.id === 'employee-compliance') {
+        const rows: Record<string, any>[] = [];
+        filteredCli.forEach((c: any) => {
+          const items = Array.isArray(c.complianceItems) ? c.complianceItems : [];
+          items.forEach((item: any) => {
+            rows.push({
+              Employee: c.name || '—',
+              Title: c.title || c.role || 'Clinician',
+              'Compliance Item': item.name || item.type || '—',
+              'Completed Date': fmtDate(item.completedDate),
+              'Expiration Date': fmtDate(item.expirationDate),
+              'Days Until Expiration': item.expirationDate ? daysBetween(today, item.expirationDate) : '—',
+              'Compliance Status': item.status || 'Active',
+            });
+          });
+        });
+        return rows;
+      }
+
+      return filteredCli.map((c: any) => ({
+        Employee: c.name || '—',
+        'Employee ID': String(c.id || '').slice(0, 8) || '—',
+        Title: c.title || c.role || 'Clinician',
+        Credentials: c.credentials || '—',
+        'Employment Type': c.employmentType || 'Full-Time',
+        'Hire Date': fmtDate(c.hireDate || c.createdAt),
+        'Birth Date': fmtDate(c.dob || c.birthDate),
+        Phone: c.phone || '—',
+        Email: c.email || '—',
+        Address: formatAddress(c),
+        Status: c.status || 'Active',
+      }));
     }
 
+    // 3. ANNUAL UTILIZATION REPORT (CALIFORNIA)
+    if (cat === 'Annual Utilization Report (California)') {
+      const discharged = livePatients.filter(
+        (p: any) =>
+          filterPatient(p) &&
+          String(p.status || '').toLowerCase() === 'discharged' &&
+          matchDateRange(p.dischargeDate)
+      );
+      if (discharged.length === 0) return [];
+      const counts = new Map<string, number>();
+      discharged.forEach((p: any) => {
+        const reason = String(p.dischargeReason || 'Unspecified').trim();
+        counts.set(reason, (counts.get(reason) || 0) + 1);
+      });
+      return Array.from(counts.entries()).map(([reason, count]) => ({
+        'Discharge Reason': reason,
+        'Number of Discharges': count,
+        'Percentage of Total': `${((count / discharged.length) * 100).toFixed(1)}%`,
+      }));
+    }
+
+    // 4. SCHEDULE REPORTS & EVV REPORTS
     if (cat === 'Schedule Reports' || cat === 'Electronic Visit Verification Reports') {
-      const homeCareIds = new Set(livePatients.flatMap((p: any) => [String(p.id), String(p.mrn || '')]).filter(Boolean));
-      return liveVisits
+      if (rep.id === 'authorizations-due' || rep.id === 'authorizations-utilization') {
+        return liveAuthorizations
+          .filter((a: any) => {
+            if (selectedClientId && String(a.patientId || '') !== String(selectedClientId)) return false;
+            if (!matchDateRange(a.endDate || a.startDate)) return false;
+            return true;
+          })
+          .map((a: any) => {
+            const pat = livePatients.find((p: any) => String(p.id) === String(a.patientId));
+            const authUnits = Number(a.authorizedUnits || 0);
+            const usedUnits = Number(a.usedUnits || 0);
+            const remUnits = Math.max(0, authUnits - usedUnits);
+            return {
+              Client: pat ? clientName(pat) : a.patientName || '—',
+              MRN: pat?.mrn || '—',
+              Payer: a.payer || pat?.primaryInsurance || '—',
+              'Authorization #': a.authNumber || a.name || '—',
+              Service: a.discipline || a.service || '—',
+              'Authorization Period': `${fmtDate(a.startDate)} – ${fmtDate(a.endDate)}`,
+              'Start Date': fmtDate(a.startDate),
+              'End Date': fmtDate(a.endDate),
+              'Authorized Units': authUnits,
+              'Scheduled Units': usedUnits,
+              'Used Units': usedUnits,
+              'Remaining Units': remUnits,
+              '% Utilized': authUnits > 0 ? `${Math.round((usedUnits / authUnits) * 100)}%` : '0%',
+              'Days Until Expiration': a.endDate ? daysBetween(today, a.endDate) : '—',
+            };
+          });
+      }
+
+      if (rep.id === 'clients-no-future-tasks') {
+        const todayIso = today.toISOString().slice(0, 10);
+        return livePatients
+          .filter((p: any) => {
+            if (!filterPatient(p)) return false;
+            if (String(p.status || 'Active').toLowerCase() !== 'active') return false;
+            const hasFuture = homeCareVisits.some(
+              (v: any) =>
+                String(v.patientId) === String(p.id) &&
+                String(v.scheduledDate || '').slice(0, 10) >= todayIso
+            );
+            return !hasFuture;
+          })
+          .map((p: any) => {
+            const past = homeCareVisits
+              .filter((v: any) => String(v.patientId) === String(p.id))
+              .sort((a: any, b: any) => String(b.scheduledDate || '').localeCompare(String(a.scheduledDate || '')));
+            return {
+              Client: clientName(p),
+              MRN: p.mrn || '—',
+              Status: p.status || 'Active',
+              'Last Visit Date': past[0] ? fmtDate(past[0].scheduledDate) : '—',
+              'Last Task': past[0]?.visitType || '—',
+              Payer: p.primaryInsurance || p.insuranceName || 'Private (Self) Pay',
+              'Case Manager': p.caseManager || '—',
+              Phone: p.phone || '—',
+            };
+          });
+      }
+
+      if (rep.id === 'schedule-summary-report') {
+        const groups = new Map<string, { sched: number; comp: number; miss: number; unass: number; unauth: number }>();
+        homeCareVisits
+          .filter((v: any) => matchDateRange(v.scheduledDate))
+          .forEach((v: any) => {
+            const key = v.patientName || 'Unknown Client';
+            const g = groups.get(key) || { sched: 0, comp: 0, miss: 0, unass: 0, unauth: 0 };
+            const hrs = getVisitHours(v);
+            const st = String(v.status || 'scheduled').toLowerCase();
+            if (st === 'completed') g.comp += hrs;
+            else if (st === 'missed') g.miss += hrs;
+            else g.sched += hrs;
+            if (!v.clinicianName || String(v.clinicianName).toLowerCase() === 'unassigned') g.unass += hrs;
+            if (v.authorized === false) g.unauth += hrs;
+            groups.set(key, g);
+          });
+        return Array.from(groups.entries()).map(([label, g]) => ({
+          'Client/Employee': label,
+          'Scheduled Hours': g.sched.toFixed(1),
+          'Completed Hours': g.comp.toFixed(1),
+          'Missed Hours': g.miss.toFixed(1),
+          'Unassigned Hours': g.unass.toFixed(1),
+          'Unauthorized Hours': g.unauth.toFixed(1),
+          'Total Hours': (g.sched + g.comp + g.miss).toFixed(1),
+        }));
+      }
+
+      if (rep.id === 'cost-report') {
+        const groups = new Map<string, { visits: number; hours: number }>();
+        homeCareVisits
+          .filter((v: any) => matchDateRange(v.scheduledDate))
+          .forEach((v: any) => {
+            const key = v.visitType || 'Home Care Visit';
+            const g = groups.get(key) || { visits: 0, hours: 0 };
+            g.visits += 1;
+            g.hours += getVisitHours(v);
+            groups.set(key, g);
+          });
+        return Array.from(groups.entries()).map(([disc, g]) => ({
+          'Discipline/Service': disc,
+          Visits: g.visits,
+          Hours: g.hours.toFixed(1),
+          Units: Math.round(g.hours * 4),
+          'Payroll Cost': '—',
+          Revenue: '—',
+          Margin: '—',
+        }));
+      }
+
+      return homeCareVisits
         .filter((v: any) => {
-          const isHomeCare =
-            String(v.serviceLine || '').toLowerCase() === 'home_care' ||
-            homeCareIds.has(String(v.patientId || ''));
-          if (!isHomeCare) return false;
-          if (selClient && String(v.patientId) !== String(selClient.id) && !String(v.patientName || '').toLowerCase().includes(`${selClient.lastName || ''}`.toLowerCase())) {
-            return false;
-          }
-          if (selEmp && !String(v.clinicianName || v.employeeName || '').toLowerCase().includes(String(selEmp.name || '').toLowerCase())) {
-            return false;
-          }
-          const pat = livePatients.find((p: any) => String(p.id) === String(v.patientId));
-          if (branch !== 'All Branches' && (pat?.branch || 'Standard Home Care') !== branch) return false;
           if (!matchDateRange(v.scheduledDate)) return false;
           if (rep.id === 'missed-visits-report' && String(v.status || '').toLowerCase() !== 'missed') return false;
           if (rep.id === 'unassigned-tasks-report') {
             const assigned = String(v.clinicianName || v.employeeName || '').trim().toLowerCase();
             if (assigned && assigned !== 'unassigned') return false;
           }
+          if (rep.id === 'tasks-by-status-report' && statusFilter !== 'All') {
+            if (String(v.status || '').toLowerCase() !== statusFilter.toLowerCase()) return false;
+          }
+          if (rep.id === 'schedule-deviation-report') {
+            if (!v.timeIn && !v.timeOut) return false;
+          }
           return true;
         })
-        .map((v: any) => ({
-          Client: v.patientName || '—',
-          MRN: v.mrn || '—',
-          Employee: v.clinicianName || v.employeeName || 'Unassigned',
-          Task: v.visitType || 'Home Care Visit',
-          'Visit Date': String(v.scheduledDate || '').slice(0, 10) || '—',
-          'Scheduled Date': String(v.scheduledDate || '').slice(0, 10) || '—',
-          'Scheduled Time': v.timeSlot || '—',
-          'Clock-In Time': v.timeIn || v.visitTimeIn || '—',
-          'Clock-Out Time': v.timeOut || v.visitTimeOut || '—',
-          Status: v.status || 'Scheduled',
-          'EVV Status': v.evvVerified || v.evvStatus === 'verified' ? 'Verified' : 'Pending',
-          Payer: v.paymentSource || 'Private (Self) Pay',
-        }));
+        .map((v: any) => {
+          const pat = livePatients.find((p: any) => String(p.id) === String(v.patientId));
+          return {
+            'Visit ID': String(v.id || '').slice(0, 8) || '—',
+            Client: v.patientName || (pat ? clientName(pat) : '—'),
+            MRN: v.mrn || pat?.mrn || '—',
+            'Medicaid ID': pat?.medicaidNumber || '—',
+            Employee: v.clinicianName || v.employeeName || 'Unassigned',
+            Task: v.visitType || 'Home Care Visit',
+            'Visit Date': fmtDate(v.scheduledDate),
+            'Scheduled Date': fmtDate(v.scheduledDate),
+            'Scheduled Time': v.timeSlot || '—',
+            'Scheduled In': v.timeSlot || '—',
+            'Scheduled Out': '—',
+            'Actual In': v.timeIn || '—',
+            'Actual Out': v.timeOut || '—',
+            'Actual Time In/Out': v.timeIn || v.timeOut ? `${v.timeIn || '—'} / ${v.timeOut || '—'}` : '—',
+            'Clock-In Time': v.timeIn || v.visitTimeIn || '—',
+            'Clock-In Location': v.clockInLocation || '—',
+            'Clock-Out Time': v.timeOut || v.visitTimeOut || '—',
+            'Clock-Out Location': v.clockOutLocation || '—',
+            'Verification Method': v.evvMethod || '—',
+            'Service Code': v.serviceCode || '—',
+            Units: Math.max(1, Math.round(getVisitHours(v) * 4)),
+            'Deviation (minutes)': '—',
+            'Deviation Reason': v.deviationReason || '—',
+            'Missed Reason': v.missedReason || '—',
+            'MD Notified': v.mdNotified ? 'Yes' : 'No',
+            Comments: v.notes || v.comments || '—',
+            Status: v.status || 'Scheduled',
+            'EVV Status': v.evvVerified || v.evvStatus === 'verified' ? 'Verified' : 'Pending',
+            'Export Status': v.exported ? 'Exported' : 'Pending',
+            'Exported Date': fmtDate(v.exportedAt),
+            'Adjusted By': '—',
+            'Adjustment Reason': '—',
+            'Error Message': '—',
+            'Care Period': pat?.episodeStart ? `${fmtDate(pat.episodeStart)} – ${fmtDate(pat.episodeEnd)}` : '—',
+            Payer: v.paymentSource || pat?.primaryInsurance || 'Private (Self) Pay',
+            Address: pat ? formatAddress(pat) : '—',
+          };
+        });
     }
 
+    // 5. BILLING/FINANCIAL REPORTS (do NOT substitute clinical orders for billing/claims)
     if (cat === 'Billing/Financial Reports') {
-      return (orders || [])
-        .filter((o: any) => {
-          if (!matchDateRange(o.date || o.orderDate)) return false;
-          if (selClient && String(o.patientId) !== String(selClient.id)) return false;
-          return true;
-        })
-        .map((o: any) => ({
-          Client: o.patientName || '—',
-          'Order #': o.orderNumber || String(o.id || '').slice(0, 8),
-          Date: String(o.date || o.orderDate || '').slice(0, 10) || '—',
-          Type: o.orderType || 'Order',
-          Status: o.status || 'Pending',
-          Amount: o.amount != null ? `$${Number(o.amount).toFixed(2)}` : '—',
-        }));
+      if (rep.id === 'unbilled-visits-managed-claims' || rep.id === 'unbilled-ar-accrual') {
+        return homeCareVisits
+          .filter((v: any) => {
+            if (!matchDateRange(v.scheduledDate)) return false;
+            return String(v.status || '').toLowerCase() === 'completed' && !v.billed;
+          })
+          .map((v: any) => {
+            const pat = livePatients.find((p: any) => String(p.id) === String(v.patientId));
+            return {
+              Client: v.patientName || (pat ? clientName(pat) : '—'),
+              MRN: v.mrn || pat?.mrn || '—',
+              Payer: v.paymentSource || pat?.primaryInsurance || 'Private (Self) Pay',
+              'Visit Date': fmtDate(v.scheduledDate),
+              'Service Period': fmtDate(v.scheduledDate),
+              Task: v.visitType || 'Home Care Visit',
+              Employee: v.clinicianName || v.employeeName || 'Unassigned',
+              'Visit Status': v.status || 'Completed',
+              Units: Math.max(1, Math.round(getVisitHours(v) * 4)),
+              'Visits/Units': 1,
+              'Estimated Revenue': '—',
+              'Days Unbilled': daysBetween(v.scheduledDate, today),
+              'Unbilled Reason': 'Completed visit not yet included on a claim',
+            };
+          });
+      }
+      return [];
+    }
+
+    // 6. SURVEY REPORTS (only real persisted records if present on client profiles)
+    if (cat === 'Survey Reports') {
+      if (rep.id === 'covid-19-vaccinations') {
+        const rows: Record<string, any>[] = [];
+        livePatients.filter(filterPatient).forEach((p: any) => {
+          const imms = Array.isArray(p.immunizations) ? p.immunizations : [];
+          imms
+            .filter((im: any) => String(im.name || im.vaccine || '').toLowerCase().includes('covid'))
+            .forEach((im: any) => {
+              rows.push({
+                Name: clientName(p),
+                'Person Type': 'Client',
+                Vaccine: im.name || im.vaccine || 'COVID-19',
+                Dose: im.dose || '—',
+                'Date Administered': fmtDate(im.dateAdministered || im.date),
+                'Administered By': im.administeredBy || '—',
+                'Lot #': im.lotNumber || '—',
+                'Vaccination Status': im.status || 'Administered',
+              });
+            });
+        });
+        return rows;
+      }
+      return [];
     }
 
     return [];
@@ -240,20 +731,46 @@ export const HomeCareReportCenterPage: React.FC = () => {
     if (!activeReport) return;
     setIsGenerating(true);
     try {
-      const [patRes, cliRes, visRes, refRes] = await Promise.allSettled([
+      const [patRes, cliRes, visRes, refRes, physRes, authRes] = await Promise.allSettled([
         api.getPatients('home_care'),
         api.getClinicians(),
         api.getScheduleVisits(),
         api.getReferrals(),
+        api.getPhysicians(),
+        api.getAgencyCatalogRecords('authorization'),
       ]);
-      const livePatients = patRes.status === 'fulfilled' && Array.isArray(patRes.value)
-        ? patRes.value
-        : (patients || []).filter((p: any) => !p.serviceLine || String(p.serviceLine).toLowerCase() === 'home_care');
-      const liveClinicians = cliRes.status === 'fulfilled' && Array.isArray(cliRes.value) ? cliRes.value : clinicians || [];
-      const liveVisits = visRes.status === 'fulfilled' && Array.isArray(visRes.value) ? visRes.value : visits || [];
-      const liveReferrals = refRes.status === 'fulfilled' && Array.isArray(refRes.value) ? refRes.value : referrals || [];
+      const livePatients =
+        patRes.status === 'fulfilled' && Array.isArray(patRes.value)
+          ? patRes.value
+          : (patients || []).filter((p: any) => !p.serviceLine || String(p.serviceLine).toLowerCase() === 'home_care');
+      const liveClinicians =
+        cliRes.status === 'fulfilled' && Array.isArray(cliRes.value) ? cliRes.value : clinicians || [];
+      const liveVisits =
+        visRes.status === 'fulfilled' && Array.isArray(visRes.value) ? visRes.value : visits || [];
+      const liveReferrals =
+        refRes.status === 'fulfilled' && Array.isArray(refRes.value) ? refRes.value : referrals || [];
+      const livePhysicians =
+        physRes.status === 'fulfilled' && Array.isArray(physRes.value)
+          ? physRes.value
+          : physRes.status === 'fulfilled' && Array.isArray((physRes.value as any)?.physicians)
+            ? (physRes.value as any).physicians
+            : [];
+      const liveAuthorizations =
+        authRes.status === 'fulfilled' && Array.isArray(authRes.value)
+          ? authRes.value.map((rec: any) => ({ ...rec.data, id: rec.id, name: rec.name, patientId: rec.patientId || rec.data?.patientId }))
+          : [];
 
-      setGeneratedRows(buildRowsForReport(activeReport, livePatients, liveClinicians, liveVisits, liveReferrals));
+      setGeneratedRows(
+        buildRowsForReport(
+          activeReport,
+          livePatients,
+          liveClinicians,
+          liveVisits,
+          liveReferrals,
+          livePhysicians,
+          liveAuthorizations
+        )
+      );
     } finally {
       setIsGenerating(false);
     }
