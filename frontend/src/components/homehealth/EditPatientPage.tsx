@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { useHealthcare } from '../../context/HealthcareContext';
 import { api } from '../../services/api';
+import { PDGMModelingToolModal } from './PDGMModelingToolModal';
 
 interface EditPatientPageProps {
   patientId: string;
@@ -103,6 +104,7 @@ export const EditPatientPage: React.FC<EditPatientPageProps> = ({
 
   // Pharmacy Section
   const [pharmacy, setPharmacy] = useState('');
+  const [showPDGM, setShowPDGM] = useState(false);
   const [physicianOptions, setPhysicianOptions] = useState<Array<{ id: string; name: string }>>([]);
   const [payerOptions, setPayerOptions] = useState<Array<{ id: string; name: string }>>([]);
   const [pharmacyOptions, setPharmacyOptions] = useState<Array<{ id: string; name: string }>>([]);
@@ -238,8 +240,8 @@ export const EditPatientPage: React.FC<EditPatientPageProps> = ({
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => showToast('PDGM clinical groupings computed for 2026.')}
-            className="flex h-8 items-center gap-1.5 rounded-xl border border-pearl-300 bg-white px-3 text-xs font-bold text-slate-700 shadow-2xs hover:border-pearl-400 dark:border-charcoal-600 dark:bg-charcoal-800 dark:text-slate-200"
+            onClick={() => setShowPDGM(true)}
+            className="flex h-8 items-center gap-1.5 rounded-xl border border-pearl-300 bg-white px-3 text-xs font-bold text-slate-700 shadow-2xs hover:border-pearl-400 dark:border-charcoal-600 dark:bg-charcoal-800 dark:text-slate-200 cursor-pointer"
           >
             PDGM Modeling Tool
           </button>
@@ -643,8 +645,8 @@ export const EditPatientPage: React.FC<EditPatientPageProps> = ({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-pearl-200/80 bg-white/95 p-4 shadow-sm backdrop-blur-md dark:border-charcoal-700/80 dark:bg-charcoal-800/95">
               <button
                 type="button"
-                onClick={() => showToast('PDGM Modeling Tool active.')}
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-slate-700 px-4 text-xs font-bold text-white shadow-sm hover:bg-slate-600"
+                onClick={() => setShowPDGM(true)}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-slate-700 px-4 text-xs font-bold text-white shadow-sm hover:bg-slate-600 cursor-pointer"
               >
                 PDGM Modeling Tool
               </button>
@@ -676,6 +678,14 @@ export const EditPatientPage: React.FC<EditPatientPageProps> = ({
           </div>
         </main>
       </div>
+
+      {/* PDGM Modeling Tool Modal */}
+      <PDGMModelingToolModal
+        isOpen={showPDGM}
+        onClose={() => setShowPDGM(false)}
+        initialPrimaryDiagnosis={String(targetPatientData?.primaryDiagnosis || '')}
+        initialPrimaryCode={String(targetPatientData?.primaryDiagnosisCode || '')}
+      />
     </div>
   );
 };
