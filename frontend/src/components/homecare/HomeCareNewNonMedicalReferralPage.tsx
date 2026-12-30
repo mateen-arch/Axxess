@@ -115,6 +115,61 @@ export const HomeCareNewNonMedicalReferralPage: React.FC<HomeCareNewNonMedicalRe
   // 6. Comments
   const [comments, setComments] = useState('');
 
+  // Pre-fill from Inquiry -> Convert to Referral
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem('careorbit_prefill_referral');
+      if (!raw) return;
+      const inq = JSON.parse(raw);
+      sessionStorage.removeItem('careorbit_prefill_referral');
+      if (!inq || typeof inq !== 'object') return;
+
+      const splitPhone = (val: unknown) => {
+        const s = String(val || '').trim();
+        const m = s.match(/^(\+\d{1,4})\s+(.+)$/);
+        return m ? { code: m[1], number: m[2].trim() } : { code: '+1', number: s };
+      };
+
+      const fn = String(inq.clientFirstName || inq.firstName || '').trim();
+      const mi = String(inq.clientMiddleInitial || inq.middleInitial || '').trim();
+      const ln = String(inq.clientLastName || inq.lastName || '').trim();
+      if (fn) setFirstName(fn);
+      if (mi) setMiddleInitial(mi);
+      if (ln) setLastName(ln);
+
+      const rawDate = String(inq.inquiryDate || inq.referralDate || inq.createdAt || '').slice(0, 10);
+      if (rawDate) setReferralDate(rawDate);
+      if (inq.branch) setAgencyBranch(String(inq.branch));
+
+      const rawPrimary = splitPhone(inq.clientPhone || inq.phone || inq.contactPhone);
+      if (rawPrimary.number) {
+        setPrimaryCountryCode(rawPrimary.code);
+        setPrimaryPhone(rawPrimary.number);
+      }
+      if (inq.contactPhone && inq.clientPhone && String(inq.contactPhone).trim() !== String(inq.clientPhone).trim()) {
+        const alt = splitPhone(inq.contactPhone);
+        setAltPhones([{ type: 'Mobile', code: alt.code, number: alt.number }]);
+      }
+
+      if (inq.contactName) {
+        setReferralSourceName(String(inq.contactName));
+      }
+      if (inq.contactPhoneType || inq.clientPhoneType) {
+        setPrimaryPhoneType(String(inq.clientPhoneType || inq.contactPhoneType));
+      }
+      if (inq.address || inq.addressLine1) setAddressLine1(String(inq.addressLine1 || inq.address));
+      if (inq.city) setCity(String(inq.city));
+      if (inq.state) setStateVal(String(inq.state));
+      if (inq.zip || inq.postalCode) setPostalCode1(String(inq.postalCode || inq.zip).slice(0, 5));
+      if (inq.email) setEmails(String(inq.email));
+      if (inq.comments || inq.notes) setComments(String(inq.comments || inq.notes));
+      if (inq.serviceRequested) {
+        const svc = String(inq.serviceRequested);
+        if (SERVICES_REQUIRED.includes(svc)) setServicesRequired([svc]);
+      }
+    } catch {}
+  }, []);
+
   // UI State
   const [submitting, setSubmitting] = useState(false);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null);

@@ -289,7 +289,7 @@ export const HomeCareInquiryListPage: React.FC<HomeCareInquiryListPageProps> = (
                     sessionStorage.setItem('careorbit_prefill_referral', JSON.stringify(convertingInquiry));
                   } catch {}
                   setConvertingInquiry(null);
-                  onNavigate?.('new-medical-referral');
+                  onNavigate?.('create-medical-referral');
                 }}
                 className="px-4 py-2 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-lg"
               >
@@ -302,7 +302,7 @@ export const HomeCareInquiryListPage: React.FC<HomeCareInquiryListPageProps> = (
                     sessionStorage.setItem('careorbit_prefill_referral', JSON.stringify(convertingInquiry));
                   } catch {}
                   setConvertingInquiry(null);
-                  onNavigate?.('new-non-medical-referral');
+                  onNavigate?.('create-non-medical-referral');
                 }}
                 className="px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg"
               >
