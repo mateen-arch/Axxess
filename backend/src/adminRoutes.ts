@@ -87,7 +87,11 @@ adminRouter.post('/auth/login', async (req: Request, res: Response) => {
         isSuperAdmin: Boolean(user.is_super_admin && user.role === 'super_admin'),
         platformPermissions: user.is_super_admin && user.role === 'super_admin'
           ? ALL_PLATFORM_PERMISSIONS
-          : assignedPlatformRole.rows[0]?.permissions || {},
+          : Object.fromEntries(
+              Object.entries((assignedPlatformRole.rows[0]?.permissions || {}) as Record<string, any>).filter(
+                ([key]) => key !== '*'
+              )
+            ),
       }
     });
   } catch (err: any) {
@@ -131,7 +135,11 @@ adminRouter.get('/auth/me', async (req: Request, res: Response) => {
         isSuperAdmin: Boolean(admin.is_super_admin && admin.role === 'super_admin'),
         platformPermissions: admin.is_super_admin && admin.role === 'super_admin'
           ? ALL_PLATFORM_PERMISSIONS
-          : assignedRole.rows[0]?.permissions || {},
+          : Object.fromEntries(
+              Object.entries((assignedRole.rows[0]?.permissions || {}) as Record<string, any>).filter(
+                ([key]) => key !== '*'
+              )
+            ),
       }
     });
   } catch {
@@ -677,6 +685,8 @@ adminRouter.post('/inquiries/:id/demos', async (req: Request, res: Response) => 
           name: `${recipient.first_name} ${recipient.last_name}`.trim(),
           companyName: recipient.company_name,
           scheduledAt,
+          timeZone: req.body.timeZone ? String(req.body.timeZone) : null,
+          scheduledAtDisplay: req.body.scheduledAtDisplay ? String(req.body.scheduledAtDisplay) : null,
           meetingLink: result.rows[0].meeting_link,
           notes: result.rows[0].notes,
         });

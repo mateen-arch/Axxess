@@ -1300,18 +1300,18 @@ export const ScheduleCenterView: React.FC<ScheduleCenterViewProps> = ({
                       <td className="py-3 px-4 whitespace-nowrap min-w-[125px]">
                         <span
                           className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-bold whitespace-nowrap leading-none select-none shadow-2xs shrink-0 ${
-                            v.status === 'Completed'
+                            String(v.status || '').toLowerCase() === 'completed'
                               ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-200'
-                              : v.status === 'Missed'
+                              : String(v.status || '').toLowerCase() === 'missed'
                               ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-300 border border-rose-200'
                               : 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200'
                           }`}
                         >
                           <span
                             className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                              v.status === 'Completed'
+                              String(v.status || '').toLowerCase() === 'completed'
                                 ? 'bg-emerald-500'
-                                : v.status === 'Missed'
+                                : String(v.status || '').toLowerCase() === 'missed'
                                 ? 'bg-rose-500'
                                 : 'bg-amber-500'
                             }`}

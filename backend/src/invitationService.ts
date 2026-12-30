@@ -297,11 +297,23 @@ export async function sendDemoScheduledEmail(input: {
   name: string;
   companyName: string;
   scheduledAt: string;
+  timeZone?: string | null;
+  scheduledAtDisplay?: string | null;
   meetingLink?: string | null;
   notes?: string | null;
 }) {
   const date = new Date(input.scheduledAt);
-  const dateText = date.toLocaleString('en-US', { dateStyle: 'full', timeStyle: 'short', timeZone: 'UTC' }) + ' UTC';
+  const tz = input.timeZone?.trim() || 'UTC';
+  let dateText = input.scheduledAtDisplay?.trim() || '';
+  if (!dateText) {
+    try {
+      dateText = date.toLocaleString('en-US', { dateStyle: 'full', timeStyle: 'short', timeZone: tz }) + ` (${tz})`;
+    } catch {
+      dateText = date.toLocaleString('en-US', { dateStyle: 'full', timeStyle: 'short', timeZone: 'UTC' }) + ' UTC';
+    }
+  } else if (input.timeZone && !dateText.includes(input.timeZone)) {
+    dateText = `${dateText} (${input.timeZone})`;
+  }
   const safe = (value: string) => escapeHtml(value);
   const subject = 'Your CareOrbit product demo is scheduled';
   const link = input.meetingLink?.trim();

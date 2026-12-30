@@ -36,14 +36,14 @@ const ADMIN_TAB_PERMISSION: Partial<Record<AdminTab, string>> = {
 
 export function canAccessAdminTab(user: AdminAuthUser | null, tab: AdminTab): boolean {
   if (!user) return false;
-  if (user.isSuperAdmin || user.role === 'super_admin' || tab === 'my-account') return true;
+  if (user.isSuperAdmin && user.role === 'super_admin') return true;
+  if (tab === 'my-account') return true;
   const module = ADMIN_TAB_PERMISSION[tab];
   if (!module) return false;
   const permissions = user.platformPermissions as PlatformRolePermissions | undefined;
-  return Boolean(
-    permissions?.['*']?.view || permissions?.['*']?.manage ||
-    permissions?.[module]?.view || permissions?.[module]?.manage
-  );
+  const modPerms = permissions?.[module];
+  if (!modPerms || typeof modPerms !== 'object') return false;
+  return modPerms.view === true || modPerms.manage === true;
 }
 
 const ADMIN_TAB_ORDER: AdminTab[] = [

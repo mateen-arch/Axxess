@@ -265,10 +265,14 @@ export const SalesDemoManagementPage: React.FC = () => {
     setEditingDemo(existingDemo || null);
     if (existingDemo) {
       const dt = new Date(existingDemo.scheduled_at);
-      const dateStr = !Number.isNaN(dt.getTime()) ? dt.toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10);
-      const timeStr = !Number.isNaN(dt.getTime()) ? dt.toTimeString().slice(0, 5) : '10:00';
+      const localDate = !Number.isNaN(dt.getTime())
+        ? `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`
+        : new Date().toISOString().slice(0, 10);
+      const timeStr = !Number.isNaN(dt.getTime())
+        ? `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`
+        : '10:00';
       setDemoForm({
-        date: dateStr,
+        date: localDate,
         time: timeStr,
         assignedTo: existingDemo.assigned_to || inq.assigned_to || '',
         meetingLink: existingDemo.meeting_link || '',
@@ -290,26 +294,37 @@ export const SalesDemoManagementPage: React.FC = () => {
   const handleSaveDemo = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!demoModalInquiry) return;
-    const scheduledAt = new Date(`${demoForm.date}T${demoForm.time}:00`).toISOString();
+    const localDt = new Date(`${demoForm.date}T${demoForm.time}:00`);
+    const scheduledAt = localDt.toISOString();
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    const scheduledAtDisplay = localDt.toLocaleString('en-US', {
+      dateStyle: 'full',
+      timeStyle: 'short',
+      timeZone,
+    });
     try {
       setSaving(true);
       if (editingDemo) {
         await adminApi.updateDemo(editingDemo.id, {
           scheduledAt,
+          timeZone,
+          scheduledAtDisplay,
           assignedTo: demoForm.assignedTo || null,
           meetingLink: demoForm.meetingLink.trim() || null,
           status: demoForm.status,
           notes: demoForm.notes.trim() || null,
-        });
+        } as any);
         showToast('Demo updated', 'success');
       } else {
         await adminApi.scheduleInquiryDemo(demoModalInquiry.id, {
           scheduledAt,
+          timeZone,
+          scheduledAtDisplay,
           assignedTo: demoForm.assignedTo || null,
           meetingLink: demoForm.meetingLink.trim() || undefined,
           status: demoForm.status,
           notes: demoForm.notes.trim() || undefined,
-        });
+        } as any);
         showToast('Demo scheduled successfully', 'success');
       }
       setDemoModalInquiry(null);
@@ -633,6 +648,17 @@ export const SalesDemoManagementPage: React.FC = () => {
                             <Edit3 className="h-3 w-3" />
                             Manage
                           </button>
+                          {inq.status === 'converted' && (
+                            <button
+                              type="button"
+                              onClick={() => openConvertModal(inq)}
+                              title="Create Agency from this converted lead"
+                              className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"
+                            >
+                              <Building2 className="h-3 w-3" />
+                              Create Agency
+                            </button>
+                          )}
                           {!isClosed && (
                             <>
                               <button
